@@ -1,7 +1,8 @@
-import { decodeResponse, summarizeIssues, validate } from "./decode.js";
+import { DecodeError, decodeResponse, decodeValue } from "./decode.js";
 import {
   BookmarkFolderTimelineResponseSchema,
   BookmarksResponseSchema,
+  type LikesResponse,
   LikesResponseSchema,
 } from "./timeline-response-schemas.js";
 import type {
@@ -33,6 +34,23 @@ import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
 } from "./twitter-client-utils.js";
+
+/**
+ * Decodes the parsed body of a Likes page the capture path accepted. A body that fails the schema
+ * is the call's error.
+ */
+function decodeLikesEnvelope(
+  envelope: unknown,
+): { success: true; envelope: LikesResponse } | { success: false; error: string } {
+  try {
+    return { success: true, envelope: decodeValue(envelope, LikesResponseSchema, "Likes") };
+  } catch (error) {
+    if (error instanceof DecodeError) {
+      return { success: false, error: error.message };
+    }
+    throw error;
+  }
+}
 
 /** Options for timeline fetch methods */
 export interface TimelineFetchOptions {
@@ -266,14 +284,11 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
         }
         // The capture transport parsed the body without a schema; undefined means it wasn't JSON.
         const decoded =
-          page.envelope === undefined ? undefined : validate(LikesResponseSchema, page.envelope);
+          page.envelope === undefined ? undefined : decodeLikesEnvelope(page.envelope);
         if (decoded && !decoded.success) {
-          return {
-            success: false as const,
-            error: `Likes: response did not match schema (${summarizeIssues(decoded.error)})`,
-          };
+          return { success: false as const, error: decoded.error };
         }
-        const envelope = decoded?.data;
+        const envelope = decoded?.envelope;
         const instructions =
           envelope?.data?.user?.result?.timeline?.timeline?.instructions ?? undefined;
         if (envelope?.errors && envelope.errors.length > 0 && !instructions) {

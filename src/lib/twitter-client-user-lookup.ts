@@ -113,7 +113,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
           const userResult = data.data?.user?.result;
           const userId = userResult?.rest_id;
           const username = userResult?.legacy?.screen_name ?? userResult?.core?.screen_name;
-          const name = userResult?.legacy?.name ?? userResult?.core?.name;
+          const name = userResult?.legacy?.name ?? userResult?.core?.name ?? undefined;
 
           if (userId && username) {
             return finishCandidate({
@@ -298,14 +298,15 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
                   username: screenName,
                   name: legacy?.name ?? result.core?.name ?? screenName,
                   description: legacy?.description || undefined,
-                  followersCount: legacy?.followers_count,
-                  followingCount: legacy?.friends_count,
-                  tweetsCount: legacy?.statuses_count,
+                  followersCount: legacy?.followers_count ?? undefined,
+                  followingCount: legacy?.friends_count ?? undefined,
+                  tweetsCount: legacy?.statuses_count ?? undefined,
                   location: legacy?.location || result.location?.location || undefined,
                   websiteUrl: websiteUrl || undefined,
-                  isBlueVerified: result.is_blue_verified,
-                  profileImageUrl: legacy?.profile_image_url_https ?? result.avatar?.image_url,
-                  createdAt: legacy?.created_at ?? result.core?.created_at,
+                  isBlueVerified: result.is_blue_verified ?? undefined,
+                  profileImageUrl:
+                    legacy?.profile_image_url_https ?? result.avatar?.image_url ?? undefined,
+                  createdAt: legacy?.created_at ?? result.core?.created_at ?? undefined,
                 };
 
                 return finishCandidate({ success: true, user, had404 });

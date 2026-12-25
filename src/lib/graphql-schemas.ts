@@ -2,130 +2,131 @@ import { z } from "zod";
 
 /**
  * Schemas for the GraphQL node shapes many X operations share. They are permissive by design:
- * every field is optional, objects keep fields the schema doesn't name, and enum-like strings
- * stay open, so a field X adds or drops costs nothing. The one closed set is media `type`, which
- * `TweetMedia` depends on; a value outside it fails the node. The named fields are the ones bird
- * reads plus a few Draft.js and entry fields (`mutability`, `inlineStyleRanges`, `sortIndex`) that
- * the archive shows with fixed types. `bun scripts/check-archive-schemas.ts` validates them
- * against the local response archive.
+ * every field may be absent or null, objects keep fields the schema doesn't name, and enum-like
+ * strings stay open, so a field X adds, drops, or nulls costs nothing. GraphQL nulls a field whose
+ * resolver failed and reports why in `errors`, and the readers treat null like absent. The one
+ * closed set is media `type`, which `TweetMedia` depends on; a string outside it fails the node.
+ * The named fields are the ones bird reads plus a few Draft.js and entry fields (`mutability`,
+ * `inlineStyleRanges`, `sortIndex`) that the archive shows with fixed types.
+ * `bun scripts/check-archive-schemas.ts` validates them against the local response archive.
  */
 
-const TextHolderSchema = z.object({ text: z.string().optional() }).loose();
+const TextHolderSchema = z.object({ text: z.string().nullish() }).loose();
 
 /** Text that X places under `text`, `richtext.text`, or `rich_text.text`. */
 const RichTextFieldsSchema = z
   .object({
-    text: z.string().optional(),
-    richtext: TextHolderSchema.optional(),
-    rich_text: TextHolderSchema.optional(),
+    text: z.string().nullish(),
+    richtext: TextHolderSchema.nullish(),
+    rich_text: TextHolderSchema.nullish(),
   })
   .loose();
 
 const MediaSizeSchema = z
-  .object({ w: z.number().optional(), h: z.number().optional(), resize: z.string().optional() })
+  .object({ w: z.number().nullish(), h: z.number().nullish(), resize: z.string().nullish() })
   .loose();
 
 export const GraphqlMediaEntitySchema = z
   .object({
-    id_str: z.string().optional(),
-    media_url_https: z.string().optional(),
-    type: z.enum(["photo", "video", "animated_gif"]).optional(),
-    url: z.string().optional(),
-    expanded_url: z.string().optional(),
+    id_str: z.string().nullish(),
+    media_url_https: z.string().nullish(),
+    type: z.enum(["photo", "video", "animated_gif"]).nullish(),
+    url: z.string().nullish(),
+    expanded_url: z.string().nullish(),
     sizes: z
       .object({
-        thumb: MediaSizeSchema.optional(),
-        small: MediaSizeSchema.optional(),
-        medium: MediaSizeSchema.optional(),
-        large: MediaSizeSchema.optional(),
+        thumb: MediaSizeSchema.nullish(),
+        small: MediaSizeSchema.nullish(),
+        medium: MediaSizeSchema.nullish(),
+        large: MediaSizeSchema.nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
     video_info: z
       .object({
-        duration_millis: z.number().optional(),
+        duration_millis: z.number().nullish(),
         variants: z
           .array(
             z
               .object({
-                bitrate: z.number().optional(),
-                content_type: z.string().optional(),
-                url: z.string().optional(),
+                bitrate: z.number().nullish(),
+                content_type: z.string().nullish(),
+                url: z.string().nullish(),
               })
               .loose(),
           )
-          .optional(),
+          .nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
   })
   .loose();
 export type GraphqlMediaEntity = z.output<typeof GraphqlMediaEntitySchema>;
 
-const MediaListSchema = z.object({ media: z.array(GraphqlMediaEntitySchema).optional() }).loose();
+const MediaListSchema = z.object({ media: z.array(GraphqlMediaEntitySchema).nullish() }).loose();
 
 export const GraphqlUserResultSchema = z
   .object({
-    __typename: z.string().optional(),
-    rest_id: z.string().optional(),
-    id: z.string().optional(),
-    is_blue_verified: z.boolean().optional(),
+    __typename: z.string().nullish(),
+    rest_id: z.string().nullish(),
+    id: z.string().nullish(),
+    is_blue_verified: z.boolean().nullish(),
     /** The wrapped user of a `UserWithVisibilityResults`. */
-    get user(): z.ZodOptional<typeof GraphqlUserResultSchema> {
-      return GraphqlUserResultSchema.optional();
+    get user(): z.ZodOptional<z.ZodNullable<typeof GraphqlUserResultSchema>> {
+      return GraphqlUserResultSchema.nullish();
     },
     legacy: z
       .object({
-        screen_name: z.string().optional(),
-        name: z.string().optional(),
-        description: z.string().optional(),
-        followers_count: z.number().optional(),
-        friends_count: z.number().optional(),
-        statuses_count: z.number().optional(),
-        location: z.string().optional(),
-        url: z.string().optional(),
-        profile_image_url_https: z.string().optional(),
-        created_at: z.string().optional(),
+        screen_name: z.string().nullish(),
+        name: z.string().nullish(),
+        description: z.string().nullish(),
+        followers_count: z.number().nullish(),
+        friends_count: z.number().nullish(),
+        statuses_count: z.number().nullish(),
+        location: z.string().nullish(),
+        url: z.string().nullish(),
+        profile_image_url_https: z.string().nullish(),
+        created_at: z.string().nullish(),
         entities: z
           .object({
             url: z
               .object({
-                urls: z.array(z.object({ expanded_url: z.string().optional() }).loose()).optional(),
+                urls: z.array(z.object({ expanded_url: z.string().nullish() }).loose()).nullish(),
               })
               .loose()
-              .optional(),
+              .nullish(),
           })
           .loose()
-          .optional(),
+          .nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
     core: z
       .object({
-        screen_name: z.string().optional(),
-        name: z.string().optional(),
-        created_at: z.string().optional(),
+        screen_name: z.string().nullish(),
+        name: z.string().nullish(),
+        created_at: z.string().nullish(),
       })
       .loose()
-      .optional(),
-    avatar: z.object({ image_url: z.string().optional() }).loose().optional(),
-    location: z.object({ location: z.string().optional() }).loose().optional(),
+      .nullish(),
+    avatar: z.object({ image_url: z.string().nullish() }).loose().nullish(),
+    location: z.object({ location: z.string().nullish() }).loose().nullish(),
   })
   .loose();
 export type GraphqlUserResult = z.output<typeof GraphqlUserResultSchema>;
 
 const ContentStateEntityValueSchema = z
   .object({
-    type: z.string().optional(),
-    mutability: z.string().optional(),
+    type: z.string().nullish(),
+    mutability: z.string().nullish(),
     data: z
       .object({
-        markdown: z.string().optional(),
-        url: z.string().optional(),
-        tweetId: z.string().optional(),
+        markdown: z.string().nullish(),
+        url: z.string().nullish(),
+        tweetId: z.string().nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
   })
   .loose();
 export type ContentStateEntityValue = z.output<typeof ContentStateEntityValueSchema>;
@@ -137,146 +138,151 @@ export const ContentStateSchema = z
       .array(
         z
           .object({
-            key: z.string().optional(),
-            type: z.string().optional(),
-            text: z.string().optional(),
-            data: z.object({}).loose().optional(),
+            key: z.string().nullish(),
+            type: z.string().nullish(),
+            text: z.string().nullish(),
+            data: z.object({}).loose().nullish(),
             entityRanges: z
               .array(
                 z
                   .object({
-                    key: z.number().optional(),
-                    offset: z.number().optional(),
-                    length: z.number().optional(),
+                    key: z.number().nullish(),
+                    offset: z.number().nullish(),
+                    length: z.number().nullish(),
                   })
                   .loose(),
               )
-              .optional(),
+              .nullish(),
             inlineStyleRanges: z
               .array(
                 z
                   .object({
-                    offset: z.number().optional(),
-                    length: z.number().optional(),
-                    style: z.string().optional(),
+                    offset: z.number().nullish(),
+                    length: z.number().nullish(),
+                    style: z.string().nullish(),
                   })
                   .loose(),
               )
-              .optional(),
+              .nullish(),
           })
           .loose(),
       )
-      .optional(),
+      .nullish(),
     entityMap: z
       .union([
         z.array(
           z
             .object({
-              key: z.string().optional(),
-              value: ContentStateEntityValueSchema.optional(),
+              key: z.string().nullish(),
+              value: ContentStateEntityValueSchema.nullish(),
             })
             .loose(),
         ),
         z.record(z.string(), ContentStateEntityValueSchema),
       ])
-      .optional(),
+      .nullish(),
   })
   .loose();
 export type ContentState = z.output<typeof ContentStateSchema>;
 export type ContentBlock = NonNullable<ContentState["blocks"]>[number];
 
 const ArticleItemSchema = z
-  .object({ text: z.string().optional(), content: RichTextFieldsSchema.optional() })
+  .object({ text: z.string().nullish(), content: RichTextFieldsSchema.nullish() })
   .loose();
 
 /** The text-bearing fields an article carries at its top level and in `article_results.result`. */
 const ArticleBodyFields = {
-  title: z.string().optional(),
-  preview_text: z.string().optional(),
-  plain_text: z.string().optional(),
-  text: z.string().optional(),
-  richtext: TextHolderSchema.optional(),
-  rich_text: TextHolderSchema.optional(),
-  body: RichTextFieldsSchema.optional(),
+  title: z.string().nullish(),
+  preview_text: z.string().nullish(),
+  plain_text: z.string().nullish(),
+  text: z.string().nullish(),
+  richtext: TextHolderSchema.nullish(),
+  rich_text: TextHolderSchema.nullish(),
+  body: RichTextFieldsSchema.nullish(),
   content: z
     .object({
-      text: z.string().optional(),
-      richtext: TextHolderSchema.optional(),
-      rich_text: TextHolderSchema.optional(),
-      items: z.array(ArticleItemSchema).optional(),
+      text: z.string().nullish(),
+      richtext: TextHolderSchema.nullish(),
+      rich_text: TextHolderSchema.nullish(),
+      items: z.array(ArticleItemSchema).nullish(),
     })
     .loose()
-    .optional(),
-  sections: z.array(z.object({ items: z.array(ArticleItemSchema).optional() }).loose()).optional(),
+    .nullish(),
+  sections: z.array(z.object({ items: z.array(ArticleItemSchema).nullish() }).loose()).nullish(),
 };
 
 export const GraphqlTweetResultSchema = z
   .object({
-    __typename: z.string().optional(),
-    rest_id: z.string().optional(),
+    __typename: z.string().nullish(),
+    rest_id: z.string().nullish(),
     legacy: z
       .object({
-        full_text: z.string().optional(),
-        created_at: z.string().optional(),
-        reply_count: z.number().optional(),
-        retweet_count: z.number().optional(),
-        favorite_count: z.number().optional(),
-        conversation_id_str: z.string().optional(),
+        full_text: z.string().nullish(),
+        created_at: z.string().nullish(),
+        reply_count: z.number().nullish(),
+        retweet_count: z.number().nullish(),
+        favorite_count: z.number().nullish(),
+        conversation_id_str: z.string().nullish(),
         // Null or absent: the tweet is not a reply.
         in_reply_to_status_id_str: z.string().nullish(),
-        entities: MediaListSchema.optional(),
-        extended_entities: MediaListSchema.optional(),
+        entities: MediaListSchema.nullish(),
+        extended_entities: MediaListSchema.nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
     core: z
       .object({
-        user_results: z.object({ result: GraphqlUserResultSchema.optional() }).loose().optional(),
+        user_results: z.object({ result: GraphqlUserResultSchema.nullish() }).loose().nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
     note_tweet: z
       .object({
         note_tweet_results: z
           .object({
             result: z
               .object({
-                text: z.string().optional(),
-                richtext: TextHolderSchema.optional(),
-                rich_text: TextHolderSchema.optional(),
-                content: RichTextFieldsSchema.optional(),
+                text: z.string().nullish(),
+                richtext: TextHolderSchema.nullish(),
+                rich_text: TextHolderSchema.nullish(),
+                content: RichTextFieldsSchema.nullish(),
               })
               .loose()
-              .optional(),
+              .nullish(),
           })
           .loose()
-          .optional(),
+          .nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
     article: z
       .object({
         ...ArticleBodyFields,
         article_results: z
           .object({
             result: z
-              .object({ ...ArticleBodyFields, content_state: ContentStateSchema.optional() })
+              .object({ ...ArticleBodyFields, content_state: ContentStateSchema.nullish() })
               .loose()
-              .optional(),
+              .nullish(),
           })
           .loose()
-          .optional(),
+          .nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
     /** The wrapped tweet of a `TweetWithVisibilityResults`. */
-    get tweet(): z.ZodOptional<typeof GraphqlTweetResultSchema> {
-      return GraphqlTweetResultSchema.optional();
+    get tweet(): z.ZodOptional<z.ZodNullable<typeof GraphqlTweetResultSchema>> {
+      return GraphqlTweetResultSchema.nullish();
     },
     get quoted_status_result(): z.ZodOptional<
-      z.ZodObject<{ result: z.ZodOptional<typeof GraphqlTweetResultSchema> }, z.core.$loose>
+      z.ZodNullable<
+        z.ZodObject<
+          { result: z.ZodOptional<z.ZodNullable<typeof GraphqlTweetResultSchema>> },
+          z.core.$loose
+        >
+      >
     > {
-      return z.object({ result: GraphqlTweetResultSchema.optional() }).loose().optional();
+      return z.object({ result: GraphqlTweetResultSchema.nullish() }).loose().nullish();
     },
   })
   .loose();
@@ -285,41 +291,41 @@ export type GraphqlTweetResult = z.output<typeof GraphqlTweetResultSchema>;
 /** The `itemContent` of a timeline item: a tweet, a user, or another kind bird skips. */
 const TimelineItemContentSchema = z
   .object({
-    __typename: z.string().optional(),
-    itemType: z.string().optional(),
-    tweet_results: z.object({ result: GraphqlTweetResultSchema.optional() }).loose().optional(),
-    user_results: z.object({ result: GraphqlUserResultSchema.optional() }).loose().optional(),
+    __typename: z.string().nullish(),
+    itemType: z.string().nullish(),
+    tweet_results: z.object({ result: GraphqlTweetResultSchema.nullish() }).loose().nullish(),
+    user_results: z.object({ result: GraphqlUserResultSchema.nullish() }).loose().nullish(),
   })
   .loose();
 
-const TimelineItemSchema = z.object({ itemContent: TimelineItemContentSchema.optional() }).loose();
+const TimelineItemSchema = z.object({ itemContent: TimelineItemContentSchema.nullish() }).loose();
 
 /** One element of a module entry's `items`, which nests its content in several ways. */
 const TimelineModuleItemSchema = z
   .object({
-    entryId: z.string().optional(),
-    item: TimelineItemSchema.optional(),
-    itemContent: TimelineItemContentSchema.optional(),
-    content: TimelineItemSchema.optional(),
+    entryId: z.string().nullish(),
+    item: TimelineItemSchema.nullish(),
+    itemContent: TimelineItemContentSchema.nullish(),
+    content: TimelineItemSchema.nullish(),
   })
   .loose();
 
 export const TimelineEntrySchema = z
   .object({
-    entryId: z.string().optional(),
-    sortIndex: z.string().optional(),
+    entryId: z.string().nullish(),
+    sortIndex: z.string().nullish(),
     content: z
       .object({
-        entryType: z.string().optional(),
-        __typename: z.string().optional(),
-        cursorType: z.string().optional(),
-        value: z.string().optional(),
-        itemContent: TimelineItemContentSchema.optional(),
-        item: TimelineItemSchema.optional(),
-        items: z.array(TimelineModuleItemSchema).optional(),
+        entryType: z.string().nullish(),
+        __typename: z.string().nullish(),
+        cursorType: z.string().nullish(),
+        value: z.string().nullish(),
+        itemContent: TimelineItemContentSchema.nullish(),
+        item: TimelineItemSchema.nullish(),
+        items: z.array(TimelineModuleItemSchema).nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
   })
   .loose();
 export type TimelineEntry = z.output<typeof TimelineEntrySchema>;
@@ -330,24 +336,24 @@ export type TimelineEntry = z.output<typeof TimelineEntrySchema>;
  */
 export const TimelineInstructionSchema = z
   .object({
-    type: z.string().optional(),
-    entries: z.array(z.unknown()).optional(),
-    entry: z.unknown().optional(),
+    type: z.string().nullish(),
+    entries: z.array(z.unknown()).nullish(),
+    entry: z.unknown().nullish(),
   })
   .loose();
 export type TimelineInstruction = z.output<typeof TimelineInstructionSchema>;
 
 export const GraphqlErrorSchema = z
   .object({
-    message: z.string().optional(),
+    message: z.string().nullish(),
     /** Usually a number; the archive holds string codes too. */
-    code: z.union([z.number(), z.string()]).optional(),
-    extensions: z.object({}).loose().optional(),
+    code: z.union([z.number(), z.string()]).nullish(),
+    extensions: z.object({}).loose().nullish(),
   })
   .loose();
 export type GraphqlError = z.output<typeof GraphqlErrorSchema>;
 
 /** The `errors` array a GraphQL response carries beside (or instead of) its `data`. */
 export const GraphqlErrorsEnvelopeSchema = z
-  .object({ errors: z.array(GraphqlErrorSchema).optional() })
+  .object({ errors: z.array(GraphqlErrorSchema).nullish() })
   .loose();

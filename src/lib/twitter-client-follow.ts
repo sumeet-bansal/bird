@@ -119,7 +119,7 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
                 if (error.code === 108) {
                   return { success: false, error: "User not found" };
                 }
-                lastError = `${error.message} (code ${error.code})`;
+                lastError = `${error.message ?? undefined} (code ${error.code ?? undefined})`;
                 continue;
               }
             } catch {
@@ -145,8 +145,8 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
           if (data.id_str || data.screen_name) {
             return {
               success: true,
-              userId: data.id_str,
-              username: data.screen_name,
+              userId: data.id_str ?? undefined,
+              username: data.screen_name ?? undefined,
             };
           }
 

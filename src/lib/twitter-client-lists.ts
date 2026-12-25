@@ -51,16 +51,15 @@ export interface TwitterClientListMethods {
  */
 const GraphqlListSchema = z
   .object({
-    id_str: z.string().optional(),
-    name: z.string().optional(),
-    description: z.string().optional(),
-    member_count: z.number().optional(),
-    subscriber_count: z.number().optional(),
-    // A fixture holds null; only `isPrivate` reads it.
+    id_str: z.string().nullish(),
+    name: z.string().nullish(),
+    description: z.string().nullish(),
+    member_count: z.number().nullish(),
+    subscriber_count: z.number().nullish(),
     mode: z.string().nullish(),
     // twitter-openapi types it as an integer (epoch milliseconds); the fixtures use ISO strings.
-    created_at: z.union([z.number(), z.string()]).optional(),
-    user_results: z.object({ result: GraphqlUserResultSchema.optional() }).loose().optional(),
+    created_at: z.union([z.number(), z.string()]).nullish(),
+    user_results: z.object({ result: GraphqlUserResultSchema.nullish() }).loose().nullish(),
   })
   .loose();
 type GraphqlListResult = z.output<typeof GraphqlListSchema>;
@@ -70,10 +69,10 @@ const ListTimelineEntrySchema = z
   .object({
     content: z
       .object({
-        itemContent: z.object({ list: GraphqlListSchema.optional() }).loose().optional(),
+        itemContent: z.object({ list: GraphqlListSchema.nullish() }).loose().nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
   })
   .loose();
 
@@ -88,7 +87,7 @@ const UserListsTimelineResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
               timeline: z
                 .object({
                   timeline: z
-                    .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                    .object({ instructions: z.array(TimelineInstructionSchema).nullish() })
                     .loose()
                     .nullish(),
                 })
@@ -117,7 +116,7 @@ export const ListLatestTweetsTimelineResponseSchema = GraphqlErrorsEnvelopeSchem
           tweets_timeline: z
             .object({
               timeline: z
-                .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                .object({ instructions: z.array(TimelineInstructionSchema).nullish() })
                 .loose()
                 .nullish(),
             })
@@ -155,11 +154,11 @@ function parseList(listResult: GraphqlListResult): TwitterList | null {
   return {
     id: listResult.id_str,
     name: listResult.name,
-    description: listResult.description,
-    memberCount: listResult.member_count,
-    subscriberCount: listResult.subscriber_count,
+    description: listResult.description ?? undefined,
+    memberCount: listResult.member_count ?? undefined,
+    subscriberCount: listResult.subscriber_count ?? undefined,
     isPrivate: listResult.mode?.toLowerCase() === "private",
-    createdAt: listResult.created_at,
+    createdAt: listResult.created_at ?? undefined,
     owner: owner
       ? {
           id: owner.rest_id ?? "",

@@ -270,7 +270,7 @@ describe("TwitterClient direct messages", () => {
         conversation_timeline: {
           users: { "222": { screen_name: "bob" } },
           entries: [
-            { message: { conversation_id: "111-222", message_data: { id: "1", sender_id: null } } },
+            { message: { conversation_id: "111-222", message_data: { id: "1", sender_id: 7 } } },
             {
               message: {
                 conversation_id: "111-222",
@@ -329,5 +329,35 @@ describe("TwitterClient direct messages", () => {
       error:
         "dm/inbox_initial_state: response did not match schema (inbox_initial_state.entries: invalid_type (expected array))",
     });
+  });
+
+  it("counts a null last-read event as unread and an absent one as unknown", async () => {
+    const inboxWithLastRead = (lastRead: Record<string, unknown>) =>
+      graphqlResponse({
+        inbox_initial_state: {
+          conversations: {
+            "111-222": {
+              conversation_id: "111-222",
+              sort_timestamp: "1700000000000",
+              sort_event_id: "900",
+              participants: [{ user_id: "222" }],
+              ...lastRead,
+            },
+          },
+          users: {},
+          entries: [],
+        },
+      });
+    mockFetch
+      .mockResolvedValueOnce(inboxWithLastRead({ last_read_event_id: null }))
+      .mockResolvedValueOnce(inboxWithLastRead({}));
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const neverRead = await client.getDmInbox();
+    const unknown = await client.getDmInbox();
+
+    expect(neverRead.success && neverRead.conversations?.[0]?.unread).toBe(true);
+    expect(unknown.success).toBe(true);
+    expect(unknown.success && unknown.conversations?.[0]?.unread).toBeUndefined();
   });
 });

@@ -77,23 +77,12 @@ export function validate<T>(schema: ShapeSchema<T>, value: unknown): Validation<
   return { success: false, error: result.error };
 }
 
-function validateJson<T>(schema: ShapeSchema<T>, text: string): Validation<T> | undefined {
-  try {
-    return validate(schema, JSON.parse(text));
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
-/** Parses a JSON body and checks it with `schema`, throwing `DecodeError` labelled `label` on failure. */
-export function decodeText<T>(text: string, schema: ShapeSchema<T>, label: string): T {
-  const result = validateJson(schema, text);
-  if (!result) {
-    throw new DecodeError(label, "response body is not valid JSON");
-  }
+/**
+ * Checks a value already parsed from a response body against `schema`, throwing `DecodeError`
+ * labelled `label` when it does not match.
+ */
+export function decodeValue<T>(value: unknown, schema: ShapeSchema<T>, label: string): T {
+  const result = validate(schema, value);
   if (!result.success) {
     throw new DecodeError(
       label,
@@ -101,6 +90,18 @@ export function decodeText<T>(text: string, schema: ShapeSchema<T>, label: strin
     );
   }
   return result.data;
+}
+
+/** Parses a JSON body and checks it with `schema`; see `decodeValue`. */
+export function decodeText<T>(text: string, schema: ShapeSchema<T>, label: string): T {
+  try {
+    return decodeValue(JSON.parse(text), schema, label);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      throw new DecodeError(label, "response body is not valid JSON");
+    }
+    throw error;
+  }
 }
 
 /** Reads a fetch response's body and decodes it with `schema`; see `decodeText`. */

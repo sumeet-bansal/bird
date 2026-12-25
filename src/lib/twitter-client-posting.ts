@@ -133,7 +133,9 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
     private formatErrors(errors: GraphqlError[]): string {
       return errors
         .map((error) =>
-          typeof error.code === "number" ? `${error.message} (${error.code})` : error.message,
+          typeof error.code === "number"
+            ? `${error.message ?? undefined} (${error.code})`
+            : error.message,
         )
         .join(", ");
     }
@@ -186,7 +188,9 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
           return { success: false, error: this.formatErrors(data.errors) };
         }
 
-        const tweetId = data.id_str ?? (data.id !== undefined ? String(data.id) : undefined);
+        const numericOrStringId = data.id ?? undefined;
+        const tweetId =
+          data.id_str ?? (numericOrStringId !== undefined ? String(numericOrStringId) : undefined);
 
         if (tweetId) {
           return { success: true, tweetId };

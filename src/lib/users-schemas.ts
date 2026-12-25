@@ -12,9 +12,9 @@ import {
  * objects keep fields the schema doesn't name. GraphQL nulls a field whose resolver failed and
  * reports why in `errors`, so every node from `data` to the node bird reads accepts null and the
  * code reaches the errors check; the shared node schemas inside (`errors`, the user result, the
- * timeline instructions) keep their own rules. The archive holds Following, UserByScreenName, and
- * AboutAccountQuery, which `bun scripts/check-archive-schemas.ts` validates; the account and v1.1
- * REST schemas, which the archive lacks, follow what the code reads.
+ * timeline instructions) accept null the same way. The archive holds Following,
+ * UserByScreenName, and AboutAccountQuery, which `bun scripts/check-archive-schemas.ts` validates;
+ * the account and v1.1 REST schemas, which the archive lacks, follow what the code reads.
  */
 
 /** A v1.1 id that the code reads only when it is a string, or that a v1.1 user object carries as a number. */

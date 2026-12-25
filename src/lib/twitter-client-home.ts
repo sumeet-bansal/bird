@@ -22,7 +22,7 @@ import {
 
 const QUERY_UNSPECIFIED_REGEX = /query:\s*unspecified/i;
 
-function isQueryIdMismatch(errors: Array<{ message?: string }>): boolean {
+function isQueryIdMismatch(errors: ReadonlyArray<{ message?: string | null }>): boolean {
   return errors.some((error) => QUERY_UNSPECIFIED_REGEX.test(error.message ?? ""));
 }
 

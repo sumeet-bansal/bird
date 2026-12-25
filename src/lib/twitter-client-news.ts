@@ -20,22 +20,22 @@ const TIMELINE_IDS = {
 
 export type ExploreTab = keyof typeof TIMELINE_IDS;
 
-const UrlHolderSchema = z.object({ url: z.string().optional() }).loose();
+const UrlHolderSchema = z.object({ url: z.string().nullish() }).loose();
 
 /** The `itemContent` of an Explore entry: a trend, or another kind bird skips for lack of a name or title. */
 const NewsItemContentSchema = z
   .object({
     name: z.string().nullish(),
     title: z.string().nullish(),
-    description: z.string().optional(),
-    is_ai_trend: z.boolean().optional(),
+    description: z.string().nullish(),
+    is_ai_trend: z.boolean().nullish(),
     trend_url: UrlHolderSchema.nullish(),
-    social_context: z.object({ text: z.string().optional() }).loose().nullish(),
+    social_context: z.object({ text: z.string().nullish() }).loose().nullish(),
     trend_metadata: z
       .object({
         url: UrlHolderSchema.nullish(),
-        meta_description: z.string().optional(),
-        domain_context: z.string().optional(),
+        meta_description: z.string().nullish(),
+        domain_context: z.string().nullish(),
       })
       .loose()
       .nullish(),
@@ -58,11 +58,11 @@ const NewsModuleItemSchema = z
  */
 const NewsTimelineEntrySchema = z
   .object({
-    entryId: z.string().optional(),
+    entryId: z.string().nullish(),
     content: z
       .object({
         itemContent: NewsItemContentSchema.nullish(),
-        items: z.array(z.unknown()).optional(),
+        items: z.array(z.unknown()).nullish(),
       })
       .loose()
       .nullish(),
@@ -79,7 +79,7 @@ const GenericTimelineByIdResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
       timeline: z
         .object({
           timeline: z
-            .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+            .object({ instructions: z.array(TimelineInstructionSchema).nullish() })
             .loose()
             .nullish(),
         })
@@ -368,7 +368,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
 
     private parseNewsItemFromContent(
       itemContent: NewsItemContent,
-      entryId: string | undefined,
+      entryId: string | null | undefined,
       source: string,
       seenHeadlines: Set<string>,
       aiOnly: boolean,
@@ -381,7 +381,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
       }
 
       const trendMetadata = itemContent.trend_metadata;
-      const trendUrl = itemContent.trend_url?.url || trendMetadata?.url?.url;
+      const trendUrl = (itemContent.trend_url?.url || trendMetadata?.url?.url) ?? undefined;
 
       // Detect AI news by characteristics:
       // 1. Full sentence headlines (contains spaces and is longer)
@@ -470,7 +470,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
         category: isAiNews ? `AI · ${category}` : category,
         timeAgo,
         postCount,
-        description: itemContent.description,
+        description: itemContent.description ?? undefined,
         url: trendUrl,
       };
 

@@ -67,9 +67,10 @@ export function withMedia<TBase extends AbstractConstructor<TwitterClientBase>>(
           MediaUploadInitResponseSchema,
           "media/upload INIT",
         );
+        const numericOrStringId = initBody.media_id ?? undefined;
         const mediaId =
           initBody.media_id_string ??
-          (initBody.media_id !== undefined ? String(initBody.media_id) : undefined);
+          (numericOrStringId !== undefined ? String(numericOrStringId) : undefined);
         if (!mediaId) {
           return { success: false, error: "Media upload INIT did not return media_id" };
         }
@@ -118,7 +119,7 @@ export function withMedia<TBase extends AbstractConstructor<TwitterClientBase>>(
           "media/upload FINALIZE",
         );
 
-        let info: MediaProcessingInfo | undefined = finalizeBody.processing_info;
+        let info: MediaProcessingInfo | undefined = finalizeBody.processing_info ?? undefined;
         if (info?.state && info.state !== "succeeded") {
           let attempts = 0;
           while (attempts < 20) {
@@ -127,7 +128,7 @@ export function withMedia<TBase extends AbstractConstructor<TwitterClientBase>>(
               return { success: false, error: msg };
             }
             const delaySecs =
-              info.check_after_secs !== undefined && Number.isFinite(info.check_after_secs)
+              typeof info.check_after_secs === "number" && Number.isFinite(info.check_after_secs)
                 ? Math.max(1, info.check_after_secs)
                 : 2;
             await this.sleep(delaySecs * 1000);

@@ -84,7 +84,9 @@ export function uniqueOrdered(values: string[]): string[] {
  * Renders a Draft.js content_state into readable markdown/text format.
  * Handles blocks (paragraphs, headers, lists) and entities (code blocks, links, tweets, dividers).
  */
-export function renderContentState(contentState: ContentState | undefined): string | undefined {
+export function renderContentState(
+  contentState: ContentState | null | undefined,
+): string | undefined {
   if (!contentState?.blocks || contentState.blocks.length === 0) {
     return undefined;
   }
@@ -186,6 +188,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
+      case null:
       case undefined:
       default: {
         // Fallback: just output the text
@@ -196,7 +199,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
       }
     }
 
-    previousBlockType = block.type;
+    previousBlockType = block.type ?? undefined;
   }
 
   const result = outputLines.join("\n\n");
@@ -205,9 +208,9 @@ export function renderContentState(contentState: ContentState | undefined): stri
 
 function entityAt(
   entityMap: Map<number, ContentStateEntityValue>,
-  key: number | undefined,
+  key: number | null | undefined,
 ): ContentStateEntityValue | undefined {
-  return key === undefined ? undefined : entityMap.get(key);
+  return typeof key === "number" ? entityMap.get(key) : undefined;
 }
 
 /**
@@ -230,7 +233,7 @@ function renderBlockText(
 
   for (const range of linkRanges) {
     const entity = entityAt(entityMap, range.key);
-    if (entity?.data?.url && range.offset !== undefined && range.length !== undefined) {
+    if (entity?.data?.url && typeof range.offset === "number" && typeof range.length === "number") {
       const linkText = text.slice(range.offset, range.offset + range.length);
       const markdownLink = `[${linkText}](${entity.data.url})`;
       text = text.slice(0, range.offset) + markdownLink + text.slice(range.offset + range.length);
@@ -282,6 +285,7 @@ function renderAtomicBlock(
       // Images in atomic blocks - could extract URL if available
       return "[Image]";
 
+    case null:
     case undefined:
     default:
       return undefined;
@@ -449,11 +453,11 @@ export function extractMedia(result: GraphqlTweetResult | undefined): TweetMedia
     // Get dimensions from largest available size
     const sizes = item.sizes;
     if (sizes?.large) {
-      mediaItem.width = sizes.large.w;
-      mediaItem.height = sizes.large.h;
+      mediaItem.width = sizes.large.w ?? undefined;
+      mediaItem.height = sizes.large.h ?? undefined;
     } else if (sizes?.medium) {
-      mediaItem.width = sizes.medium.w;
-      mediaItem.height = sizes.medium.h;
+      mediaItem.width = sizes.medium.w ?? undefined;
+      mediaItem.height = sizes.medium.h ?? undefined;
     }
 
     // For thumbnails/previews
@@ -492,7 +496,7 @@ export function extractMedia(result: GraphqlTweetResult | undefined): TweetMedia
 }
 
 export function unwrapTweetResult(
-  result: GraphqlTweetResult | undefined,
+  result: GraphqlTweetResult | null | undefined,
 ): GraphqlTweetResult | undefined {
   if (!result) {
     return undefined;
@@ -547,17 +551,17 @@ export function mapTweetResult(
   const tweetData: TweetData = {
     id: result.rest_id,
     text,
-    createdAt: result.legacy?.created_at,
-    replyCount: result.legacy?.reply_count,
-    retweetCount: result.legacy?.retweet_count,
-    likeCount: result.legacy?.favorite_count,
-    conversationId: result.legacy?.conversation_id_str,
+    createdAt: result.legacy?.created_at ?? undefined,
+    replyCount: result.legacy?.reply_count ?? undefined,
+    retweetCount: result.legacy?.retweet_count ?? undefined,
+    likeCount: result.legacy?.favorite_count ?? undefined,
+    conversationId: result.legacy?.conversation_id_str ?? undefined,
     inReplyToStatusId: result.legacy?.in_reply_to_status_id_str ?? undefined,
     author: {
       username,
       name: name || username,
     },
-    authorId: userId,
+    authorId: userId ?? undefined,
     quotedTweet,
     media,
     article,
@@ -598,12 +602,12 @@ function decodeEntries(entries: unknown[]): TimelineEntry[] {
 }
 
 /** Every well-formed entry in each instruction's `entries`, in order; the singular `entry` is not read. */
-function decodedEntriesOf(instructions: TimelineInstruction[] | undefined): TimelineEntry[] {
+function decodedEntriesOf(instructions: TimelineInstruction[] | null | undefined): TimelineEntry[] {
   return (instructions ?? []).flatMap((instruction) => decodeEntries(instruction.entries ?? []));
 }
 
 export function findTweetInInstructions(
-  instructions: TimelineInstruction[] | undefined,
+  instructions: TimelineInstruction[] | null | undefined,
   tweetId: string,
 ): GraphqlTweetResult | undefined {
   for (const entry of decodedEntriesOf(instructions)) {
@@ -617,7 +621,7 @@ export function findTweetInInstructions(
 
 export function collectTweetResultsFromEntry(entry: TimelineEntry): GraphqlTweetResult[] {
   const results: GraphqlTweetResult[] = [];
-  const pushResult = (result?: GraphqlTweetResult) => {
+  const pushResult = (result: GraphqlTweetResult | null | undefined) => {
     if (result?.rest_id) {
       results.push(result);
     }
@@ -642,7 +646,7 @@ export interface ParseTweetsOptions {
 }
 
 export function parseTweetsFromInstructions(
-  instructions: TimelineInstruction[] | undefined,
+  instructions: TimelineInstruction[] | null | undefined,
   quoteDepthOrOptions: number | ParseTweetsOptions,
 ): TweetData[] {
   const options: ParseTweetsOptions =
@@ -674,7 +678,7 @@ export function parseTweetsFromInstructions(
 }
 
 export function extractCursorFromInstructions(
-  instructions: TimelineInstruction[] | undefined,
+  instructions: TimelineInstruction[] | null | undefined,
   cursorType = "Bottom",
 ): string | undefined {
   for (const entry of decodedEntriesOf(instructions)) {
@@ -687,7 +691,7 @@ export function extractCursorFromInstructions(
 }
 
 export function parseUsersFromInstructions(
-  instructions: TimelineInstruction[] | undefined,
+  instructions: TimelineInstruction[] | null | undefined,
 ): TwitterUser[] {
   const users: TwitterUser[] = [];
 
@@ -713,12 +717,12 @@ export function parseUsersFromInstructions(
       id: userResult.rest_id,
       username,
       name: legacy?.name ?? core?.name ?? username,
-      description: legacy?.description,
-      followersCount: legacy?.followers_count,
-      followingCount: legacy?.friends_count,
-      isBlueVerified: userResult.is_blue_verified,
-      profileImageUrl: legacy?.profile_image_url_https ?? userResult.avatar?.image_url,
-      createdAt: legacy?.created_at ?? core?.created_at,
+      description: legacy?.description ?? undefined,
+      followersCount: legacy?.followers_count ?? undefined,
+      followingCount: legacy?.friends_count ?? undefined,
+      isBlueVerified: userResult.is_blue_verified ?? undefined,
+      profileImageUrl: legacy?.profile_image_url_https ?? userResult.avatar?.image_url ?? undefined,
+      createdAt: legacy?.created_at ?? core?.created_at ?? undefined,
     });
   }
 

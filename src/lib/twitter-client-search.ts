@@ -32,7 +32,7 @@ export const SearchTimelineResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
           search_timeline: z
             .object({
               timeline: z
-                .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                .object({ instructions: z.array(TimelineInstructionSchema).nullish() })
                 .loose()
                 .nullish(),
             })
@@ -51,7 +51,7 @@ export const SearchTimelineResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
  * stay unknown so each is checked on its own for either signal: a malformed error, or a malformed
  * field beside one signal, never hides the other.
  */
-const SearchTimelineErrorBodySchema = z.object({ errors: z.array(z.unknown()).optional() }).loose();
+const SearchTimelineErrorBodySchema = z.object({ errors: z.array(z.unknown()).nullish() }).loose();
 
 /** An error whose extension code says the query ID does not match the operation. */
 const ValidationFailedErrorSchema = z

@@ -70,6 +70,7 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 - `read` returns the full text of Notes and Articles.
 - Paid ads are dropped from parsed timelines.
 - A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses. The same holds for a `news` entry or module item and a `dms` or `dm` message, user, or conversation, whose warning never names its id.
+- A successful response whose body doesn't match its schema as a whole fails its request with an error naming the operation and the failing field paths (never their values); some reads then try another query ID or endpoint, a command left without a usable response exits `1`, and a lookup that only adds to a result, such as one `news` tab or the article text `read` fetches separately, is skipped instead.
 - Exit codes: `0` success, `1` runtime error or invalid usage; some commands exit `2` for an invalid flag value. `capture-page`'s exits are under Raw page capture.
 
 ### Raw page capture

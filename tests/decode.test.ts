@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { z } from "zod";
-import { DecodeError, decodeResponse, decodeText, validate } from "../src/lib/decode.js";
+import {
+  DecodeError,
+  decodeResponse,
+  decodeText,
+  decodeValue,
+  validate,
+} from "../src/lib/decode.js";
 
 const PersonSchema = z.object({
   handle: z.string(),
@@ -69,6 +75,24 @@ describe("decodeText", () => {
     expect(() => decodeText("{}", ManySchema, "Many")).toThrow(
       /e: invalid_type \(expected string\); \+2 more\)$/,
     );
+  });
+});
+
+describe("decodeValue", () => {
+  it("returns the checked value itself for a matching value", () => {
+    const value = { stats: { followers: 2 }, handle: "example_user" };
+    expect(decodeValue(value, PersonSchema.loose(), "PersonLookup")).toBe(value);
+  });
+
+  it("throws the same labelled DecodeError decodeText throws for that body", () => {
+    const value = { handle: 404, stats: { followers: "invented-secret" } };
+    const expected = new DecodeError(
+      "PersonLookup",
+      "response did not match schema (handle: invalid_type (expected string); " +
+        "stats.followers: invalid_type (expected number))",
+    );
+    expect(() => decodeValue(value, PersonSchema, "PersonLookup")).toThrow(expected);
+    expect(() => decodeText(JSON.stringify(value), PersonSchema, "PersonLookup")).toThrow(expected);
   });
 });
 

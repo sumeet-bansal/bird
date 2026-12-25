@@ -7,9 +7,10 @@ import { GraphqlErrorsEnvelopeSchema, TimelineInstructionSchema } from "./graphq
  * entry by entry downstream) and the `errors` beside it, and is permissive the way the shared
  * node schemas are: objects stay loose, and every level from `data` down to `instructions` may
  * be absent or null, since GraphQL nulls a field whose resolver failed and the readers treat
- * null like absent. `errors` and each instruction follow the shared schemas, which allow absent
- * but not null. `bun scripts/check-archive-schemas.ts` validates them against the local response
- * archive; BookmarkFolderTimeline's schema follows the code's reads rather than archived bodies.
+ * null like absent. `errors` and the fields of each instruction follow the shared schemas, which
+ * accept null the same way. `bun scripts/check-archive-schemas.ts` validates them against the
+ * local response archive; BookmarkFolderTimeline's schema follows the code's reads rather than
+ * archived bodies.
  */
 
 const InstructionsSchema = z.array(TimelineInstructionSchema).nullish();
@@ -57,6 +58,7 @@ const UserTimelineResponseSchema = graphqlEnvelope(
 export const UserTweetsResponseSchema = UserTimelineResponseSchema;
 
 export const LikesResponseSchema = UserTimelineResponseSchema;
+export type LikesResponse = z.output<typeof LikesResponseSchema>;
 
 /** Bookmarks: `data.bookmark_timeline_v2.timeline.instructions`. */
 export const BookmarksResponseSchema = graphqlEnvelope(

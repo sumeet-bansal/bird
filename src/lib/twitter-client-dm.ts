@@ -23,9 +23,9 @@ const DM_EXT =
 
 const DmUserSchema = z
   .object({
-    id_str: z.string().optional(),
-    screen_name: z.string().optional(),
-    name: z.string().optional(),
+    id_str: z.string().nullish(),
+    screen_name: z.string().nullish(),
+    name: z.string().nullish(),
   })
   .loose();
 type DmUser = z.output<typeof DmUserSchema>;
@@ -35,15 +35,13 @@ type DmUsers = ReadonlyMap<string, DmUser>;
 
 const DmConversationSchema = z
   .object({
-    conversation_id: z.string().optional(),
-    type: z.string().optional(),
-    sort_timestamp: z.string().optional(),
-    sort_event_id: z.string().optional(),
-    last_read_event_id: z.string().optional(),
-    max_entry_id: z.string().optional(),
-    participants: z
-      .array(z.object({ user_id: z.string().optional() }).loose().nullable())
-      .nullish(),
+    conversation_id: z.string().nullish(),
+    type: z.string().nullish(),
+    sort_timestamp: z.string().nullish(),
+    sort_event_id: z.string().nullish(),
+    last_read_event_id: z.string().nullish(),
+    max_entry_id: z.string().nullish(),
+    participants: z.array(z.object({ user_id: z.string().nullish() }).loose().nullable()).nullish(),
   })
   .loose();
 
@@ -51,13 +49,13 @@ const DmMessageDataSchema = z
   .object({
     // Null or absent: the enclosing message's id and time stand in.
     id: z.string().nullish(),
-    sender_id: z.string().optional(),
+    sender_id: z.string().nullish(),
     text: z.string().nullish(),
     time: z.string().nullish(),
     attachment: z
       .object({
-        photo: z.object({ media_url_https: z.string().optional() }).loose().nullish(),
-        video: z.object({ media_url_https: z.string().optional() }).loose().nullish(),
+        photo: z.object({ media_url_https: z.string().nullish() }).loose().nullish(),
+        video: z.object({ media_url_https: z.string().nullish() }).loose().nullish(),
       })
       .loose()
       .nullish(),
@@ -69,9 +67,9 @@ const DmEntrySchema = z
   .object({
     message: z
       .object({
-        id: z.string().optional(),
-        time: z.string().optional(),
-        conversation_id: z.string().optional(),
+        id: z.string().nullish(),
+        time: z.string().nullish(),
+        conversation_id: z.string().nullish(),
         message_data: DmMessageDataSchema.nullish(),
       })
       .loose()
@@ -90,12 +88,12 @@ const DmInboxResponseSchema = z
   .object({
     inbox_initial_state: z
       .object({
-        conversations: DmIdMapSchema.optional(),
-        users: DmIdMapSchema.optional(),
-        entries: z.array(z.unknown()).optional(),
+        conversations: DmIdMapSchema.nullish(),
+        users: DmIdMapSchema.nullish(),
+        entries: z.array(z.unknown()).nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
   })
   .loose();
 
@@ -103,14 +101,14 @@ const DmConversationResponseSchema = z
   .object({
     conversation_timeline: z
       .object({
-        status: z.string().optional(),
-        min_entry_id: z.string().optional(),
-        max_entry_id: z.string().optional(),
-        entries: z.array(z.unknown()).optional(),
-        users: DmIdMapSchema.optional(),
+        status: z.string().nullish(),
+        min_entry_id: z.string().nullish(),
+        max_entry_id: z.string().nullish(),
+        entries: z.array(z.unknown()).nullish(),
+        users: DmIdMapSchema.nullish(),
       })
       .loose()
-      .optional(),
+      .nullish(),
   })
   .loose();
 
@@ -119,7 +117,7 @@ const DmConversationResponseSchema = z
  * skipped with one stderr warning that names its issue paths, never its key or values.
  */
 function decodeIdMap<T>(
-  map: Readonly<Record<string, unknown>> | undefined,
+  map: Readonly<Record<string, unknown>> | null | undefined,
   schema: ShapeSchema<T>,
   kind: string,
 ): Array<[string, T]> {
@@ -137,7 +135,7 @@ function decodeIdMap<T>(
  * Each well-formed entry of a DM timeline, in order. Entries are decoded one by one, so a malformed
  * one is skipped with one stderr warning naming its issue paths, never its values.
  */
-function decodeEntries(entries: readonly unknown[] | undefined): DmEntry[] {
+function decodeEntries(entries: readonly unknown[] | null | undefined): DmEntry[] {
   return (entries ?? []).flatMap((entry) => {
     const result = validate(DmEntrySchema, entry);
     if (result.success) {
@@ -148,7 +146,7 @@ function decodeEntries(entries: readonly unknown[] | undefined): DmEntry[] {
   });
 }
 
-function decodeUsers(users: Readonly<Record<string, unknown>> | undefined): DmUsers {
+function decodeUsers(users: Readonly<Record<string, unknown>> | null | undefined): DmUsers {
   return new Map(decodeIdMap(users, DmUserSchema, "user"));
 }
 
@@ -194,7 +192,7 @@ function applyBaseDmApiParams(params: URLSearchParams): void {
   params.set("include_tweet_replies", "false");
 }
 
-function epochMsToIso(time?: string): string | undefined {
+function epochMsToIso(time: string | null | undefined): string | undefined {
   if (!time) {
     return undefined;
   }
@@ -230,8 +228,8 @@ function mapParticipant(userId: string, users: DmUsers): DmParticipant {
   const user = users.get(userId);
   return {
     id: userId,
-    username: user?.screen_name,
-    name: user?.name,
+    username: user?.screen_name ?? undefined,
+    name: user?.name ?? undefined,
   };
 }
 
@@ -257,7 +255,7 @@ function parseMessageEntry(entry: DmEntry, users: DmUsers): DmMessage | null {
     id,
     conversationId,
     senderId,
-    senderUsername: sender?.screen_name,
+    senderUsername: sender?.screen_name ?? undefined,
     text,
     createdAt,
     mediaUrls: extractMediaUrls(data),
@@ -311,7 +309,7 @@ function buildConversationParams(options?: { maxId?: string; minId?: string }): 
 }
 
 function parseInboxConversations(
-  conversations: Readonly<Record<string, unknown>> | undefined,
+  conversations: Readonly<Record<string, unknown>> | null | undefined,
   users: DmUsers,
   entries: readonly DmEntry[],
 ): DmConversationSummary[] {
@@ -351,14 +349,15 @@ function parseInboxConversations(
       : [];
 
     const last = lastByConversation.get(id);
+    // Null, unlike absent, says the conversation was never read, so it counts as unread.
     const lastRead = conversation.last_read_event_id;
-    const latestEvent = conversation.sort_event_id ?? conversation.max_entry_id;
+    const latestEvent = conversation.sort_event_id ?? conversation.max_entry_id ?? undefined;
     const unread =
       lastRead !== undefined && latestEvent !== undefined ? lastRead !== latestEvent : undefined;
 
     summaries.push({
       id,
-      type: conversation.type,
+      type: conversation.type ?? undefined,
       participants,
       lastMessageText: last?.text,
       lastMessageAt: last?.at ?? epochMsToIso(conversation.sort_timestamp),
@@ -459,9 +458,9 @@ export function withDirectMessages<TBase extends AbstractConstructor<TwitterClie
         return {
           success: true,
           messages,
-          status: timeline?.status,
-          minEntryId: timeline?.min_entry_id,
-          maxEntryId: timeline?.max_entry_id,
+          status: timeline?.status ?? undefined,
+          minEntryId: timeline?.min_entry_id ?? undefined,
+          maxEntryId: timeline?.max_entry_id ?? undefined,
         };
       } catch (error) {
         return {

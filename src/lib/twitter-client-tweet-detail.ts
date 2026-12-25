@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DecodeError, decodeResponse, decodeText } from "./decode.js";
+import { DecodeError, decodeResponse, decodeValue } from "./decode.js";
 import {
   GraphqlErrorsEnvelopeSchema,
   GraphqlTweetResultSchema,
@@ -33,7 +33,7 @@ export const TweetDetailResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
     .object({
       tweetResult: z.object({ result: GraphqlTweetResultSchema.nullish() }).loose().nullish(),
       threaded_conversation_with_injections_v2: z
-        .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+        .object({ instructions: z.array(TimelineInstructionSchema).nullish() })
         .loose()
         .nullish(),
     })
@@ -55,7 +55,7 @@ const UserArticlesTweetsResponseSchema = z
                 timeline: z
                   .object({
                     timeline: z
-                      .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                      .object({ instructions: z.array(TimelineInstructionSchema).nullish() })
                       .loose()
                       .nullish(),
                   })
@@ -74,14 +74,17 @@ const UserArticlesTweetsResponseSchema = z
   .loose();
 
 /**
- * Decodes the body of a TweetDetail page the capture path accepted. A body that fails the schema
- * is the call's error, as an unparseable one is.
+ * Decodes the parsed body of a TweetDetail page the capture path accepted. A body that fails the
+ * schema is the call's error.
  */
-function decodeTweetDetailBody(
-  body: string,
+function decodeTweetDetailEnvelope(
+  envelope: unknown,
 ): { success: true; envelope: TweetDetailResponse } | { success: false; error: string } {
   try {
-    return { success: true, envelope: decodeText(body, TweetDetailResponseSchema, "TweetDetail") };
+    return {
+      success: true,
+      envelope: decodeValue(envelope, TweetDetailResponseSchema, "TweetDetail"),
+    };
   } catch (error) {
     if (error instanceof DecodeError) {
       return { success: false, error: error.message };
@@ -243,7 +246,7 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       if (page.envelope === undefined && page.response.status === 200) {
         return { success: false, error: "Invalid JSON" };
       }
-      const decoded = decodeTweetDetailBody(page.response.body);
+      const decoded = decodeTweetDetailEnvelope(page.envelope);
       if (!decoded.success) {
         return decoded;
       }
