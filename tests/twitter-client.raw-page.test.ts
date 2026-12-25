@@ -294,7 +294,9 @@ describe('TwitterClient raw page capture', () => {
   });
 
   it('pauses on 429 using Retry-After HTTP-date or reset epoch', async () => {
-    const httpDate = 'Wed, 09 Sep 2026 01:00:00 GMT';
+    // The client reads the wall clock, so both instants sit an hour ahead of it, in whole seconds.
+    const futureSeconds = Math.floor(Date.now() / 1000) + 3600;
+    const httpDate = new Date(futureSeconds * 1000).toUTCString();
     mockFetch.mockResolvedValueOnce(
       mockResponse({
         status: 429,
@@ -313,14 +315,14 @@ describe('TwitterClient raw page capture', () => {
       mockResponse({
         status: 429,
         body: 'reset',
-        headers: { 'x-rate-limit-reset': '1890000000' },
+        headers: { 'x-rate-limit-reset': String(futureSeconds) },
       }),
     );
     const reset = await clientWithLikesIds().captureLikesPage({
       requestId: 'req-429-reset',
       userId: '42',
     });
-    expect(reset.retryAt).toBe(new Date(1_890_000_000 * 1000).toISOString());
+    expect(reset.retryAt).toBe(new Date(futureSeconds * 1000).toISOString());
 
     mockFetch.mockResolvedValueOnce(mockResponse({ status: 429, body: 'no headers' }));
     const conservative = await clientWithLikesIds().captureLikesPage({
