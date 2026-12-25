@@ -68,6 +68,7 @@ describe('capture-page parsers', () => {
     expect(parseCount(' 20').ok).toBe(false);
     expect(parseCaptureOperation('likes')).toEqual({ ok: true, value: 'Likes' });
     expect(parseCaptureOperation('detail')).toEqual({ ok: true, value: 'TweetDetail' });
+    expect(parseCaptureOperation('bookmarks')).toEqual({ ok: true, value: 'Bookmarks' });
     expect(parseCaptureOperation('other').ok).toBe(false);
     expect(parseIsoTime(undefined).ok).toBe(true);
     expect(parseIsoTime('2026-09-08T20:00:00.000Z').ok).toBe(true);
@@ -494,6 +495,51 @@ describe('capture-page command', () => {
     exitSpy.mockRestore();
   });
 
+  it('captures bookmarks without --user-id through the bookmarks capture and gate', async () => {
+    const dir = path.join(os.tmpdir(), `bird-capture-${randomUUID()}`);
+    await mkdir(dir, { recursive: true });
+    const response = capturedResponse({
+      attemptId: '22222222-2222-4222-8222-222222222222',
+      operation: 'Bookmarks',
+      variables: { count: 20, cursor: 'opaque' },
+    });
+    const likesSpy = vi.spyOn(TwitterClient.prototype, 'captureLikesPage');
+    const bookmarksSpy = vi
+      .spyOn(TwitterClient.prototype, 'captureBookmarksPage')
+      .mockImplementation(async (options) => {
+        expect(options.beforeAttempt).toBeTypeOf('function');
+        await options.onResponse?.(response);
+        return { outcome: 'ok', response, envelope: { data: {} }, attemptCount: 1 } satisfies PageResult;
+      });
+    const logs: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((message?: unknown) => {
+      logs.push(String(message));
+    });
+
+    await parseCapture([
+      'capture-page',
+      'bookmarks',
+      '--count',
+      '20',
+      '--cursor',
+      'opaque',
+      '--capture-dir',
+      dir,
+      '--request-id',
+      'bm-1',
+      '--min-delay-ms',
+      '0',
+    ]);
+
+    expect(likesSpy).not.toHaveBeenCalled();
+    expect(bookmarksSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ requestId: 'bm-1', count: 20, cursor: 'opaque' }),
+    );
+    expect(await readdir(dir)).toEqual(['capture-22222222-2222-4222-8222-222222222222.json']);
+    const manifest = JSON.parse(logs[0] ?? '') as { operation: string; outcome: string };
+    expect(manifest).toMatchObject({ operation: 'Bookmarks', outcome: 'ok' });
+  });
+
   it('rejects invalid operation, count, delay, not-before, and missing credentials', async () => {
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
       throw new Error(`exit ${code}`);
@@ -503,7 +549,7 @@ describe('capture-page command', () => {
     await expect(
       parseCapture(['capture-page', 'other', '--capture-dir', '/tmp', '--request-id', 'ok']),
     ).rejects.toThrow('exit 1');
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('likes" or "detail'));
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('"likes", "bookmarks" or "detail"'));
 
     await expect(
       parseCapture([

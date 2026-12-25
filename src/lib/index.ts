@@ -33,7 +33,11 @@ export type {
   RawPageHooks,
 } from './twitter-client-page-request.js';
 export type { SearchFetchOptions } from './twitter-client-search.js';
-export type { CaptureLikesPageOptions, TimelineFetchOptions } from './twitter-client-timelines.js';
+export type {
+  CaptureBookmarksPageOptions,
+  CaptureLikesPageOptions,
+  TimelineFetchOptions,
+} from './twitter-client-timelines.js';
 export type { CaptureTweetDetailPageOptions, TweetFetchOptions } from './twitter-client-tweet-detail.js';
 export type {
   AboutAccountProfile,

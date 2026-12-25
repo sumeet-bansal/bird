@@ -7,7 +7,7 @@ import { buildArticleFieldToggles, buildTweetDetailFeatures } from './twitter-cl
 export const CAPTURE_SCHEMA_VERSION = 1;
 export const CONSERVATIVE_RETRY_DELAY_MS = 60_000;
 
-export type CaptureOperation = 'Likes' | 'TweetDetail';
+export type CaptureOperation = 'Likes' | 'Bookmarks' | 'TweetDetail';
 export type CaptureHttpMethod = 'GET' | 'POST';
 export type CaptureOutcome = 'ok' | 'paused' | 'error';
 
@@ -107,6 +107,7 @@ type AttemptErrorResult = {
 type AttemptResult = AttemptHttpResult | AttemptPausedResult | AttemptErrorResult;
 
 const LIKES_FALLBACK_QUERY_ID = 'JR2gceKucIKcVNB_9JkhsA';
+const BOOKMARKS_FALLBACK_QUERY_IDS = ['RV1g3b8n_SGOHwkqKYSCFw', 'tmd4ifV8RHltzn8ymGg1aw'] as const;
 const TWEET_DETAIL_FALLBACK_QUERY_IDS = ['97JF30KziU00483E_8elBA', 'aFvUsJm2c-oDkJV75blV6g'] as const;
 const WHOLE_NON_NEGATIVE_INTEGER_PATTERN = /^\d+$/;
 const HTTP_IMF_FIXDATE_PATTERN =
@@ -120,6 +121,17 @@ export function buildLikesPageVariables(userId: string, count: number, cursor?: 
     withClientEventToken: false,
     withBirdwatchNotes: false,
     withVoice: true,
+    ...(cursor ? { cursor } : {}),
+  };
+}
+
+export function buildBookmarksPageVariables(count: number, cursor?: string): Record<string, unknown> {
+  return {
+    count,
+    includePromotedContent: false,
+    withDownvotePerspective: false,
+    withReactionsMetadata: false,
+    withReactionsPerspective: false,
     ...(cursor ? { cursor } : {}),
   };
 }
@@ -166,6 +178,11 @@ export function buildTweetDetailPageFieldToggles(): Record<string, boolean> {
 export async function resolveLikesQueryIds(getQueryId: (name: 'Likes') => Promise<string>): Promise<string[]> {
   const primary = await getQueryId('Likes');
   return Array.from(new Set([primary, LIKES_FALLBACK_QUERY_ID]));
+}
+
+export async function resolveBookmarksQueryIds(getQueryId: (name: 'Bookmarks') => Promise<string>): Promise<string[]> {
+  const primary = await getQueryId('Bookmarks');
+  return Array.from(new Set([primary, ...BOOKMARKS_FALLBACK_QUERY_IDS]));
 }
 
 export async function resolveTweetDetailQueryIds(
@@ -294,6 +311,18 @@ export function getLikesInstructions(envelope: unknown): unknown[] | undefined {
   return Array.isArray(instructions) ? instructions : undefined;
 }
 
+export function getBookmarksInstructions(envelope: unknown): unknown[] | undefined {
+  if (!envelope || typeof envelope !== 'object') {
+    return undefined;
+  }
+  const instructions = (
+    envelope as {
+      data?: { bookmark_timeline_v2?: { timeline?: { instructions?: unknown[] } } };
+    }
+  ).data?.bookmark_timeline_v2?.timeline?.instructions;
+  return Array.isArray(instructions) ? instructions : undefined;
+}
+
 export function getTweetDetailData(envelope: unknown): {
   tweetResult?: { result?: unknown };
   threaded_conversation_with_injections_v2?: { instructions?: unknown[] };
@@ -314,6 +343,9 @@ export function getTweetDetailData(envelope: unknown): {
 export function hasUsablePageData(operation: CaptureOperation, envelope: unknown): boolean {
   if (operation === 'Likes') {
     return getLikesInstructions(envelope) !== undefined;
+  }
+  if (operation === 'Bookmarks') {
+    return getBookmarksInstructions(envelope) !== undefined;
   }
   const data = getTweetDetailData(envelope);
   return Boolean(data.tweetResult?.result || data.threaded_conversation_with_injections_v2?.instructions?.length);
@@ -692,7 +724,7 @@ export async function captureGraphqlPage(options: {
           return toError(getResult);
         }
         if (
-          options.operation === 'Likes' &&
+          (options.operation === 'Likes' || options.operation === 'Bookmarks') &&
           getResult.source === 'transport' &&
           getResult.errorKind === 'network_error'
         ) {

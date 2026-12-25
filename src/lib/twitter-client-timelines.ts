@@ -3,10 +3,12 @@ import { TWITTER_API_BASE } from './twitter-client-constants.js';
 import { buildBookmarksFeatures, buildLikesFeatures } from './twitter-client-features.js';
 import type { PageResult, RawPageHooks } from './twitter-client-page-request.js';
 import {
+  buildBookmarksPageVariables,
   buildLikesPageVariables,
   captureGraphqlPage,
   getLikesInstructions,
   pageResultWithoutTransport,
+  resolveBookmarksQueryIds,
   resolveLikesQueryIds,
 } from './twitter-client-page-request.js';
 import type { GraphqlTweetResult, SearchResult, TweetData } from './twitter-client-types.js';
@@ -33,6 +35,12 @@ export interface CaptureLikesPageOptions extends RawPageHooks {
   cursor?: string;
 }
 
+/** Options for a raw single-page Bookmarks capture (the signed-in account's bookmarks). */
+export interface CaptureBookmarksPageOptions extends RawPageHooks {
+  count?: number;
+  cursor?: string;
+}
+
 export interface TwitterClientTimelineMethods {
   getBookmarks(count?: number, options?: TimelineFetchOptions): Promise<SearchResult>;
   getAllBookmarks(options?: TimelinePaginationOptions): Promise<SearchResult>;
@@ -43,6 +51,7 @@ export interface TwitterClientTimelineMethods {
    * Optional `userId` omission triggers `getCurrentUser` (not a selected Likes attempt).
    */
   captureLikesPage(options: CaptureLikesPageOptions): Promise<PageResult>;
+  captureBookmarksPage(options: CaptureBookmarksPageOptions): Promise<PageResult>;
   getBookmarkFolderTimeline(folderId: string, count?: number, options?: TimelineFetchOptions): Promise<SearchResult>;
   getAllBookmarkFolderTimeline(folderId: string, options?: TimelinePaginationOptions): Promise<SearchResult>;
 }
@@ -68,8 +77,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
     }
 
     private async getBookmarksQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('Bookmarks');
-      return Array.from(new Set([primary, 'RV1g3b8n_SGOHwkqKYSCFw', 'tmd4ifV8RHltzn8ymGg1aw']));
+      return resolveBookmarksQueryIds((name) => this.getQueryId(name));
     }
 
     private async getBookmarkFolderQueryIds(): Promise<string[]> {
@@ -129,6 +137,46 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
         buildFeatures: () => buildLikesFeatures(),
         allowPostFallback: false,
         featureSetName: 'likes',
+        beforeAttempt: options.beforeAttempt,
+        onResponse: options.onResponse,
+      });
+    }
+
+    /**
+     * Raw single-page Bookmarks capture of the signed-in account. Selected-endpoint
+     * attempts are gated by `beforeAttempt`, as for Likes; the request is the one
+     * `getBookmarks` sends.
+     */
+    async captureBookmarksPage(options: CaptureBookmarksPageOptions): Promise<PageResult> {
+      if (!options.requestId) {
+        return pageResultWithoutTransport({
+          outcome: 'error',
+          error: 'requestId is required',
+          errorKind: 'invalid_request',
+        });
+      }
+      const count = options.count ?? 20;
+      if (!Number.isInteger(count) || count < 1 || count > 20) {
+        return pageResultWithoutTransport({
+          outcome: 'error',
+          error: 'count must be an integer from 1 to 20',
+          errorKind: 'invalid_request',
+        });
+      }
+
+      return captureGraphqlPage({
+        transport: {
+          fetchWithTimeout: (url, init) => this.fetchWithTimeout(url, init),
+          getHeaders: () => this.getHeaders(),
+          refreshQueryIds: () => this.refreshQueryIds(),
+        },
+        operation: 'Bookmarks',
+        requestId: options.requestId,
+        getQueryIds: () => this.getBookmarksQueryIds(),
+        buildVariables: () => buildBookmarksPageVariables(count, options.cursor),
+        buildFeatures: () => buildBookmarksFeatures(),
+        allowPostFallback: false,
+        featureSetName: 'bookmarks',
         beforeAttempt: options.beforeAttempt,
         onResponse: options.onResponse,
       });
@@ -267,14 +315,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
         let had404 = false;
         const queryIds = await this.getBookmarksQueryIds();
 
-        const variables = {
-          count: pageCount,
-          includePromotedContent: false,
-          withDownvotePerspective: false,
-          withReactionsMetadata: false,
-          withReactionsPerspective: false,
-          ...(pageCursor ? { cursor: pageCursor } : {}),
-        };
+        const variables = buildBookmarksPageVariables(pageCount, pageCursor);
 
         const params = new URLSearchParams({
           variables: JSON.stringify(variables),

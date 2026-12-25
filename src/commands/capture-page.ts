@@ -117,10 +117,13 @@ export function parseCaptureOperation(
   if (operation === 'likes') {
     return { ok: true, value: 'Likes' };
   }
+  if (operation === 'bookmarks') {
+    return { ok: true, value: 'Bookmarks' };
+  }
   if (operation === 'detail') {
     return { ok: true, value: 'TweetDetail' };
   }
-  return { ok: false, error: 'Invalid operation. Expected "likes" or "detail".' };
+  return { ok: false, error: 'Invalid operation. Expected "likes", "bookmarks" or "detail".' };
 }
 
 function emitManifest(manifest: CaptureManifest): void {
@@ -137,13 +140,13 @@ function exitForOutcome(outcome: 'ok' | 'paused' | 'error'): void {
 export function registerCapturePageCommand(program: Command, ctx: CliContext): void {
   program
     .command('capture-page')
-    .description('Capture one raw Likes or TweetDetail GraphQL page into a capture directory')
-    .argument('<operation>', 'likes or detail')
+    .description('Capture one raw Likes, Bookmarks or TweetDetail GraphQL page into a capture directory')
+    .argument('<operation>', 'likes, bookmarks or detail')
     .requiredOption('--capture-dir <dir>', 'Directory for append-only capture-<attemptId>.json files')
     .requiredOption('--request-id <id>', 'Filename-safe request/task id')
     .option('--user-id <id>', 'User ID for likes (required for likes; avoids hidden current-user lookup)')
     .option('--tweet-id <id>', 'Tweet ID for detail')
-    .option('--count <number>', 'Likes page size (1-20)', '20')
+    .option('--count <number>', 'Likes or Bookmarks page size (1-20)', '20')
     .option('--cursor <cursor>', 'Opaque pagination cursor')
     .option('--max-attempts <number>', 'Selected-endpoint attempt budget', '3')
     .option('--min-delay-ms <number>', 'Minimum delay between selected-endpoint attempts', '2500')
@@ -195,7 +198,7 @@ export function registerCapturePageCommand(program: Command, ctx: CliContext): v
       }
 
       const count = parseCount(cmdOpts.count);
-      if (operation === 'Likes' && !count.ok) {
+      if ((operation === 'Likes' || operation === 'Bookmarks') && !count.ok) {
         console.error(`${ctx.p('err')}${count.error}`);
         process.exit(1);
       }
@@ -226,23 +229,32 @@ export function registerCapturePageCommand(program: Command, ctx: CliContext): v
       };
 
       const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
+      const pageCount = count.ok ? count.value : 20;
       const result =
         operation === 'Likes'
           ? await client.captureLikesPage({
               requestId,
               userId: cmdOpts.userId,
-              count: count.ok ? count.value : 20,
+              count: pageCount,
               cursor: cmdOpts.cursor,
               beforeAttempt: gate.beforeAttempt,
               onResponse,
             })
-          : await client.captureTweetDetailPage({
-              requestId,
-              tweetId: cmdOpts.tweetId ?? '',
-              cursor: cmdOpts.cursor,
-              beforeAttempt: gate.beforeAttempt,
-              onResponse,
-            });
+          : operation === 'Bookmarks'
+            ? await client.captureBookmarksPage({
+                requestId,
+                count: pageCount,
+                cursor: cmdOpts.cursor,
+                beforeAttempt: gate.beforeAttempt,
+                onResponse,
+              })
+            : await client.captureTweetDetailPage({
+                requestId,
+                tweetId: cmdOpts.tweetId ?? '',
+                cursor: cmdOpts.cursor,
+                beforeAttempt: gate.beforeAttempt,
+                onResponse,
+              });
 
       const finalResponse = result.response ? `capture-${result.response.attemptId}.json` : undefined;
       const manifest: CaptureManifest = {

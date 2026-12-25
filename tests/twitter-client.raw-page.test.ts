@@ -562,6 +562,71 @@ describe('TwitterClient raw page capture', () => {
     expect(detailVars.focalTweetId).toBe('1');
   });
 
+  it('captures a raw Bookmarks page with the bookmarks request, its query-id fallback and the gate', async () => {
+    const bookmarksEnvelope = {
+      data: {
+        bookmark_timeline_v2: {
+          timeline: { instructions: likesEnvelope.data.user.result.timeline.timeline.instructions },
+        },
+      },
+    };
+    const exactBody = JSON.stringify(bookmarksEnvelope);
+    mockFetch
+      .mockResolvedValueOnce(mockResponse({ status: 404, body: 'gone' }))
+      .mockResolvedValueOnce(mockResponse({ status: 200, body: exactBody }));
+    const client = new TwitterClient({ cookies: validCookies }) as TwitterClient & TwitterClientPrivate;
+    client.getBookmarksQueryIds = async () => ['bm-a', 'bm-b'];
+    const gated: string[] = [];
+    const captured: CapturedResponse[] = [];
+
+    const result = await client.captureBookmarksPage({
+      requestId: 'req-bookmarks',
+      count: 20,
+      cursor: 'opaque-bookmarks',
+      beforeAttempt: async (info) => {
+        gated.push(`${info.operation}:${info.queryId}`);
+        return { action: 'proceed' };
+      },
+      onResponse: async (response) => {
+        captured.push(response);
+      },
+    });
+
+    expect(result.outcome).toBe('ok');
+    expect(gated).toEqual(['Bookmarks:bm-a', 'Bookmarks:bm-b']);
+    expect(captured.map((response) => response.operation)).toEqual(['Bookmarks', 'Bookmarks']);
+    expect(captured[1]?.body).toBe(exactBody);
+    const url = new URL(mockFetch.mock.calls[1]?.[0] as string);
+    expect(url.pathname.endsWith('/bm-b/Bookmarks')).toBe(true);
+    const variables = JSON.parse(url.searchParams.get('variables') as string);
+    expect(variables).toEqual({
+      count: 20,
+      includePromotedContent: false,
+      withDownvotePerspective: false,
+      withReactionsMetadata: false,
+      withReactionsPerspective: false,
+      cursor: 'opaque-bookmarks',
+    });
+    expect(variables.userId).toBeUndefined();
+    const features = JSON.parse(url.searchParams.get('features') as string);
+    expect(features.graphql_timeline_v2_bookmark_timeline).toBe(true);
+  });
+
+  it('does not transport a Bookmarks capture the gate denies, and rejects an invalid count', async () => {
+    const client = new TwitterClient({ cookies: validCookies }) as TwitterClient & TwitterClientPrivate;
+    client.getBookmarksQueryIds = async () => ['bm-a'];
+    const denied = await client.captureBookmarksPage({
+      requestId: 'req-bookmarks-deny',
+      beforeAttempt: async () => ({ action: 'pause', retryAt: '2026-09-08T20:00:00.000Z', errorKind: 'not_before' }),
+    });
+    expect(denied.outcome).toBe('paused');
+    expect(denied.attemptCount).toBe(0);
+    const invalid = await client.captureBookmarksPage({ requestId: 'req-bookmarks-count', count: 21 });
+    expect(invalid.outcome).toBe('error');
+    expect(invalid.errorKind).toBe('invalid_request');
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('surfaces a thrown beforeAttempt as a gate error without fetching', async () => {
     const result = await clientWithLikesIds().captureLikesPage({
       requestId: 'req-throw',
