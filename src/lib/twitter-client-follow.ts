@@ -102,8 +102,8 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
                 FriendshipsRestResponseSchema,
                 `friendships/${action}`,
               );
-              if (errorData.errors && errorData.errors.length > 0) {
-                const error = errorData.errors[0];
+              const error = errorData.errors?.[0];
+              if (error) {
                 // Code 160: Already following / already not following
                 if (error.code === 160) {
                   return { success: true };

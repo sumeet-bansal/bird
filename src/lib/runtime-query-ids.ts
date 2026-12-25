@@ -137,7 +137,7 @@ async function fetchText(fetchImpl: typeof fetch, url: string): Promise<string> 
 }
 
 function resolveDefaultCachePath(): string {
-  const override = process.env.BIRD_QUERY_IDS_CACHE;
+  const override = process.env["BIRD_QUERY_IDS_CACHE"];
   if (override && override.trim().length > 0) {
     return path.resolve(override.trim());
   }

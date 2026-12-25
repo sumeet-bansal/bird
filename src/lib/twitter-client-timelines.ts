@@ -119,7 +119,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
 ): Mixin<TBase, TwitterClientTimelineMethods> {
   abstract class TwitterClientTimelines extends Base {
     private logBookmarksDebug(message: string, data?: Record<string, unknown>): void {
-      if (process.env.BIRD_DEBUG_BOOKMARKS !== "1") {
+      if (process.env["BIRD_DEBUG_BOOKMARKS"] !== "1") {
         return;
       }
       if (data) {

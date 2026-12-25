@@ -140,8 +140,8 @@ describe("TwitterClient lists pagination", () => {
 
       expect(result.success).toBe(true);
       expect(result.tweets).toHaveLength(2);
-      expect(result.tweets?.[0].id).toBe("tweet1");
-      expect(result.tweets?.[1].id).toBe("tweet2");
+      expect(result.tweets?.[0]?.id).toBe("tweet1");
+      expect(result.tweets?.[1]?.id).toBe("tweet2");
       expect(result.nextCursor).toBeUndefined();
       expect(mockFetch).toHaveBeenCalledTimes(2);
 

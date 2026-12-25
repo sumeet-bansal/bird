@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, asGraphqlResponse, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  expectDefined,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -50,14 +55,14 @@ describe("TwitterClient uploadMedia", () => {
     expect(result.mediaId).toBe("999");
     expect(mockFetch).toHaveBeenCalledTimes(4);
 
-    const [initUrl, initOptions] = mockFetch.mock.calls[0];
+    const [initUrl, initOptions] = expectDefined(mockFetch.mock.calls[0]);
     expect(String(initUrl)).toContain("upload.twitter.com");
     expect(initOptions.method).toBe("POST");
     expect(initOptions.body).toBeInstanceOf(URLSearchParams);
     expect((initOptions.body as URLSearchParams).get("command")).toBe("INIT");
     expect((initOptions.body as URLSearchParams).get("media_type")).toBe("image/png");
 
-    const [, appendOptions] = mockFetch.mock.calls[1];
+    const [, appendOptions] = expectDefined(mockFetch.mock.calls[1]);
     expect(appendOptions.method).toBe("POST");
     expect(appendOptions.body).toBeInstanceOf(FormData);
     const appendBody = appendOptions.body as FormData;
@@ -66,12 +71,12 @@ describe("TwitterClient uploadMedia", () => {
     expect(appendBody.get("segment_index")).toBe("0");
     expect(appendBody.get("media")).toBeInstanceOf(Blob);
 
-    const [, finalizeOptions] = mockFetch.mock.calls[2];
+    const [, finalizeOptions] = expectDefined(mockFetch.mock.calls[2]);
     expect(finalizeOptions.body).toBeInstanceOf(URLSearchParams);
     expect((finalizeOptions.body as URLSearchParams).get("command")).toBe("FINALIZE");
     expect((finalizeOptions.body as URLSearchParams).get("media_id")).toBe("999");
 
-    const [metaUrl, metaOptions] = mockFetch.mock.calls[3];
+    const [metaUrl, metaOptions] = expectDefined(mockFetch.mock.calls[3]);
     expect(String(metaUrl)).toContain("/media/metadata/create.json");
     expect(metaOptions.method).toBe("POST");
     expect(JSON.parse(metaOptions.body)).toEqual({
@@ -114,10 +119,10 @@ describe("TwitterClient uploadMedia", () => {
     expect(result.mediaId).toBe("777");
     expect(mockFetch).toHaveBeenCalledTimes(4);
 
-    const [, finalizeOptions] = mockFetch.mock.calls[2];
+    const [, finalizeOptions] = expectDefined(mockFetch.mock.calls[2]);
     expect((finalizeOptions.body as URLSearchParams).get("command")).toBe("FINALIZE");
 
-    const [statusUrl] = mockFetch.mock.calls[3];
+    const [statusUrl] = expectDefined(mockFetch.mock.calls[3]);
     expect(String(statusUrl)).toContain("command=STATUS");
   });
 });

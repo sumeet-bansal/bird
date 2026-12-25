@@ -5,6 +5,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   privateClient,
   validCookies,
 } from "./twitter-client-fixtures.js";
@@ -171,7 +172,7 @@ describe("TwitterClient lists owned errors", () => {
       const result = await client.getOwnedLists(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].id).toBe("333");
+      expect(result.lists?.[0]?.id).toBe("333");
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
@@ -253,8 +254,8 @@ describe("TwitterClient lists owned errors", () => {
 
       expect(result.success).toBe(true);
       expect(result.lists).toHaveLength(2);
-      expect(result.lists?.[0].id).toBe("111");
-      expect(result.lists?.[1].id).toBe("333");
+      expect(result.lists?.[0]?.id).toBe("111");
+      expect(result.lists?.[1]?.id).toBe("333");
     });
 
     it("handles list with missing owner gracefully", async () => {
@@ -306,7 +307,7 @@ describe("TwitterClient lists owned errors", () => {
 
       expect(result.success).toBe(true);
       expect(result.lists).toHaveLength(1);
-      expect(result.lists?.[0].owner).toBeUndefined();
+      expect(expectDefined(result.lists?.[0]).owner).toBeUndefined();
     });
   });
 });

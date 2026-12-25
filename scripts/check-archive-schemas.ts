@@ -148,20 +148,20 @@ function collectNodes(value: unknown, nodes: Node[]): void {
     ) {
       nodes.push({
         kind: key === "user_results" ? NodeKind.User : NodeKind.Tweet,
-        value: nested.result,
+        value: nested["result"],
       });
     }
     if (key === "instructions" && Array.isArray(nested)) {
       for (const instruction of nested) {
         nodes.push({ kind: NodeKind.Instruction, value: instruction });
         if (isRecord(instruction)) {
-          if (Array.isArray(instruction.entries)) {
-            for (const entry of instruction.entries) {
+          if (Array.isArray(instruction["entries"])) {
+            for (const entry of instruction["entries"]) {
               nodes.push({ kind: NodeKind.Entry, value: entry });
             }
           }
           if ("entry" in instruction) {
-            nodes.push({ kind: NodeKind.Entry, value: instruction.entry });
+            nodes.push({ kind: NodeKind.Entry, value: instruction["entry"] });
           }
         }
       }
@@ -225,7 +225,8 @@ function spread<T>(items: T[], count: number): T[] {
     return items.slice(0, count);
   }
   const step = (items.length - 1) / (count - 1);
-  return Array.from({ length: count }, (_, index) => items[Math.round(index * step)]);
+  const picked = new Set(Array.from({ length: count }, (_, index) => Math.round(index * step)));
+  return items.filter((_, index) => picked.has(index));
 }
 
 function checkFile(file: string, operation: string, stats: OperationStats): void {

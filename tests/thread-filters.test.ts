@@ -6,6 +6,7 @@ import {
   filterFullChain,
 } from "../src/lib/thread-filters.js";
 import type { TweetData } from "../src/lib/twitter-client-types.js";
+import { expectDefined } from "./twitter-client-fixtures.js";
 
 const makeTweet = (
   id: string,
@@ -32,7 +33,7 @@ describe("filterAuthorChain", () => {
       makeTweet("4", "2020-01-04T00:00:00Z", "2", "1", "bob"), // bob's reply (excluded)
       makeTweet("5", "2020-01-05T00:00:00Z", "3"), // alice self-reply to 3
     ];
-    const anchor = tweets[1]; // tweet 2
+    const anchor = expectDefined(tweets[1]); // tweet 2
     const result = filterAuthorChain(tweets, anchor);
     expect(result.map((t) => t.id)).toEqual(["1", "2", "3", "5"]);
   });
@@ -45,7 +46,7 @@ describe("filterAuthorChain", () => {
       makeTweet("3", "2020-01-03T00:00:00Z", "2"), // alice replies to bob
       makeTweet("4", "2020-01-04T00:00:00Z", "3"), // alice self-reply to 3
     ];
-    const anchor = tweets[2]; // tweet 3
+    const anchor = expectDefined(tweets[2]); // tweet 3
     const result = filterAuthorChain(tweets, anchor);
     expect(result.map((t) => t.id)).toEqual(["3", "4"]); // only alice's chain starting from 3
   });
@@ -56,7 +57,7 @@ describe("filterAuthorChain", () => {
       makeTweet("2", "2020-01-02T00:00:00Z", "1"),
       makeTweet("3", "2020-01-03T00:00:00Z", "2"),
     ];
-    const anchor = tweets[0]; // root
+    const anchor = expectDefined(tweets[0]); // root
     const result = filterAuthorChain(tweets, anchor);
     expect(result.map((t) => t.id)).toEqual(["1", "2", "3"]);
   });
@@ -69,7 +70,7 @@ describe("filterAuthorChain", () => {
       makeTweet("3", "2020-01-03T00:00:00Z", "2", "1", "bob"), // bob interrupts
       makeTweet("4", "2020-01-04T00:00:00Z", "3"), // alice replies to bob (not connected chain)
     ];
-    const anchor = tweets[0]; // root
+    const anchor = expectDefined(tweets[0]); // root
     const result = filterAuthorChain(tweets, anchor);
     // 4 is excluded: it replies to bob's tweet, not to an alice tweet in the chain
     expect(result.map((t) => t.id)).toEqual(["1", "2"]);
@@ -77,7 +78,7 @@ describe("filterAuthorChain", () => {
 
   it("returns only the anchor for a standalone tweet", () => {
     const tweets = [makeTweet("1", "2020-01-01T00:00:00Z")];
-    const anchor = tweets[0];
+    const anchor = expectDefined(tweets[0]);
     const result = filterAuthorChain(tweets, anchor);
     expect(result.map((t) => t.id)).toEqual(["1"]);
   });
@@ -91,7 +92,7 @@ describe("filterAuthorOnly", () => {
       makeTweet("3", "2020-01-03T00:00:00Z", "2"), // alice replies to bob
       makeTweet("4", "2020-01-04T00:00:00Z", "1", "1", "charlie"), // charlie
     ];
-    const anchor = tweets[0]; // alice
+    const anchor = expectDefined(tweets[0]); // alice
     const result = filterAuthorOnly(tweets, anchor);
     expect(result.map((t) => t.id)).toEqual(["1", "3"]);
   });

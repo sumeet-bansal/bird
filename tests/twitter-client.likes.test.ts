@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   expectFailure,
   privateClient,
   validCookies,
@@ -86,10 +87,10 @@ describe("TwitterClient likes", () => {
     const result = await client.getLikes(2);
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.[0].id).toBe("2");
+    expect(result.tweets?.[0]?.id).toBe("2");
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    const [url, options] = mockFetch.mock.calls[0];
+    const [url, options] = expectDefined(mockFetch.mock.calls[0]);
     expect(options.method).toBe("GET");
     expect(String(url)).toContain("/Likes?");
     const parsedVars = JSON.parse(new URL(url as string).searchParams.get("variables") as string);
@@ -227,7 +228,7 @@ describe("TwitterClient likes", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
     const secondVars = JSON.parse(
-      new URL(mockFetch.mock.calls[1][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[1]?.[0] as string).searchParams.get("variables") as string,
     );
     expect(secondVars.cursor).toBe("cursor-1");
   });

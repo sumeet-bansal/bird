@@ -51,13 +51,13 @@ function normalizeOverrides(value: unknown): NormalizedFeatureOverrides {
   if (!record.success) {
     return { global: {}, sets: {} };
   }
-  const rawSets = validate(JsonObjectSchema, record.data.sets);
+  const rawSets = validate(JsonObjectSchema, record.data["sets"]);
   const sets = Object.fromEntries(
     Object.entries(rawSets.success ? rawSets.data : {})
       .map(([setName, setValue]) => [setName, readFeatureMap(setValue)] as const)
       .filter(([, flags]) => Object.keys(flags).length > 0),
   );
-  return { global: readFeatureMap(record.data.global), sets };
+  return { global: readFeatureMap(record.data["global"]), sets };
 }
 
 function mergeOverrides(
@@ -90,7 +90,7 @@ function toFeatureOverrides(overrides: NormalizedFeatureOverrides): FeatureOverr
 }
 
 function resolveFeaturesCachePath(): string {
-  const override = process.env.BIRD_FEATURES_CACHE ?? process.env.BIRD_FEATURES_PATH;
+  const override = process.env["BIRD_FEATURES_CACHE"] ?? process.env["BIRD_FEATURES_PATH"];
   if (override && override.trim().length > 0) {
     return path.resolve(override.trim());
   }
@@ -110,7 +110,7 @@ function readOverridesFromFile(cachePath: string): NormalizedFeatureOverrides | 
 }
 
 function readOverridesFromEnv(): NormalizedFeatureOverrides | null {
-  const raw = process.env.BIRD_FEATURES_JSON;
+  const raw = process.env["BIRD_FEATURES_JSON"];
   if (!raw || raw.trim().length === 0) {
     return null;
   }

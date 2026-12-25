@@ -442,7 +442,7 @@ describe("TwitterClient quoted tweets", () => {
   it("includes one level of quoted tweet by default", () => {
     const quoted = makeTweetResult("2", "quoted");
     const root = makeTweetResult("1", "root");
-    root.quoted_status_result = { result: quoted };
+    root["quoted_status_result"] = { result: quoted };
 
     const client = new TwitterClient({ cookies: validCookies });
     const mapped = mapTweetResult(root, privateClient(client).quoteDepth);
@@ -454,7 +454,7 @@ describe("TwitterClient quoted tweets", () => {
   it("honors quoteDepth = 0", () => {
     const quoted = makeTweetResult("2", "quoted");
     const root = makeTweetResult("1", "root");
-    root.quoted_status_result = { result: quoted };
+    root["quoted_status_result"] = { result: quoted };
 
     const client = new TwitterClient({ cookies: validCookies, quoteDepth: 0 });
     const mapped = mapTweetResult(root, privateClient(client).quoteDepth);
@@ -465,9 +465,9 @@ describe("TwitterClient quoted tweets", () => {
   it("recurses when quoteDepth > 1", () => {
     const quoted2 = makeTweetResult("3", "quoted2");
     const quoted1 = makeTweetResult("2", "quoted1");
-    quoted1.quoted_status_result = { result: quoted2 };
+    quoted1["quoted_status_result"] = { result: quoted2 };
     const root = makeTweetResult("1", "root");
-    root.quoted_status_result = { result: quoted1 };
+    root["quoted_status_result"] = { result: quoted1 };
 
     const client = new TwitterClient({ cookies: validCookies, quoteDepth: 2 });
     const mapped = mapTweetResult(root, privateClient(client).quoteDepth);
@@ -480,7 +480,7 @@ describe("TwitterClient quoted tweets", () => {
   it("unwraps quoted tweet visibility wrappers", () => {
     const quoted = makeTweetResult("2", "quoted");
     const root = makeTweetResult("1", "root");
-    root.quoted_status_result = {
+    root["quoted_status_result"] = {
       result: {
         __typename: "TweetWithVisibilityResults",
         tweet: quoted,

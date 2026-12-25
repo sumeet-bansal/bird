@@ -4,6 +4,7 @@ import { mapTweetResult, parseTweetsFromInstructions } from "../src/lib/twitter-
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   graphqlResponse,
   rawFixtureTweet,
   validCookies,
@@ -80,7 +81,7 @@ describe("mapTweetResult with includeRaw", () => {
   it("includes _raw in quoted tweets when includeRaw is true", () => {
     const quoted = makeTweetResult("2", "quoted tweet");
     const root = makeTweetResult("1", "root tweet");
-    (root as Record<string, unknown>).quoted_status_result = { result: quoted };
+    (root as Record<string, unknown>)["quoted_status_result"] = { result: quoted };
 
     const mapped = mapTweetResult(root, { quoteDepth: 1, includeRaw: true });
 
@@ -92,7 +93,7 @@ describe("mapTweetResult with includeRaw", () => {
   it("does not include _raw in quoted tweets when includeRaw is false", () => {
     const quoted = makeTweetResult("2", "quoted tweet");
     const root = makeTweetResult("1", "root tweet");
-    (root as Record<string, unknown>).quoted_status_result = { result: quoted };
+    (root as Record<string, unknown>)["quoted_status_result"] = { result: quoted };
 
     const mapped = mapTweetResult(root, { quoteDepth: 1, includeRaw: false });
 
@@ -144,7 +145,7 @@ describe("parseTweetsFromInstructions with includeRaw", () => {
     const tweets = parseTweetsFromInstructions(instructions, { quoteDepth: 1 });
 
     expect(tweets).toHaveLength(1);
-    expect(tweets[0]._raw).toBeUndefined();
+    expect(expectDefined(tweets[0])._raw).toBeUndefined();
   });
 
   it("includes _raw when includeRaw is true", () => {
@@ -155,10 +156,10 @@ describe("parseTweetsFromInstructions with includeRaw", () => {
     const tweets = parseTweetsFromInstructions(instructions, { quoteDepth: 1, includeRaw: true });
 
     expect(tweets).toHaveLength(2);
-    expect(tweets[0]._raw).toBeDefined();
-    expect(tweets[0]._raw?.rest_id).toBe("1");
-    expect(tweets[1]._raw).toBeDefined();
-    expect(tweets[1]._raw?.rest_id).toBe("2");
+    expect(tweets[0]?._raw).toBeDefined();
+    expect(tweets[0]?._raw?.rest_id).toBe("1");
+    expect(tweets[1]?._raw).toBeDefined();
+    expect(tweets[1]?._raw?.rest_id).toBe("2");
   });
 
   it("works with legacy number-only quoteDepth parameter", () => {
@@ -167,7 +168,7 @@ describe("parseTweetsFromInstructions with includeRaw", () => {
     const tweets = parseTweetsFromInstructions(instructions, 1);
 
     expect(tweets).toHaveLength(1);
-    expect(tweets[0]._raw).toBeUndefined();
+    expect(expectDefined(tweets[0])._raw).toBeUndefined();
   });
 });
 
@@ -282,8 +283,8 @@ describe("TwitterClient getReplies with includeRaw option", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.rest_id).toBe("99999");
+    expect(result.tweets?.[0]?._raw).toBeDefined();
+    expect(result.tweets?.[0]?._raw?.rest_id).toBe("99999");
   });
 });
 
@@ -339,7 +340,7 @@ describe("TwitterClient getThread with includeRaw option", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0]._raw).toBeDefined();
+    expect(result.tweets?.[0]?._raw).toBeDefined();
   });
 });
 
@@ -403,8 +404,8 @@ describe("TwitterClient search with includeRaw option", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.rest_id).toBe("11111");
+    expect(result.tweets?.[0]?._raw).toBeDefined();
+    expect(result.tweets?.[0]?._raw?.rest_id).toBe("11111");
   });
 
   it("does not include _raw in search results by default", async () => {
@@ -419,7 +420,8 @@ describe("TwitterClient search with includeRaw option", () => {
     const result = await client.search("test query", 10);
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.[0]._raw).toBeUndefined();
+    const tweet = expectDefined(result.tweets?.[0]);
+    expect(tweet._raw).toBeUndefined();
   });
 });
 

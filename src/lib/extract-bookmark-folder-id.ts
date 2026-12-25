@@ -9,9 +9,9 @@ export function extractBookmarkFolderId(input: string): string | null {
   if (!trimmed) {
     return null;
   }
-  const urlMatch = BOOKMARK_FOLDER_URL_REGEX.exec(trimmed);
-  if (urlMatch) {
-    return urlMatch[1];
+  const urlId = BOOKMARK_FOLDER_URL_REGEX.exec(trimmed)?.[1];
+  if (urlId !== undefined) {
+    return urlId;
   }
   if (BOOKMARK_FOLDER_ID_REGEX.test(trimmed)) {
     return trimmed;

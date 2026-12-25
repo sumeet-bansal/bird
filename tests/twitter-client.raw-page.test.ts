@@ -108,7 +108,7 @@ const likesEnvelope = {
 afterEach(() => {
   global.fetch = originalFetch;
   vi.restoreAllMocks();
-  delete process.env.BIRD_FEATURES_PATH;
+  delete process.env["BIRD_FEATURES_PATH"];
   clearFeatureOverridesCache();
 });
 
@@ -120,7 +120,7 @@ describe("TwitterClient raw page capture", () => {
     global.fetch = asFetch(mockFetch);
     const cacheDir = path.join(os.tmpdir(), `bird-raw-page-${randomUUID()}`);
     await mkdir(cacheDir, { recursive: true });
-    process.env.BIRD_FEATURES_PATH = path.join(cacheDir, "features.json");
+    process.env["BIRD_FEATURES_PATH"] = path.join(cacheDir, "features.json");
     clearFeatureOverridesCache();
   });
 
@@ -169,8 +169,8 @@ describe("TwitterClient raw page capture", () => {
       "TimelineTerminateTimeline",
       "TimelineShowMore",
     ]);
-    expect(persisted?.headers.authorization).toBeUndefined();
-    expect(persisted?.headers.cookie).toBeUndefined();
+    expect(persisted?.headers["authorization"]).toBeUndefined();
+    expect(persisted?.headers["cookie"]).toBeUndefined();
     expect(JSON.stringify(persisted)).not.toContain(validCookies.authToken);
     expect(JSON.stringify(persisted)).not.toContain(validCookies.ct0);
   });
@@ -414,7 +414,7 @@ describe("TwitterClient raw page capture", () => {
       string,
       boolean
     >;
-    expect(features.detail_flag_enabled).toBe(true);
+    expect(features["detail_flag_enabled"]).toBe(true);
   });
 
   it("repairs errors-only HTTP 200 feature failures and leaves partial-usable 200 alone", async () => {
@@ -438,7 +438,7 @@ describe("TwitterClient raw page capture", () => {
     const repairedFeatures = JSON.parse(
       new URL(mockFetch.mock.calls[1]?.[0] as string).searchParams.get("features") as string,
     ) as Record<string, boolean>;
-    expect(repairedFeatures.foo_enabled).toBe(true);
+    expect(repairedFeatures["foo_enabled"]).toBe(true);
 
     mockFetch.mockClear();
     mockFetch.mockResolvedValueOnce(

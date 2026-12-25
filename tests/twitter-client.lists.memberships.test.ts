@@ -79,9 +79,9 @@ describe("TwitterClient lists memberships", () => {
       const result = await client.getListMemberships(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].id).toBe("5555");
-      expect(result.lists?.[0].name).toBe("Member List");
-      expect(result.lists?.[0].owner?.username).toBe("otheruser");
+      expect(result.lists?.[0]?.id).toBe("5555");
+      expect(result.lists?.[0]?.name).toBe("Member List");
+      expect(result.lists?.[0]?.owner?.username).toBe("otheruser");
     });
 
     it("retries on 404 error after refreshing query IDs", async () => {
@@ -139,7 +139,7 @@ describe("TwitterClient lists memberships", () => {
       const result = await client.getListMemberships(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].id).toBe("6666");
+      expect(result.lists?.[0]?.id).toBe("6666");
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
   });

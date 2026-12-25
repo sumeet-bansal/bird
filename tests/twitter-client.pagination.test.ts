@@ -143,7 +143,7 @@ describe("TwitterClient pagination for thread and replies", () => {
       expect(result.success).toBe(true);
       expect(result.tweets?.length).toBe(2);
       // Verify cursor was passed in the request
-      const url = mockFetch.mock.calls[0][0] as string;
+      const url = mockFetch.mock.calls[0]?.[0] as string;
       expect(url).toContain("resume-cursor");
     });
 
@@ -384,7 +384,7 @@ describe("TwitterClient pagination for thread and replies", () => {
 
       expect(result.success).toBe(true);
       expect(result.tweets?.length).toBe(1);
-      expect(result.tweets?.[0].id).toBe("1");
+      expect(result.tweets?.[0]?.id).toBe("1");
     });
 
     it("respects maxPages for thread", async () => {

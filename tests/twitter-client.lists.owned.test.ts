@@ -5,6 +5,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   privateClient,
   validCookies,
 } from "./twitter-client-fixtures.js";
@@ -84,13 +85,13 @@ describe("TwitterClient lists owned", () => {
 
       expect(result.success).toBe(true);
       expect(result.lists).toHaveLength(1);
-      expect(result.lists?.[0].id).toBe("1234567890");
-      expect(result.lists?.[0].name).toBe("My Test List");
-      expect(result.lists?.[0].description).toBe("A test list for testing");
-      expect(result.lists?.[0].memberCount).toBe(10);
-      expect(result.lists?.[0].subscriberCount).toBe(5);
-      expect(result.lists?.[0].isPrivate).toBe(false);
-      expect(result.lists?.[0].owner?.username).toBe("testuser");
+      expect(result.lists?.[0]?.id).toBe("1234567890");
+      expect(result.lists?.[0]?.name).toBe("My Test List");
+      expect(result.lists?.[0]?.description).toBe("A test list for testing");
+      expect(result.lists?.[0]?.memberCount).toBe(10);
+      expect(result.lists?.[0]?.subscriberCount).toBe(5);
+      expect(result.lists?.[0]?.isPrivate).toBe(false);
+      expect(result.lists?.[0]?.owner?.username).toBe("testuser");
     });
 
     it("includes required feature flags in list requests", async () => {
@@ -124,7 +125,7 @@ describe("TwitterClient lists owned", () => {
 
       await client.getOwnedLists(1);
 
-      const [url] = mockFetch.mock.calls[0];
+      const [url] = expectDefined(mockFetch.mock.calls[0]);
       const parsedFeatures = JSON.parse(
         new URL(url as string).searchParams.get("features") as string,
       );
@@ -184,7 +185,7 @@ describe("TwitterClient lists owned", () => {
       const result = await client.getOwnedLists(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].isPrivate).toBe(true);
+      expect(result.lists?.[0]?.isPrivate).toBe(true);
     });
 
     it("handles lowercase private mode", async () => {
@@ -235,7 +236,7 @@ describe("TwitterClient lists owned", () => {
       const result = await client.getOwnedLists(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].isPrivate).toBe(true);
+      expect(result.lists?.[0]?.isPrivate).toBe(true);
     });
 
     it("handles missing mode", async () => {
@@ -286,7 +287,7 @@ describe("TwitterClient lists owned", () => {
       const result = await client.getOwnedLists(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].isPrivate).toBe(false);
+      expect(result.lists?.[0]?.isPrivate).toBe(false);
     });
 
     it("returns empty array when no lists exist", async () => {

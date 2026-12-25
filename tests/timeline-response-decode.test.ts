@@ -22,7 +22,7 @@ function serveByQueryId(bodies: Record<string, unknown>): string[] {
   const route = async (input: string | URL | Request): Promise<Response> => {
     const url = urlOf(input);
     const queryId = url.startsWith(GRAPHQL_PREFIX)
-      ? url.slice(GRAPHQL_PREFIX.length).split("/")[0]
+      ? (url.slice(GRAPHQL_PREFIX.length).split("/")[0] ?? "")
       : "";
     queryIds.push(queryId);
     return queryId in bodies

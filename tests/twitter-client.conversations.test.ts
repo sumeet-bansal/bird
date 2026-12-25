@@ -109,7 +109,7 @@ describe("TwitterClient conversation helpers", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets?.length).toBe(1);
-    expect(result.tweets?.[0].id).toBe("2");
+    expect(result.tweets?.[0]?.id).toBe("2");
   });
 
   it("getThread returns sorted thread by createdAt", async () => {

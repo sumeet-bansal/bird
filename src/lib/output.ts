@@ -48,7 +48,7 @@ export function resolveOutputConfigFromArgv(
   env: NodeJS.ProcessEnv,
   isTty: boolean,
 ): OutputConfig {
-  const hasNoColorEnv = Object.hasOwn(env, "NO_COLOR") || env.TERM === "dumb";
+  const hasNoColorEnv = Object.hasOwn(env, "NO_COLOR") || env["TERM"] === "dumb";
   const defaultColor = isTty && !hasNoColorEnv;
 
   const plain = argv.includes("--plain");
@@ -64,7 +64,7 @@ export function resolveOutputConfigFromCommander(
   env: NodeJS.ProcessEnv,
   isTty: boolean,
 ): OutputConfig {
-  const hasNoColorEnv = Object.hasOwn(env, "NO_COLOR") || env.TERM === "dumb";
+  const hasNoColorEnv = Object.hasOwn(env, "NO_COLOR") || env["TERM"] === "dumb";
   const defaultColor = isTty && !hasNoColorEnv;
 
   const plain = Boolean(opts.plain);

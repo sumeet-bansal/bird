@@ -224,7 +224,7 @@ describe("thread command filter flags", () => {
     try {
       await program.parseAsync(["node", "bird", "thread", "2", "--author-chain", "--json"]);
       expect(printTweetsResultFn).toHaveBeenCalledTimes(1);
-      const printed = printTweetsResultFn.mock.calls[0][0].tweets as TweetData[];
+      const printed = printTweetsResultFn.mock.calls[0]?.[0].tweets as TweetData[];
       const ids = printed.map((t) => t.id);
       // anchor=2, walk up to 1 (alice), walk down to 5 (alice reply to 2); 3 is bob, 4 replies to bob
       expect(ids).toEqual(["1", "2", "5"]);
@@ -245,7 +245,7 @@ describe("thread command filter flags", () => {
     try {
       await program.parseAsync(["node", "bird", "thread", "1", "--author-only", "--json"]);
       expect(printTweetsResultFn).toHaveBeenCalledTimes(1);
-      const printed = printTweetsResultFn.mock.calls[0][0].tweets as TweetData[];
+      const printed = printTweetsResultFn.mock.calls[0]?.[0].tweets as TweetData[];
       const ids = printed.map((t) => t.id);
       expect(ids).toEqual(["1", "2", "4", "5"]);
     } finally {
@@ -266,7 +266,7 @@ describe("thread command filter flags", () => {
       // Focal tweet = 3 (bob's reply to 2): ancestors = 2, 1; descendants = 4
       await program.parseAsync(["node", "bird", "thread", "3", "--rooted-thread", "--json"]);
       expect(printTweetsResultFn).toHaveBeenCalledTimes(1);
-      const printed = printTweetsResultFn.mock.calls[0][0].tweets as TweetData[];
+      const printed = printTweetsResultFn.mock.calls[0]?.[0].tweets as TweetData[];
       const ids = printed.map((t) => t.id);
       expect(ids).toEqual(["1", "2", "3", "4"]);
     } finally {
@@ -286,7 +286,7 @@ describe("thread command filter flags", () => {
     try {
       await program.parseAsync(["node", "bird", "thread", "1", "--thread-meta", "--json"]);
       expect(printTweetsResultFn).toHaveBeenCalledTimes(1);
-      const printed = printTweetsResultFn.mock.calls[0][0].tweets;
+      const printed = printTweetsResultFn.mock.calls[0]?.[0].tweets;
       expect(printed[0]).toHaveProperty("isThread");
       expect(printed[0]).toHaveProperty("threadPosition");
       expect(printed[0]).toHaveProperty("hasSelfReplies");

@@ -9,7 +9,7 @@ import { asFetch } from "./twitter-client-fixtures.js";
 describe("runtime-query-ids", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-    delete process.env.BIRD_QUERY_IDS_CACHE;
+    delete process.env["BIRD_QUERY_IDS_CACHE"];
   });
 
   it("refreshes IDs by scanning discovered bundles and persists cache", async () => {
@@ -61,20 +61,20 @@ describe("runtime-query-ids", () => {
       { force: true },
     );
 
-    expect(info?.snapshot.ids.CreateTweet).toBe("AAA");
-    expect(info?.snapshot.ids.TweetDetail).toBe("DDD");
+    expect(info?.snapshot.ids["CreateTweet"]).toBe("AAA");
+    expect(info?.snapshot.ids["TweetDetail"]).toBe("DDD");
     expect(info?.cachePath).toBe(cachePath);
 
     const raw = await readFile(cachePath, "utf8");
     const parsed = JSON.parse(raw) as { ids?: Record<string, string> };
-    expect(parsed.ids?.SearchTimeline).toBe("EEE");
+    expect(parsed.ids?.["SearchTimeline"]).toBe("EEE");
   });
 
   it("uses env cache path override and returns fresh snapshot without refreshing", async () => {
     const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
     await mkdir(cacheDir, { recursive: true });
     const cachePath = path.join(cacheDir, "query-ids-cache.json");
-    process.env.BIRD_QUERY_IDS_CACHE = cachePath;
+    process.env["BIRD_QUERY_IDS_CACHE"] = cachePath;
 
     const snapshot = {
       fetchedAt: new Date().toISOString(),
@@ -89,7 +89,7 @@ describe("runtime-query-ids", () => {
     const info = await store.refresh(["CreateTweet"]);
 
     expect(store.cachePath).toBe(cachePath);
-    expect(info?.snapshot.ids.CreateTweet).toBe("AAA");
+    expect(info?.snapshot.ids["CreateTweet"]).toBe("AAA");
     expect(fetchMock).not.toHaveBeenCalled();
 
     store.clearMemory();
@@ -129,7 +129,7 @@ describe("runtime-query-ids", () => {
     });
 
     const info = await store.refresh(["CreateTweet"]);
-    expect(info?.snapshot.ids.CreateTweet).toBe("AAA");
+    expect(info?.snapshot.ids["CreateTweet"]).toBe("AAA");
   });
 
   it("throws when no bundles can be discovered", async () => {

@@ -185,12 +185,12 @@ function renderAtomicBlock(
   block: ContentBlock,
   entityMap: Map<number, ContentStateEntityValue>,
 ): string | undefined {
-  const entityRanges = block.entityRanges ?? [];
-  if (entityRanges.length === 0) {
+  const firstRange = block.entityRanges?.[0];
+  if (!firstRange) {
     return undefined;
   }
 
-  const entity = entityAt(entityMap, entityRanges[0].key);
+  const entity = entityAt(entityMap, firstRange.key);
 
   if (!entity) {
     return undefined;
@@ -234,7 +234,7 @@ export function extractArticleText(result: GraphqlTweetResult | undefined): stri
   }
 
   const articleResult = article.article_results?.result ?? article;
-  if (process.env.BIRD_DEBUG_ARTICLE === "1") {
+  if (process.env["BIRD_DEBUG_ARTICLE"] === "1") {
     console.error(
       "[bird][debug][article] payload:",
       JSON.stringify(

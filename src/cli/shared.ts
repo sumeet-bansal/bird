@@ -295,7 +295,7 @@ export function createCliContext(
     return output.plain || !output.color ? prefix : colorLabel(kind, prefix);
   };
 
-  const config = loadConfig(env.HOME || homedir(), (message) => {
+  const config = loadConfig(env["HOME"] || homedir(), (message) => {
     console.error(colors.muted(`${p(StatusKind.Warn)}${message}`));
   });
 
@@ -306,7 +306,7 @@ export function createCliContext(
   }
 
   function resolveTimeoutFromOptions(options: { timeout?: string | number }): number | undefined {
-    return resolveTimeoutMs(options.timeout, config.timeoutMs, env.BIRD_TIMEOUT_MS);
+    return resolveTimeoutMs(options.timeout, config.timeoutMs, env["BIRD_TIMEOUT_MS"]);
   }
 
   function resolveCookieTimeoutFromOptions(options: {
@@ -315,14 +315,14 @@ export function createCliContext(
     return resolveTimeoutMs(
       options.cookieTimeout,
       config.cookieTimeoutMs,
-      env.BIRD_COOKIE_TIMEOUT_MS,
+      env["BIRD_COOKIE_TIMEOUT_MS"],
     );
   }
 
   function resolveQuoteDepthFromOptions(options: {
     quoteDepth?: string | number;
   }): number | undefined {
-    return resolveQuoteDepth(options.quoteDepth, config.quoteDepth, env.BIRD_QUOTE_DEPTH);
+    return resolveQuoteDepth(options.quoteDepth, config.quoteDepth, env["BIRD_QUOTE_DEPTH"]);
   }
 
   function resolveCredentialsFromOptions(opts: CredentialsOptions): ReturnType<CredentialResolver> {

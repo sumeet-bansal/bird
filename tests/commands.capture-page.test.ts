@@ -231,7 +231,7 @@ describe("capture-page command", () => {
       await readFile(path.join(dir, files[0] ?? ""), "utf8"),
     ) as CapturedResponse;
     expect(artifact.body).toBe('{"data":{"ok":true}}');
-    expect(artifact.headers.authorization).toBeUndefined();
+    expect(artifact.headers["authorization"]).toBeUndefined();
     expect(JSON.stringify(artifact)).not.toContain("auth-secret");
     expect(JSON.stringify(artifact)).not.toContain("ct0-secret");
 

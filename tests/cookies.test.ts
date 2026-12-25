@@ -32,10 +32,10 @@ describe("cookies", () => {
     sweet.results.clear();
     sweet.options.clear();
     process.env = { ...originalEnv };
-    process.env.AUTH_TOKEN = undefined;
-    process.env.TWITTER_AUTH_TOKEN = undefined;
-    process.env.CT0 = undefined;
-    process.env.TWITTER_CT0 = undefined;
+    process.env["AUTH_TOKEN"] = undefined;
+    process.env["TWITTER_AUTH_TOKEN"] = undefined;
+    process.env["CT0"] = undefined;
+    process.env["TWITTER_CT0"] = undefined;
   });
 
   afterEach(() => {
@@ -113,8 +113,8 @@ describe("cookies", () => {
     });
 
     it("should prioritize CLI arguments over env vars", async () => {
-      process.env.AUTH_TOKEN = "env_auth";
-      process.env.CT0 = "env_ct0";
+      process.env["AUTH_TOKEN"] = "env_auth";
+      process.env["CT0"] = "env_ct0";
 
       const { resolveCredentials } = await import("../src/lib/cookies.js");
       const result = await resolveCredentials({
@@ -129,8 +129,8 @@ describe("cookies", () => {
     });
 
     it("should use AUTH_TOKEN env var", async () => {
-      process.env.AUTH_TOKEN = "test_auth_token";
-      process.env.CT0 = "test_ct0";
+      process.env["AUTH_TOKEN"] = "test_auth_token";
+      process.env["CT0"] = "test_ct0";
 
       const { CookieSource, resolveCredentials } = await import("../src/lib/cookies.js");
       const result = await resolveCredentials({ cookieSource: CookieSource.Safari });
@@ -141,8 +141,8 @@ describe("cookies", () => {
     });
 
     it("should use TWITTER_AUTH_TOKEN env var as fallback", async () => {
-      process.env.TWITTER_AUTH_TOKEN = "twitter_auth";
-      process.env.TWITTER_CT0 = "twitter_ct0";
+      process.env["TWITTER_AUTH_TOKEN"] = "twitter_auth";
+      process.env["TWITTER_CT0"] = "twitter_ct0";
 
       const { CookieSource, resolveCredentials } = await import("../src/lib/cookies.js");
       const result = await resolveCredentials({ cookieSource: CookieSource.Safari });
@@ -152,8 +152,8 @@ describe("cookies", () => {
     });
 
     it("should trim whitespace from values", async () => {
-      process.env.AUTH_TOKEN = "  trimmed_auth  ";
-      process.env.CT0 = "  trimmed_ct0  ";
+      process.env["AUTH_TOKEN"] = "  trimmed_auth  ";
+      process.env["CT0"] = "  trimmed_ct0  ";
 
       const { resolveCredentials } = await import("../src/lib/cookies.js");
       const result = await resolveCredentials({});
@@ -163,8 +163,8 @@ describe("cookies", () => {
     });
 
     it("should treat empty strings as null", async () => {
-      process.env.AUTH_TOKEN = "   ";
-      process.env.CT0 = "";
+      process.env["AUTH_TOKEN"] = "   ";
+      process.env["CT0"] = "";
 
       const { CookieSource, resolveCredentials } = await import("../src/lib/cookies.js");
       const result = await resolveCredentials({ cookieSource: CookieSource.Safari });

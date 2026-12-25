@@ -149,3 +149,12 @@ export function expectSuccess<T extends { success: boolean }>(
 ): asserts result is Extract<T, { success: true }> {
   expect(result.success).toBe(true);
 }
+
+/** Assert a value is present and return it, narrowed past `undefined`. */
+export function expectDefined<T>(value: T | undefined): T {
+  expect(value).toBeDefined();
+  if (value === undefined) {
+    throw new Error("expected a value");
+  }
+  return value;
+}

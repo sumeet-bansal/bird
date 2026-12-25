@@ -14,17 +14,17 @@ type RunResult = {
   signal: NodeJS.Signals | null;
 };
 
-const LIVE = process.env.BIRD_LIVE === "1";
+const LIVE = process.env["BIRD_LIVE"] === "1";
 
-const authToken = (process.env.AUTH_TOKEN ?? process.env.TWITTER_AUTH_TOKEN ?? "").trim();
-const ct0 = (process.env.CT0 ?? process.env.TWITTER_CT0 ?? "").trim();
+const authToken = (process.env["AUTH_TOKEN"] ?? process.env["TWITTER_AUTH_TOKEN"] ?? "").trim();
+const ct0 = (process.env["CT0"] ?? process.env["TWITTER_CT0"] ?? "").trim();
 
 const CLI_PATH = path.resolve(import.meta.dir, "..", "..", "src", "cli.ts");
 
 const WHOAMI_HANDLE_REGEX = /^user:\s*@([A-Za-z0-9_]+)/m;
 const WHOAMI_USER_ID_REGEX = /^user_id:\s*([0-9]+)/m;
 const TWEET_ID_REGEX = /^\d+$/;
-const LIVE_NODE_ENV = (process.env.BIRD_LIVE_NODE_ENV ?? "production").trim() || "production";
+const LIVE_NODE_ENV = (process.env["BIRD_LIVE_NODE_ENV"] ?? "production").trim() || "production";
 
 function runBird(args: string[], options: { timeoutMs?: number } = {}): Promise<RunResult> {
   if (!LIVE) {
@@ -107,8 +107,8 @@ async function sleep(ms: number): Promise<void> {
 const d = LIVE ? describe : describe.skip;
 
 d("live CLI (Twitter/X) all commands", () => {
-  const timeoutArg = (process.env.BIRD_LIVE_TIMEOUT_MS ?? "20000").trim();
-  const cookieTimeoutArg = (process.env.BIRD_LIVE_COOKIE_TIMEOUT_MS ?? "30000").trim();
+  const timeoutArg = (process.env["BIRD_LIVE_TIMEOUT_MS"] ?? "20000").trim();
+  const cookieTimeoutArg = (process.env["BIRD_LIVE_COOKIE_TIMEOUT_MS"] ?? "30000").trim();
   const baseArgs = ["--plain", "--timeout", timeoutArg, "--quote-depth", "0"];
 
   let whoamiStdout = "";
@@ -160,7 +160,7 @@ d("live CLI (Twitter/X) all commands", () => {
     }
     userId = userIdMatch[1];
 
-    const forcedTweetId = (process.env.BIRD_LIVE_TWEET_ID ?? "").trim();
+    const forcedTweetId = (process.env["BIRD_LIVE_TWEET_ID"] ?? "").trim();
     if (forcedTweetId) {
       if (!TWEET_ID_REGEX.test(forcedTweetId)) {
         throw new Error(`Invalid BIRD_LIVE_TWEET_ID (expected digits): "${forcedTweetId}"`);
@@ -168,7 +168,7 @@ d("live CLI (Twitter/X) all commands", () => {
       tweetId = forcedTweetId;
     } else {
       const searchQuery = (
-        process.env.BIRD_LIVE_SEARCH_QUERY ?? `from:${handle} -filter:replies -filter:retweets`
+        process.env["BIRD_LIVE_SEARCH_QUERY"] ?? `from:${handle} -filter:replies -filter:retweets`
       ).trim();
       const search = await runBird(
         [
@@ -202,7 +202,7 @@ d("live CLI (Twitter/X) all commands", () => {
       tweetId = first;
     }
 
-    listId = (process.env.BIRD_LIVE_LIST_ID ?? "").trim();
+    listId = (process.env["BIRD_LIVE_LIST_ID"] ?? "").trim();
     if (!listId) {
       const lists = await runBird(
         [...baseArgs, "--cookie-timeout", cookieTimeoutArg, "lists", "-n", "1", "--json"],
@@ -430,7 +430,7 @@ d("live CLI (Twitter/X) all commands", () => {
   });
 
   it("user-tweets returns JSON array", async () => {
-    const testHandle = process.env.BIRD_LIVE_USER_TWEETS_HANDLE || "X";
+    const testHandle = process.env["BIRD_LIVE_USER_TWEETS_HANDLE"] || "X";
     const userTweets = await runBird(
       [
         ...baseArgs,
@@ -454,8 +454,8 @@ d("live CLI (Twitter/X) all commands", () => {
 
   it("user-tweets paged JSON returns { tweets, nextCursor }", async () => {
     const testHandle =
-      process.env.BIRD_LIVE_USER_TWEETS_PAGED_HANDLE ??
-      process.env.BIRD_LIVE_USER_TWEETS_HANDLE ??
+      process.env["BIRD_LIVE_USER_TWEETS_PAGED_HANDLE"] ??
+      process.env["BIRD_LIVE_USER_TWEETS_HANDLE"] ??
       "X";
     const userTweets = await runBird(
       [
@@ -599,7 +599,7 @@ d("live CLI (Twitter/X) all commands", () => {
   });
 
   it("engagement mutations work (opt-in)", async () => {
-    const engagementTweetId = (process.env.BIRD_LIVE_ENGAGEMENT_TWEET_ID ?? "").trim();
+    const engagementTweetId = (process.env["BIRD_LIVE_ENGAGEMENT_TWEET_ID"] ?? "").trim();
     if (!engagementTweetId) {
       return;
     }

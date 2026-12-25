@@ -23,9 +23,9 @@ const originalFetch = global.fetch;
 afterEach(() => {
   global.fetch = originalFetch;
   vi.restoreAllMocks();
-  delete process.env.BIRD_FEATURES_JSON;
-  delete process.env.BIRD_FEATURES_CACHE;
-  delete process.env.BIRD_FEATURES_PATH;
+  delete process.env["BIRD_FEATURES_JSON"];
+  delete process.env["BIRD_FEATURES_CACHE"];
+  delete process.env["BIRD_FEATURES_PATH"];
   clearFeatureOverridesCache();
 });
 
@@ -37,7 +37,7 @@ describe("TwitterClient feature heal", () => {
     global.fetch = asFetch(mockFetch);
     const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
     await mkdir(cacheDir, { recursive: true });
-    process.env.BIRD_FEATURES_PATH = path.join(cacheDir, "features.json");
+    process.env["BIRD_FEATURES_PATH"] = path.join(cacheDir, "features.json");
     clearFeatureOverridesCache();
   });
 
@@ -97,12 +97,12 @@ describe("TwitterClient feature heal", () => {
     expect(result.users?.[0]?.username).toBe("alpha");
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
-    const secondUrl = String(mockFetch.mock.calls[1][0]);
+    const secondUrl = String(mockFetch.mock.calls[1]?.[0]);
     const features = JSON.parse(
       new URL(secondUrl).searchParams.get("features") as string,
     ) as Record<string, boolean>;
-    expect(features.foo_enabled).toBe(true);
-    expect(features.bar_enabled).toBe(true);
+    expect(features["foo_enabled"]).toBe(true);
+    expect(features["bar_enabled"]).toBe(true);
   });
 
   it("terminates after no-progress when the same missing flags repeat", async () => {
@@ -207,13 +207,13 @@ describe("TwitterClient feature heal", () => {
     expect(result.success).toBe(true);
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
-    const cachePath = process.env.BIRD_FEATURES_PATH as string;
+    const cachePath = process.env["BIRD_FEATURES_PATH"] as string;
     const persisted = JSON.parse(await readFile(cachePath, "utf8")) as {
       sets?: Record<string, Record<string, boolean>>;
     };
-    const following = persisted.sets?.following ?? {};
-    expect(following.foo_enabled).toBe(true);
-    expect(following.bar_enabled).toBe(true);
+    const following = persisted.sets?.["following"] ?? {};
+    expect(following["foo_enabled"]).toBe(true);
+    expect(following["bar_enabled"]).toBe(true);
     for (const key of Object.keys(following)) {
       expect(key).not.toMatch(JUNK_KEY_CHARS_REGEX);
     }
@@ -289,11 +289,11 @@ describe("TwitterClient feature heal", () => {
     const result = await client.getFollowing("123", 2);
     expect(result.success).toBe(true);
 
-    const cachePath = process.env.BIRD_FEATURES_PATH as string;
+    const cachePath = process.env["BIRD_FEATURES_PATH"] as string;
     const persisted = JSON.parse(await readFile(cachePath, "utf8")) as {
       sets?: Record<string, Record<string, boolean>>;
     };
-    const following = persisted.sets?.following ?? {};
+    const following = persisted.sets?.["following"] ?? {};
     const keys = Object.keys(following);
     for (const key of keys) {
       expect(key).toMatch(FEATURE_FLAG_NAME_REGEX);
@@ -305,7 +305,7 @@ describe("TwitterClient feature heal", () => {
     // The flag cut mid-name by truncation must not be persisted as a fragment.
     expect(keys.some((key) => key.startsWith("flagn_18"))).toBe(false);
     // Complete flags before the cut survive.
-    expect(following.flagn_17_enabled).toBe(true);
+    expect(following["flagn_17_enabled"]).toBe(true);
   });
 
   it("skips heal when the 336 body yields no valid flag names", async () => {
@@ -324,7 +324,7 @@ describe("TwitterClient feature heal", () => {
     expect(result.success).toBe(false);
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    const cachePath = process.env.BIRD_FEATURES_PATH as string;
+    const cachePath = process.env["BIRD_FEATURES_PATH"] as string;
     await expect(access(cachePath)).rejects.toThrow("ENOENT");
   });
 });

@@ -194,7 +194,7 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
 
             if (data.errors && data.errors.length > 0) {
               const shouldRefreshQueryIds = data.errors.some(
-                (error) => error.extensions?.code === "GRAPHQL_VALIDATION_FAILED",
+                (error) => error.extensions?.["code"] === "GRAPHQL_VALIDATION_FAILED",
               );
               return finishCandidate({
                 success: false,

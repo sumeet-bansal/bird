@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   privateClient,
   validCookies,
 } from "./twitter-client-fixtures.js";
@@ -84,7 +85,7 @@ describe("TwitterClient following pagination", () => {
 
     expect(result.success).toBe(true);
     expect(result.users).toHaveLength(1);
-    expect(result.users?.[0].username).toBe("alice");
+    expect(result.users?.[0]?.username).toBe("alice");
     expect(result.nextCursor).toBe("cursor-2");
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
@@ -127,7 +128,7 @@ describe("TwitterClient following pagination", () => {
     expect(result.success).toBe(true);
     expect(result.nextCursor).toBe("cursor-2");
 
-    const [url] = mockFetch.mock.calls[0];
+    const [url] = expectDefined(mockFetch.mock.calls[0]);
     const parsedVars = JSON.parse(new URL(url as string).searchParams.get("variables") as string);
     expect(parsedVars.cursor).toBe("prev-cursor-xyz");
   });

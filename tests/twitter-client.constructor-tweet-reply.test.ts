@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   expectFailure,
   expectSuccess,
   validCookies,
@@ -76,7 +77,7 @@ describe("TwitterClient tweet", () => {
     expect(result.tweetId).toBe("1234567890");
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    const [url, options] = mockFetch.mock.calls[0];
+    const [url, options] = expectDefined(mockFetch.mock.calls[0]);
     expect(url).toContain("CreateTweet");
     expect(options.method).toBe("POST");
 
@@ -110,7 +111,7 @@ describe("TwitterClient tweet", () => {
     expect(result.success).toBe(true);
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    const [, options] = mockFetch.mock.calls[0];
+    const [, options] = expectDefined(mockFetch.mock.calls[0]);
     const body = JSON.parse(options.body);
     expect(body.variables.media.media_entities).toEqual([
       { media_id: "111", tagged_users: [] },
@@ -159,8 +160,8 @@ describe("TwitterClient tweet", () => {
     expect(result.tweetId).toBe("1234567890");
     expect(mockFetch).toHaveBeenCalledTimes(3);
 
-    const [firstUrl] = mockFetch.mock.calls[0];
-    const [thirdUrl] = mockFetch.mock.calls[2];
+    const [firstUrl] = expectDefined(mockFetch.mock.calls[0]);
+    const [thirdUrl] = expectDefined(mockFetch.mock.calls[2]);
     expect(String(firstUrl)).toContain("/CreateTweet");
     expect(String(thirdUrl)).toBe("https://x.com/i/api/graphql");
   });
@@ -212,7 +213,7 @@ describe("TwitterClient tweet", () => {
     expectSuccess(result);
     expect(result.tweetId).toBe("1234567890");
     expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(String(mockFetch.mock.calls[1][0])).toContain("statuses/update.json");
+    expect(String(mockFetch.mock.calls[1]?.[0])).toContain("statuses/update.json");
   });
 
   it("surfaces statuses/update.json failure when CreateTweet returns code 226", async () => {
@@ -245,7 +246,7 @@ describe("TwitterClient tweet", () => {
     expect(result.error).toContain("(226)");
     expect(result.error).toContain("fallback: HTTP 403");
     expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(String(mockFetch.mock.calls[1][0])).toContain("statuses/update.json");
+    expect(String(mockFetch.mock.calls[1]?.[0])).toContain("statuses/update.json");
   });
 
   it("surfaces statuses/update.json API errors when CreateTweet returns code 226", async () => {
@@ -394,7 +395,7 @@ describe("TwitterClient reply", () => {
     expectSuccess(result);
     expect(result.tweetId).toBe("9876543210");
 
-    const [, options] = mockFetch.mock.calls[0];
+    const [, options] = expectDefined(mockFetch.mock.calls[0]);
     const body = JSON.parse(options.body);
     expect(body.variables.reply.in_reply_to_tweet_id).toBe("1234567890");
     expect(body.variables.tweet_text).toBe("This is a reply");
@@ -433,8 +434,8 @@ describe("TwitterClient reply", () => {
     expect(result.tweetId).toBe("999");
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
-    const [, options] = mockFetch.mock.calls[1];
-    expect(String(mockFetch.mock.calls[1][0])).toContain("statuses/update.json");
+    const [, options] = expectDefined(mockFetch.mock.calls[1]);
+    expect(String(mockFetch.mock.calls[1]?.[0])).toContain("statuses/update.json");
     expect(options.method).toBe("POST");
     expect(options.body).toContain("status=This+is+a+reply");
     expect(options.body).toContain("in_reply_to_status_id=1234567890");

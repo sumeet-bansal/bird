@@ -9,9 +9,9 @@ export function extractListId(input: string): string | null {
   if (!trimmed) {
     return null;
   }
-  const urlMatch = LIST_URL_REGEX.exec(trimmed);
-  if (urlMatch) {
-    return urlMatch[1];
+  const urlId = LIST_URL_REGEX.exec(trimmed)?.[1];
+  if (urlId !== undefined) {
+    return urlId;
   }
   if (LIST_ID_REGEX.test(trimmed)) {
     return trimmed;

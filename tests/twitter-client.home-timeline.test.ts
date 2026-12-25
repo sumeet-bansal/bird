@@ -83,9 +83,9 @@ describe("TwitterClient home timeline", () => {
 
       expect(result.success).toBe(true);
       expect(result.tweets).toHaveLength(1);
-      expect(result.tweets?.[0].id).toBe("123456");
-      expect(result.tweets?.[0].text).toBe("Hello from For You feed!");
-      expect(result.tweets?.[0].author.username).toBe("testuser");
+      expect(result.tweets?.[0]?.id).toBe("123456");
+      expect(result.tweets?.[0]?.text).toBe("Hello from For You feed!");
+      expect(result.tweets?.[0]?.author.username).toBe("testuser");
     });
 
     it("should return error on non-ok response", async () => {
@@ -131,9 +131,9 @@ describe("TwitterClient home timeline", () => {
 
       expect(result.success).toBe(true);
       expect(result.tweets).toHaveLength(1);
-      expect(result.tweets?.[0].id).toBe("789012");
-      expect(result.tweets?.[0].text).toBe("Hello from Following feed!");
-      expect(result.tweets?.[0].author.username).toBe("chronouser");
+      expect(result.tweets?.[0]?.id).toBe("789012");
+      expect(result.tweets?.[0]?.text).toBe("Hello from Following feed!");
+      expect(result.tweets?.[0]?.author.username).toBe("chronouser");
     });
 
     it("should return error on non-ok response", async () => {
@@ -271,8 +271,8 @@ describe("TwitterClient home timeline", () => {
 
       expect(result.success).toBe(true);
       expect(result.tweets).toHaveLength(2);
-      expect(result.tweets?.[0].id).toBe("tweet1");
-      expect(result.tweets?.[1].id).toBe("tweet2");
+      expect(result.tweets?.[0]?.id).toBe("tweet1");
+      expect(result.tweets?.[1]?.id).toBe("tweet2");
     });
 
     it("stops when a page only returns duplicates", async () => {

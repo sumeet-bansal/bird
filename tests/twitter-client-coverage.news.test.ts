@@ -108,11 +108,11 @@ describe("TwitterClient news API coverage", () => {
       expectSuccess(result);
       expect(result.items).toBeDefined();
       expect(result.items?.length).toBe(1);
-      expect(result.items?.[0].headline).toBe("AI Breakthrough in Machine Learning");
-      expect(result.items?.[0].category).toBe("AI · AI");
-      expect(result.items?.[0].timeAgo).toBe("2h ago");
-      expect(result.items?.[0].postCount).toBe(15500);
-      expect(result.items?.[0].url).toBe("https://x.com/hashtag/AI");
+      expect(result.items?.[0]?.headline).toBe("AI Breakthrough in Machine Learning");
+      expect(result.items?.[0]?.category).toBe("AI · AI");
+      expect(result.items?.[0]?.timeAgo).toBe("2h ago");
+      expect(result.items?.[0]?.postCount).toBe(15500);
+      expect(result.items?.[0]?.url).toBe("https://x.com/hashtag/AI");
     });
 
     it("includes raw item content when includeRaw is true", async () => {
@@ -134,7 +134,7 @@ describe("TwitterClient news API coverage", () => {
       const result = await client.getNews(1, { includeRaw: true });
 
       expectSuccess(result);
-      expect(result.items?.[0]._raw).toEqual(itemContent);
+      expect(result.items?.[0]?._raw).toEqual(itemContent);
     });
 
     it("filters to AI-only items when aiOnly is true", async () => {
@@ -164,7 +164,7 @@ describe("TwitterClient news API coverage", () => {
 
       expectSuccess(result);
       expect(result.items?.length).toBe(1);
-      expect(result.items?.[0].headline).toBe("AI News");
+      expect(result.items?.[0]?.headline).toBe("AI News");
     });
 
     it("fetches only selected tabs", async () => {
@@ -276,7 +276,7 @@ describe("TwitterClient news API coverage", () => {
 
       expectSuccess(result);
       expect(result.items?.length).toBe(1);
-      expect(result.items?.[0].headline).toBe("Duplicate Headline");
+      expect(result.items?.[0]?.headline).toBe("Duplicate Headline");
     });
 
     it("respects count parameter", async () => {
@@ -339,7 +339,7 @@ describe("TwitterClient news API coverage", () => {
       const result = await client.getNews(1);
 
       expectSuccess(result);
-      expect(result.items?.[0].headline).toBe("Replacement headline");
+      expect(result.items?.[0]?.headline).toBe("Replacement headline");
     });
 
     it("assigns unique ids for module entries", async () => {
@@ -400,7 +400,7 @@ describe("TwitterClient news API coverage", () => {
       const result = await client.getNews(1);
 
       expectSuccess(result);
-      expect(result.items?.[0].id).toBe("https://x.com/hashtag/A");
+      expect(result.items?.[0]?.id).toBe("https://x.com/hashtag/A");
     });
 
     it("skips a malformed module item and keeps its siblings", async () => {

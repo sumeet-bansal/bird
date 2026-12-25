@@ -5,9 +5,9 @@ const TWEET_URL_REGEX = /(?:twitter\.com|x\.com)\/(?:\w+\/status|i\/web\/status)
 
 export function extractTweetId(input: string): string {
   // If it's a URL, extract the tweet ID
-  const urlMatch = TWEET_URL_REGEX.exec(input);
-  if (urlMatch) {
-    return urlMatch[1];
+  const urlId = TWEET_URL_REGEX.exec(input)?.[1];
+  if (urlId !== undefined) {
+    return urlId;
   }
   // Assume it's already an ID
   return input;

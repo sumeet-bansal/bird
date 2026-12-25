@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   privateClient,
   validCookies,
 } from "./twitter-client-fixtures.js";
@@ -99,13 +100,13 @@ describe("TwitterClient following/followers", () => {
 
     expect(result.success).toBe(true);
     expect(result.users?.length).toBe(1);
-    expect(result.users?.[0].username).toBe("alpha");
-    expect(result.users?.[0].followersCount).toBe(10);
-    expect(result.users?.[0].followingCount).toBe(5);
-    expect(result.users?.[0].isBlueVerified).toBe(true);
-    expect(result.users?.[0].profileImageUrl).toBe("https://example.com/1.jpg");
-    expect(result.users?.[0].createdAt).toBe("2024-01-01T00:00:00Z");
-    const [url] = mockFetch.mock.calls[0];
+    expect(result.users?.[0]?.username).toBe("alpha");
+    expect(result.users?.[0]?.followersCount).toBe(10);
+    expect(result.users?.[0]?.followingCount).toBe(5);
+    expect(result.users?.[0]?.isBlueVerified).toBe(true);
+    expect(result.users?.[0]?.profileImageUrl).toBe("https://example.com/1.jpg");
+    expect(result.users?.[0]?.createdAt).toBe("2024-01-01T00:00:00Z");
+    const [url] = expectDefined(mockFetch.mock.calls[0]);
     expect(String(url)).toContain("/Following?");
   });
 
@@ -154,8 +155,8 @@ describe("TwitterClient following/followers", () => {
     const result = await client.getFollowers("123", 1);
 
     expect(result.success).toBe(true);
-    expect(result.users?.[0].username).toBe("vis");
-    const [url] = mockFetch.mock.calls[0];
+    expect(result.users?.[0]?.username).toBe("vis");
+    const [url] = expectDefined(mockFetch.mock.calls[0]);
     expect(String(url)).toContain("/Followers?");
   });
 
@@ -244,7 +245,7 @@ describe("TwitterClient following/followers", () => {
     const result = await client.getFollowing("123", 1);
 
     expect(result.success).toBe(true);
-    expect(result.users?.[0].username).toBe("alpha");
+    expect(result.users?.[0]?.username).toBe("alpha");
     expect(mockFetch).toHaveBeenCalledTimes(3);
 
     const urls = mockFetch.mock.calls.map((call) => String(call[0]));
@@ -286,7 +287,7 @@ describe("TwitterClient following/followers", () => {
     const result = await client.getFollowers("123", 1);
 
     expect(result.success).toBe(true);
-    expect(result.users?.[0].username).toBe("alpha");
+    expect(result.users?.[0]?.username).toBe("alpha");
     expect(mockFetch).toHaveBeenCalledTimes(3);
 
     const urls = mockFetch.mock.calls.map((call) => String(call[0]));
@@ -343,10 +344,10 @@ describe("TwitterClient following/followers", () => {
     const result = await client.getFollowers("456", 50, "my-cursor");
 
     expect(result.success).toBe(true);
-    expect(result.users?.[0].username).toBe("beta");
+    expect(result.users?.[0]?.username).toBe("beta");
     expect(result.nextCursor).toBe("followers-next-cursor");
 
-    const [url] = mockFetch.mock.calls[0];
+    const [url] = expectDefined(mockFetch.mock.calls[0]);
     const parsedVars = JSON.parse(new URL(url as string).searchParams.get("variables") as string);
     expect(parsedVars.cursor).toBe("my-cursor");
   });

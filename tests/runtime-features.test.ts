@@ -20,8 +20,12 @@ import {
 
 /** The overrides with no cache file and no env input: the bundled defaults alone. */
 function defaultOverrides(): FeatureOverrides {
-  delete process.env.BIRD_FEATURES_JSON;
-  process.env.BIRD_FEATURES_PATH = path.join(os.tmpdir(), `bird-test-${randomUUID()}`, "none.json");
+  delete process.env["BIRD_FEATURES_JSON"];
+  process.env["BIRD_FEATURES_PATH"] = path.join(
+    os.tmpdir(),
+    `bird-test-${randomUUID()}`,
+    "none.json",
+  );
   clearFeatureOverridesCache();
   const { overrides } = getFeatureOverridesSnapshot();
   clearFeatureOverridesCache();
@@ -30,14 +34,14 @@ function defaultOverrides(): FeatureOverrides {
 
 describe("runtime-features", () => {
   afterEach(() => {
-    delete process.env.BIRD_FEATURES_JSON;
-    delete process.env.BIRD_FEATURES_CACHE;
-    delete process.env.BIRD_FEATURES_PATH;
+    delete process.env["BIRD_FEATURES_JSON"];
+    delete process.env["BIRD_FEATURES_CACHE"];
+    delete process.env["BIRD_FEATURES_PATH"];
     clearFeatureOverridesCache();
   });
 
   it("applies global and set overrides from env json", () => {
-    process.env.BIRD_FEATURES_JSON = JSON.stringify({
+    process.env["BIRD_FEATURES_JSON"] = JSON.stringify({
       global: {
         global_flag: true,
         ignored: "nope",
@@ -59,16 +63,16 @@ describe("runtime-features", () => {
 
     clearFeatureOverridesCache();
     const search = buildSearchFeatures();
-    expect(search.global_flag).toBe(false);
-    expect(search.search_only).toBe(true);
-    expect(search.bad).toBeUndefined();
+    expect(search["global_flag"]).toBe(false);
+    expect(search["search_only"]).toBe(true);
+    expect(search["bad"]).toBeUndefined();
 
     const likes = buildLikesFeatures();
-    expect(likes.global_flag).toBe(true);
-    expect(likes.likes_only).toBe(true);
+    expect(likes["global_flag"]).toBe(true);
+    expect(likes["likes_only"]).toBe(true);
 
     const lists = buildListsFeatures();
-    expect(lists.responsive_web_text_conversations_enabled).toBe(true);
+    expect(lists["responsive_web_text_conversations_enabled"]).toBe(true);
   });
 
   it("refresh merges defaults with existing cache", async () => {
@@ -94,7 +98,7 @@ describe("runtime-features", () => {
       ),
     );
 
-    process.env.BIRD_FEATURES_PATH = cachePath;
+    process.env["BIRD_FEATURES_PATH"] = cachePath;
     await refreshFeatureOverridesCache();
 
     const raw = await readFile(cachePath, "utf8");
@@ -103,9 +107,9 @@ describe("runtime-features", () => {
       sets?: Record<string, Record<string, boolean>>;
     };
 
-    expect(parsed.global?.existing_flag).toBe(true);
-    expect(parsed.global?.responsive_web_grok_annotations_enabled).toBe(false);
-    expect(parsed.sets?.search?.existing_search).toBe(false);
+    expect(parsed.global?.["existing_flag"]).toBe(true);
+    expect(parsed.global?.["responsive_web_grok_annotations_enabled"]).toBe(false);
+    expect(parsed.sets?.["search"]?.["existing_search"]).toBe(false);
   });
 
   it("applies overrides from cache file", async () => {
@@ -131,29 +135,29 @@ describe("runtime-features", () => {
       ),
     );
 
-    process.env.BIRD_FEATURES_PATH = cachePath;
+    process.env["BIRD_FEATURES_PATH"] = cachePath;
     clearFeatureOverridesCache();
 
     const search = buildSearchFeatures();
-    expect(search.file_flag).toBe(true);
-    expect(search.file_search).toBe(true);
+    expect(search["file_flag"]).toBe(true);
+    expect(search["file_search"]).toBe(true);
   });
 
   it("includes required lists API feature flags", () => {
     const features = buildListsFeatures();
-    expect(features.responsive_web_graphql_exclude_directive_enabled).toBe(true);
-    expect(features.blue_business_profile_image_shape_enabled).toBe(true);
-    expect(features.responsive_web_text_conversations_enabled).toBe(false);
-    expect(features.tweetypie_unmention_optimization_enabled).toBe(true);
-    expect(features.vibe_api_enabled).toBe(true);
-    expect(features.interactive_text_enabled).toBe(true);
+    expect(features["responsive_web_graphql_exclude_directive_enabled"]).toBe(true);
+    expect(features["blue_business_profile_image_shape_enabled"]).toBe(true);
+    expect(features["responsive_web_text_conversations_enabled"]).toBe(false);
+    expect(features["tweetypie_unmention_optimization_enabled"]).toBe(true);
+    expect(features["vibe_api_enabled"]).toBe(true);
+    expect(features["interactive_text_enabled"]).toBe(true);
   });
 
   it("addFeatureOverrides persists merges and invalidates cache", async () => {
     const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
     await mkdir(cacheDir, { recursive: true });
     const cachePath = path.join(cacheDir, "features.json");
-    process.env.BIRD_FEATURES_PATH = cachePath;
+    process.env["BIRD_FEATURES_PATH"] = cachePath;
     clearFeatureOverridesCache();
 
     await addFeatureOverrides("likes", { healed_flag: true });
@@ -161,19 +165,19 @@ describe("runtime-features", () => {
     const raw = JSON.parse(await readFile(cachePath, "utf8")) as {
       sets?: Record<string, Record<string, boolean>>;
     };
-    expect(raw.sets?.likes?.healed_flag).toBe(true);
+    expect(raw.sets?.["likes"]?.["healed_flag"]).toBe(true);
 
     // Warm cache, then add another flag — applyFeatureOverrides must see both.
-    expect(applyFeatureOverrides("likes", { base: false }).healed_flag).toBe(true);
+    expect(applyFeatureOverrides("likes", { base: false })["healed_flag"]).toBe(true);
     await addFeatureOverrides("likes", { second_flag: false });
     const merged = applyFeatureOverrides("likes", { base: true });
-    expect(merged.healed_flag).toBe(true);
-    expect(merged.second_flag).toBe(false);
-    expect(merged.base).toBe(true);
+    expect(merged["healed_flag"]).toBe(true);
+    expect(merged["second_flag"]).toBe(false);
+    expect(merged["base"]).toBe(true);
 
     const snapshot = getFeatureOverridesSnapshot();
     expect(snapshot.cachePath).toBe(cachePath);
-    expect(snapshot.overrides.sets?.likes?.second_flag).toBe(false);
+    expect(snapshot.overrides.sets?.["likes"]?.["second_flag"]).toBe(false);
   });
 
   it("preserves corrupt cache as .bak before rewriting", async () => {
@@ -182,7 +186,7 @@ describe("runtime-features", () => {
     const cachePath = path.join(cacheDir, "features.json");
     const corrupt = "{not valid json!!!";
     await writeFile(cachePath, corrupt, "utf8");
-    process.env.BIRD_FEATURES_PATH = cachePath;
+    process.env["BIRD_FEATURES_PATH"] = cachePath;
     clearFeatureOverridesCache();
 
     await addFeatureOverrides("likes", { healed_flag: true });
@@ -193,7 +197,7 @@ describe("runtime-features", () => {
     const parsed = JSON.parse(await readFile(cachePath, "utf8")) as {
       sets?: Record<string, Record<string, boolean>>;
     };
-    expect(parsed.sets?.likes?.healed_flag).toBe(true);
+    expect(parsed.sets?.["likes"]?.["healed_flag"]).toBe(true);
   });
 
   it("keeps the well-formed parts of a malformed cache file", async () => {
@@ -212,18 +216,18 @@ describe("runtime-features", () => {
       }),
       "utf8",
     );
-    const expectedLists = defaultOverrides().sets?.lists;
-    process.env.BIRD_FEATURES_PATH = cachePath;
+    const expectedLists = defaultOverrides().sets?.["lists"];
+    process.env["BIRD_FEATURES_PATH"] = cachePath;
     clearFeatureOverridesCache();
 
     const search = buildSearchFeatures();
-    expect(search.kept_flag).toBe(true);
-    expect(search.dropped_flag).toBeUndefined();
+    expect(search["kept_flag"]).toBe(true);
+    expect(search["dropped_flag"]).toBeUndefined();
 
     const { overrides } = getFeatureOverridesSnapshot();
-    expect(overrides.sets?.search).toEqual({ kept_flag: true });
-    expect(overrides.sets?.likes).toBeUndefined();
-    expect(overrides.sets?.lists).toEqual(expectedLists);
+    expect(overrides.sets?.["search"]).toEqual({ kept_flag: true });
+    expect(overrides.sets?.["likes"]).toBeUndefined();
+    expect(overrides.sets?.["lists"]).toEqual(expectedLists);
   });
 
   it("ignores a cache file that is not JSON", async () => {
@@ -233,7 +237,7 @@ describe("runtime-features", () => {
       const cachePath = path.join(cacheDir, "features.json");
       await writeFile(cachePath, contents, "utf8");
       const expected = defaultOverrides();
-      process.env.BIRD_FEATURES_PATH = cachePath;
+      process.env["BIRD_FEATURES_PATH"] = cachePath;
       clearFeatureOverridesCache();
 
       expect(getFeatureOverridesSnapshot().overrides).toEqual(expected);
@@ -247,7 +251,7 @@ describe("runtime-features", () => {
       const cachePath = path.join(cacheDir, "features.json");
       await writeFile(cachePath, contents, "utf8");
       const expected = defaultOverrides();
-      process.env.BIRD_FEATURES_PATH = cachePath;
+      process.env["BIRD_FEATURES_PATH"] = cachePath;
       clearFeatureOverridesCache();
 
       expect(getFeatureOverridesSnapshot().overrides).toEqual(expected);
@@ -259,7 +263,7 @@ describe("runtime-features", () => {
   it("ignores BIRD_FEATURES_JSON that is not JSON", () => {
     for (const value of ["{oops", '{"global": {"a": true}', "global=true"]) {
       const expected = defaultOverrides();
-      process.env.BIRD_FEATURES_JSON = value;
+      process.env["BIRD_FEATURES_JSON"] = value;
       clearFeatureOverridesCache();
 
       expect(getFeatureOverridesSnapshot().overrides).toEqual(expected);

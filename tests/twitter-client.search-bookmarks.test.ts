@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   expectFailure,
   graphqlResponse,
   privateClient,
@@ -82,10 +83,10 @@ describe("TwitterClient search", () => {
     const result = await client.search("needle", 1);
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.[0].id).toBe("1");
+    expect(result.tweets?.[0]?.id).toBe("1");
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
-    const [url, options] = mockFetch.mock.calls[1];
+    const [url, options] = expectDefined(mockFetch.mock.calls[1]);
     expect(options.method).toBe("POST");
     const body = JSON.parse(options.body);
     expect(body.features).toBeDefined();
@@ -207,10 +208,10 @@ describe("TwitterClient search", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
     const firstVars = JSON.parse(
-      new URL(mockFetch.mock.calls[0][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[0]?.[0] as string).searchParams.get("variables") as string,
     ) as { cursor?: string };
     const secondVars = JSON.parse(
-      new URL(mockFetch.mock.calls[1][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[1]?.[0] as string).searchParams.get("variables") as string,
     ) as { cursor?: string };
 
     expect(firstVars.cursor).toBeUndefined();
@@ -505,7 +506,7 @@ describe("TwitterClient search", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
     const vars = JSON.parse(
-      new URL(mockFetch.mock.calls[0][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[0]?.[0] as string).searchParams.get("variables") as string,
     );
     expect(vars.cursor).toBe("old-cursor");
   });
@@ -529,7 +530,7 @@ describe("TwitterClient search", () => {
     expect(result.success).toBe(true);
     expect(mockFetch).toHaveBeenCalledTimes(2);
     const queryIdOf = (call: number) =>
-      new URL(String(mockFetch.mock.calls[call][0])).pathname.split("/").at(-2);
+      new URL(String(mockFetch.mock.calls[call]?.[0])).pathname.split("/").at(-2);
     expect(queryIdOf(1)).not.toBe(queryIdOf(0));
   });
 
@@ -689,10 +690,10 @@ describe("TwitterClient bookmarks", () => {
     const result = await client.getBookmarks(2);
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.[0].id).toBe("1");
+    expect(result.tweets?.[0]?.id).toBe("1");
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    const [url, options] = mockFetch.mock.calls[0];
+    const [url, options] = expectDefined(mockFetch.mock.calls[0]);
     expect(options.method).toBe("GET");
     expect(String(url)).toContain("/Bookmarks?");
     const parsedVars = JSON.parse(new URL(url as string).searchParams.get("variables") as string);
@@ -810,7 +811,7 @@ describe("TwitterClient bookmarks", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
     const secondVars = JSON.parse(
-      new URL(mockFetch.mock.calls[1][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[1]?.[0] as string).searchParams.get("variables") as string,
     );
     expect(secondVars.cursor).toBe("cursor-1");
   });
@@ -977,7 +978,7 @@ describe("TwitterClient bookmarks", () => {
     expect(result.nextCursor).toBeUndefined();
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const vars = JSON.parse(
-      new URL(mockFetch.mock.calls[0][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[0]?.[0] as string).searchParams.get("variables") as string,
     );
     expect(vars.cursor).toBe("cursor-1");
   });
@@ -1211,10 +1212,10 @@ describe("TwitterClient bookmark folders", () => {
     const result = await client.getBookmarkFolderTimeline("123", 2);
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.[0].id).toBe("9");
+    expect(result.tweets?.[0]?.id).toBe("9");
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
-    const [url, options] = mockFetch.mock.calls[0];
+    const [url, options] = expectDefined(mockFetch.mock.calls[0]);
     expect(options.method).toBe("GET");
     expect(String(url)).toContain("/BookmarkFolderTimeline?");
     const parsedVars = JSON.parse(new URL(url as string).searchParams.get("variables") as string);
@@ -1291,10 +1292,10 @@ describe("TwitterClient bookmark folders", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
 
     const firstVars = JSON.parse(
-      new URL(mockFetch.mock.calls[0][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[0]?.[0] as string).searchParams.get("variables") as string,
     );
     const secondVars = JSON.parse(
-      new URL(mockFetch.mock.calls[1][0] as string).searchParams.get("variables") as string,
+      new URL(mockFetch.mock.calls[1]?.[0] as string).searchParams.get("variables") as string,
     );
 
     expect(firstVars.count).toBe(2);

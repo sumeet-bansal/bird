@@ -5,7 +5,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { type ArchivedResponse, archiveResponse } from "../src/lib/response-archive.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, expectDefined, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 const homeBody = JSON.stringify({ data: { home: { home_timeline_urt: { instructions: [] } } } });
@@ -50,13 +50,14 @@ describe("response archive", () => {
 
     const files = archivedFiles(dir);
     expect(files.length).toBeGreaterThan(0);
-    expect(files[0]).toContain("HomeTimeline");
-    const entry = readEntry(files[0]);
+    const file = expectDefined(files[0]);
+    expect(file).toContain("HomeTimeline");
+    const entry = readEntry(file);
     expect(entry.body).toBe(homeBody);
     expect(entry.status).toBe(200);
     expect(entry.rateLimit["x-rate-limit-remaining"]).toBe("42");
 
-    const raw = gunzipSync(readFileSync(files[0])).toString("utf8");
+    const raw = gunzipSync(readFileSync(file)).toString("utf8");
     expect(raw).not.toContain(validCookies.authToken);
     expect(raw).not.toContain(validCookies.ct0);
   });
@@ -134,7 +135,8 @@ describe("response archive", () => {
     const result = await client.getHomeTimeline(1);
 
     expect(result.tweets?.map((t) => t.id)).toEqual(["1"]);
-    expect(readEntry(archivedFiles(dir)[0]).body).toContain("promoted-tweet-2-abc");
+    const file = expectDefined(archivedFiles(dir)[0]);
+    expect(readEntry(file).body).toContain("promoted-tweet-2-abc");
   });
 
   it("is off when configured off", async () => {

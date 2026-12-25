@@ -18,7 +18,7 @@ export type ArchivedResponse = {
 };
 
 export function archiveDir(): string | null {
-  const configured = process.env.BIRD_ARCHIVE_DIR;
+  const configured = process.env["BIRD_ARCHIVE_DIR"];
   if (configured === "off") {
     return null;
   }

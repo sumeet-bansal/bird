@@ -16,12 +16,12 @@ const POST_COUNT_MULTIPLIERS: Readonly<Record<string, number>> = {
 
 /** The post count in text such as "12.5K posts", or undefined when the text holds none. */
 function parsePostCount(text: string): number | undefined {
-  const match = text.match(POST_COUNT_REGEX);
-  if (!match) {
+  const [, digits, suffix = ""] = text.match(POST_COUNT_REGEX) ?? [];
+  if (digits === undefined) {
     return undefined;
   }
-  const multiplier = POST_COUNT_MULTIPLIERS[match[2]?.toUpperCase() ?? ""] ?? 1;
-  return Math.round(Number.parseFloat(match[1]) * multiplier);
+  const multiplier = POST_COUNT_MULTIPLIERS[suffix.toUpperCase()] ?? 1;
+  return Math.round(Number.parseFloat(digits) * multiplier);
 }
 
 // Timeline IDs for different Explore tabs
@@ -176,7 +176,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
         tabs = ["forYou", "news", "sports", "entertainment"],
       } = options;
 
-      const debug = process.env.BIRD_DEBUG === "1";
+      const debug = process.env["BIRD_DEBUG"] === "1";
 
       if (debug) {
         console.error(`[getNews] Fetching from tabs: ${tabs.join(", ")}`);
@@ -272,9 +272,9 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
       );
 
       // Debug: save response if BIRD_DEBUG_JSON is set
-      if (process.env.BIRD_DEBUG_JSON) {
+      if (process.env["BIRD_DEBUG_JSON"]) {
         const fs = await import("node:fs/promises");
-        const debugPath = process.env.BIRD_DEBUG_JSON.replace(".json", `-${tabName}.json`);
+        const debugPath = process.env["BIRD_DEBUG_JSON"].replace(".json", `-${tabName}.json`);
         await fs.writeFile(debugPath, JSON.stringify(data, null, 2)).catch(() => {});
       }
 
@@ -455,7 +455,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
       tweetsPerItem: number,
       includeRaw: boolean,
     ): Promise<void> {
-      const debug = process.env.BIRD_DEBUG === "1";
+      const debug = process.env["BIRD_DEBUG"] === "1";
 
       for (const item of items) {
         try {

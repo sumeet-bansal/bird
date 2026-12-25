@@ -83,7 +83,7 @@ describe("TwitterClient lists pagination (continued)", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0].id).toBe("tweet-resumed");
+    expect(result.tweets?.[0]?.id).toBe("tweet-resumed");
 
     // Verify cursor was passed in the request
     const callUrl = (mockFetch.mock.calls[0] as [string])[0];
@@ -232,8 +232,8 @@ describe("TwitterClient lists pagination (continued)", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(2);
-    expect(result.tweets?.[0].id).toBe("duplicate-tweet");
-    expect(result.tweets?.[1].id).toBe("unique-tweet");
+    expect(result.tweets?.[0]?.id).toBe("duplicate-tweet");
+    expect(result.tweets?.[1]?.id).toBe("unique-tweet");
   });
 
   it("stops when a page only returns duplicates", async () => {

@@ -87,9 +87,9 @@ describe("TwitterClient lists timeline", () => {
       const result = await client.getListTimeline("1234567890", 20);
 
       expect(result.success).toBe(true);
-      expect(result.tweets?.[0].id).toBe("111");
-      expect(result.tweets?.[0].text).toBe("Tweet from list");
-      expect(result.tweets?.[0].author.username).toBe("listmember");
+      expect(result.tweets?.[0]?.id).toBe("111");
+      expect(result.tweets?.[0]?.text).toBe("Tweet from list");
+      expect(result.tweets?.[0]?.author.username).toBe("listmember");
     });
 
     it("returns empty array when list has no tweets", async () => {
@@ -224,7 +224,7 @@ describe("TwitterClient lists timeline", () => {
       const result = await client.getListTimeline("1234567890", 20);
 
       expect(result.success).toBe(true);
-      expect(result.tweets?.[0].id).toBe("222");
+      expect(result.tweets?.[0]?.id).toBe("222");
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
   });

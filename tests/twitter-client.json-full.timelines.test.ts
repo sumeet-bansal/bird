@@ -71,8 +71,10 @@ describe("TwitterClient timelines includeRaw", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.hashtags?.[0].text).toBe("bookmark");
+    expect(result.tweets?.[0]?._raw).toBeDefined();
+    expect(rawFixtureTweet(result.tweets?.[0]?._raw)?.entities?.hashtags?.[0]?.text).toBe(
+      "bookmark",
+    );
   });
 
   it("includes _raw for bookmark folder timelines when includeRaw is true", async () => {
@@ -125,8 +127,8 @@ describe("TwitterClient timelines includeRaw", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.urls?.[0].expanded_url).toBe(
+    expect(result.tweets?.[0]?._raw).toBeDefined();
+    expect(rawFixtureTweet(result.tweets?.[0]?._raw)?.entities?.urls?.[0]?.expanded_url).toBe(
       "https://example.com",
     );
   });
@@ -192,8 +194,8 @@ describe("TwitterClient timelines includeRaw", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.hashtags?.[0].text).toBe("like");
+    expect(result.tweets?.[0]?._raw).toBeDefined();
+    expect(rawFixtureTweet(result.tweets?.[0]?._raw)?.entities?.hashtags?.[0]?.text).toBe("like");
   });
 
   it("includes _raw for list timeline when includeRaw is true", async () => {
@@ -253,8 +255,8 @@ describe("TwitterClient timelines includeRaw", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.hashtags?.[0].text).toBe(
+    expect(result.tweets?.[0]?._raw).toBeDefined();
+    expect(rawFixtureTweet(result.tweets?.[0]?._raw)?.entities?.hashtags?.[0]?.text).toBe(
       "listtweet",
     );
   });

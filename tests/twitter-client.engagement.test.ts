@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   expectFailure,
   validCookies,
 } from "./twitter-client-fixtures.js";
@@ -38,7 +39,7 @@ describe("TwitterClient engagement", () => {
       expect(result.success).toBe(true);
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
-      const [url, options] = mockFetch.mock.calls[0];
+      const [url, options] = expectDefined(mockFetch.mock.calls[0]);
       expect(options.method).toBe("POST");
       expect(String(url)).toContain("/FavoriteTweet");
       const body = JSON.parse(options.body);
@@ -116,7 +117,7 @@ describe("TwitterClient engagement", () => {
       expect(result.success).toBe(true);
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
-      const [url, options] = mockFetch.mock.calls[0];
+      const [url, options] = expectDefined(mockFetch.mock.calls[0]);
       expect(options.method).toBe("POST");
       expect(String(url)).toContain("/UnfavoriteTweet");
     });
@@ -138,7 +139,7 @@ describe("TwitterClient engagement", () => {
       expect(result.success).toBe(true);
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
-      const [url, options] = mockFetch.mock.calls[0];
+      const [url, options] = expectDefined(mockFetch.mock.calls[0]);
       expect(options.method).toBe("POST");
       expect(String(url)).toContain("/CreateRetweet");
     });
@@ -160,7 +161,7 @@ describe("TwitterClient engagement", () => {
       expect(result.success).toBe(true);
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
-      const [url, options] = mockFetch.mock.calls[0];
+      const [url, options] = expectDefined(mockFetch.mock.calls[0]);
       expect(options.method).toBe("POST");
       expect(String(url)).toContain("/DeleteRetweet");
       const body = JSON.parse(options.body);
@@ -185,7 +186,7 @@ describe("TwitterClient engagement", () => {
       expect(result.success).toBe(true);
       expect(mockFetch).toHaveBeenCalledTimes(1);
 
-      const [url, options] = mockFetch.mock.calls[0];
+      const [url, options] = expectDefined(mockFetch.mock.calls[0]);
       expect(options.method).toBe("POST");
       expect(String(url)).toContain("/CreateBookmark");
     });

@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
   asGraphqlResponse,
+  expectDefined,
   expectFailure,
   validCookies,
 } from "./twitter-client-fixtures.js";
@@ -104,10 +105,10 @@ describe("TwitterClient getUserTweets", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets?.length).toBe(2);
-    expect(result.tweets?.[0].id).toBe("1");
-    expect(result.tweets?.[0].text).toBe("First tweet");
-    expect(result.tweets?.[1].id).toBe("2");
-    expect(result.tweets?.[1].text).toBe("Second tweet");
+    expect(result.tweets?.[0]?.id).toBe("1");
+    expect(result.tweets?.[0]?.text).toBe("First tweet");
+    expect(result.tweets?.[1]?.id).toBe("2");
+    expect(result.tweets?.[1]?.text).toBe("Second tweet");
   });
 
   it("respects count parameter", async () => {
@@ -266,7 +267,7 @@ describe("TwitterClient getUserTweetsPaged", () => {
 
     expect(result.success).toBe(true);
 
-    const [url] = mockFetch.mock.calls[0];
+    const [url] = expectDefined(mockFetch.mock.calls[0]);
     const variablesRaw = new URL(url).searchParams.get("variables");
     expect(variablesRaw).not.toBeNull();
     const variables = JSON.parse(String(variablesRaw)) as { count?: number };
@@ -328,8 +329,8 @@ describe("TwitterClient getUserTweetsPaged", () => {
 
     expect(result.success).toBe(true);
     expect(result.tweets?.length).toBe(2);
-    expect(result.tweets?.[0].id).toBe("1");
-    expect(result.tweets?.[1].id).toBe("2");
+    expect(result.tweets?.[0]?.id).toBe("1");
+    expect(result.tweets?.[1]?.id).toBe("2");
     expect(result.nextCursor).toBe("cursor-page-3");
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
@@ -426,10 +427,10 @@ describe("TwitterClient getUserTweetsPaged", () => {
     });
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.[0].id).toBe("5");
+    expect(result.tweets?.[0]?.id).toBe("5");
 
     // Verify cursor was passed in the request
-    const [url] = mockFetch.mock.calls[0];
+    const [url] = expectDefined(mockFetch.mock.calls[0]);
     expect(url).toContain("resume-cursor-xyz");
   });
 });
