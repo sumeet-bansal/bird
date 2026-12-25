@@ -6,6 +6,8 @@
 
 import fs from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
+import { validate } from "../src/lib/decode.js";
 import {
   type OperationName,
   TARGET_QUERY_ID_OPERATIONS,
@@ -48,6 +50,18 @@ const OPERATION_PATTERNS = [
   },
 ] as const;
 
+const QUERY_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
+const OperationNameSchema = z.enum(TARGET_QUERY_ID_OPERATIONS);
+/**
+ * `src/lib/query-ids.json`, read entry by entry: a malformed ID drops only itself, so the IDs of
+ * operations this run doesn't rediscover survive the rewrite. A file that is not an object holds
+ * none.
+ */
+const QueryIdsFileSchema = z.record(z.string(), z.unknown());
+const BaselineIdSchema = z.string().trim().min(1);
+
+type QueryIds = Partial<Record<OperationName, string>>;
+
 const QUERY_IDS_PATH = path.resolve(process.cwd(), "src/lib/query-ids.json");
 const HEADERS = {
   "User-Agent":
@@ -61,22 +75,36 @@ interface DiscoveredOperation {
   bundle: string;
 }
 
-async function readExistingIds(): Promise<Record<OperationName, string>> {
+/** The IDs of the target operations, in target order. */
+function pickTargetIds(ids: QueryIds): QueryIds {
+  return Object.fromEntries(
+    TARGET_QUERY_ID_OPERATIONS.flatMap((op) => {
+      const id = ids[op];
+      return id ? [[op, id]] : [];
+    }),
+  );
+}
+
+async function readExistingIds(): Promise<QueryIds> {
   try {
     const contents = await fs.readFile(QUERY_IDS_PATH, "utf8");
-    const parsed = JSON.parse(contents) as Record<string, string>;
-    const result: Partial<Record<OperationName, string>> = {};
-    for (const op of TARGET_QUERY_ID_OPERATIONS) {
-      if (typeof parsed[op] === "string" && parsed[op].trim().length > 0) {
-        result[op] = parsed[op].trim();
-      }
+    const ids = validate(QueryIdsFileSchema, JSON.parse(contents));
+    if (!ids.success) {
+      return {};
     }
-    return result as Record<OperationName, string>;
+    return Object.fromEntries(
+      TARGET_QUERY_ID_OPERATIONS.flatMap((op) => {
+        const id = BaselineIdSchema.safeParse(ids.data[op]);
+        return id.success ? [[op, id.data]] : [];
+      }),
+    );
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+    const missing =
+      typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT";
+    if (!missing) {
       console.warn("[warn] Failed to read existing query IDs:", error);
     }
-    return {} as Record<OperationName, string>;
+    return {};
   }
 }
 
@@ -126,9 +154,11 @@ function extractOperations(
       const queryId = match[pattern.queryIdGroup];
       if (!operationName || !queryId) continue;
 
-      if (!targets.has(operationName as OperationName)) continue;
-      if (!/^[a-zA-Z0-9_-]+$/.test(queryId)) continue;
-      const op = operationName as OperationName;
+      const parsed = OperationNameSchema.safeParse(operationName);
+      if (!parsed.success) continue;
+      const op = parsed.data;
+      if (!targets.has(op)) continue;
+      if (!QUERY_ID_REGEX.test(queryId)) continue;
       if (discovered.has(op)) continue;
       discovered.set(op, { queryId, bundle: bundleLabel });
       if (discovered.size === targets.size) {
@@ -172,14 +202,8 @@ async function fetchAndExtract(
   return discovered;
 }
 
-async function writeIds(ids: Record<OperationName, string>): Promise<void> {
-  const ordered: Record<OperationName, string> = {} as Record<OperationName, string>;
-  for (const op of TARGET_QUERY_ID_OPERATIONS) {
-    if (ids[op]) {
-      ordered[op] = ids[op];
-    }
-  }
-  const json = `${JSON.stringify(ordered, null, 2)}\n`;
+async function writeIds(ids: QueryIds): Promise<void> {
+  const json = `${JSON.stringify(pickTargetIds(ids), null, 2)}\n`;
   await fs.mkdir(path.dirname(QUERY_IDS_PATH), { recursive: true });
   await fs.writeFile(QUERY_IDS_PATH, json, "utf8");
 }
@@ -197,7 +221,7 @@ async function main(): Promise<void> {
     throw new Error("No query IDs discovered; extraction patterns may need an update.");
   }
 
-  const nextIds: Record<OperationName, string> = { ...existing };
+  const nextIds: QueryIds = { ...existing };
   for (const op of TARGET_QUERY_ID_OPERATIONS) {
     const found = discovered.get(op);
     if (found?.queryId) {

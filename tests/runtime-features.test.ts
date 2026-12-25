@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
+  type FeatureOverrides,
   addFeatureOverrides,
   applyFeatureOverrides,
   clearFeatureOverridesCache,
@@ -15,6 +17,16 @@ import {
   buildListsFeatures,
   buildSearchFeatures,
 } from "../src/lib/twitter-client-features.js";
+
+/** The overrides with no cache file and no env input: the bundled defaults alone. */
+function defaultOverrides(): FeatureOverrides {
+  delete process.env.BIRD_FEATURES_JSON;
+  process.env.BIRD_FEATURES_PATH = path.join(os.tmpdir(), `bird-test-${randomUUID()}`, "none.json");
+  clearFeatureOverridesCache();
+  const { overrides } = getFeatureOverridesSnapshot();
+  clearFeatureOverridesCache();
+  return overrides;
+}
 
 describe("runtime-features", () => {
   afterEach(() => {
@@ -182,5 +194,75 @@ describe("runtime-features", () => {
       sets?: Record<string, Record<string, boolean>>;
     };
     expect(parsed.sets?.likes?.healed_flag).toBe(true);
+  });
+
+  it("keeps the well-formed parts of a malformed cache file", async () => {
+    const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
+    await mkdir(cacheDir, { recursive: true });
+    const cachePath = path.join(cacheDir, "features.json");
+    await writeFile(
+      cachePath,
+      JSON.stringify({
+        global: [true],
+        sets: {
+          search: { kept_flag: true, dropped_flag: "yes" },
+          likes: { only_bad: 1 },
+          lists: "not a set",
+        },
+      }),
+      "utf8",
+    );
+    const expectedLists = defaultOverrides().sets?.lists;
+    process.env.BIRD_FEATURES_PATH = cachePath;
+    clearFeatureOverridesCache();
+
+    const search = buildSearchFeatures();
+    expect(search.kept_flag).toBe(true);
+    expect(search.dropped_flag).toBeUndefined();
+
+    const { overrides } = getFeatureOverridesSnapshot();
+    expect(overrides.sets?.search).toEqual({ kept_flag: true });
+    expect(overrides.sets?.likes).toBeUndefined();
+    expect(overrides.sets?.lists).toEqual(expectedLists);
+  });
+
+  it("ignores a cache file that is not JSON", async () => {
+    for (const contents of ["{not valid json!!!", "", '{"global": {"a": true}', "global: {}"]) {
+      const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
+      await mkdir(cacheDir, { recursive: true });
+      const cachePath = path.join(cacheDir, "features.json");
+      await writeFile(cachePath, contents, "utf8");
+      const expected = defaultOverrides();
+      process.env.BIRD_FEATURES_PATH = cachePath;
+      clearFeatureOverridesCache();
+
+      expect(getFeatureOverridesSnapshot().overrides).toEqual(expected);
+    }
+  });
+
+  it("reads a cache file that is JSON but not an object as empty, without a .bak", async () => {
+    for (const contents of ["[1, 2]", "5", "null", '"text"']) {
+      const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
+      await mkdir(cacheDir, { recursive: true });
+      const cachePath = path.join(cacheDir, "features.json");
+      await writeFile(cachePath, contents, "utf8");
+      const expected = defaultOverrides();
+      process.env.BIRD_FEATURES_PATH = cachePath;
+      clearFeatureOverridesCache();
+
+      expect(getFeatureOverridesSnapshot().overrides).toEqual(expected);
+      await addFeatureOverrides("likes", { healed_flag: true });
+      expect(existsSync(`${cachePath}.bak`)).toBe(false);
+    }
+  });
+
+  it("ignores BIRD_FEATURES_JSON that is not JSON", () => {
+    for (const value of ["{oops", '{"global": {"a": true}', "global=true"]) {
+      const expected = defaultOverrides();
+      process.env.BIRD_FEATURES_JSON = value;
+      clearFeatureOverridesCache();
+
+      expect(getFeatureOverridesSnapshot().overrides).toEqual(expected);
+    }
   });
 });

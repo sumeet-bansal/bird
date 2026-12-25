@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { z } from "zod";
 import { resolveCredentials } from "../../src/lib/cookies.js";
+import { decodeText, type ShapeSchema } from "../../src/lib/decode.js";
 import { TwitterClient } from "../../src/lib/twitter-client.js";
 
 type RunResult = {
@@ -67,9 +69,10 @@ function runBird(args: string[], options: { timeoutMs?: number } = {}): Promise<
   });
 }
 
-function parseJson<T>(stdout: string): T {
+/** Decodes the CLI's JSON stdout with `schema`, quoting the output when it does not decode. */
+function parseJson<T>(stdout: string, schema: ShapeSchema<T>): T {
   try {
-    return JSON.parse(stdout) as T;
+    return decodeText(stdout, schema, "CLI output");
   } catch (error) {
     throw new Error(
       `Invalid JSON output: ${error instanceof Error ? error.message : String(error)}\n${stdout}`,
@@ -77,6 +80,25 @@ function parseJson<T>(stdout: string): T {
     );
   }
 }
+
+const IdSchema = z.object({ id: z.string().optional() });
+const IdListSchema = z.array(IdSchema);
+const AuthoredTweetSchema = z.object({
+  id: z.string().optional(),
+  author: z.object({ username: z.string().optional() }).optional(),
+});
+const AuthoredTweetListSchema = z.array(AuthoredTweetSchema);
+const UserListSchema = z.array(
+  z.object({ id: z.string().optional(), username: z.string().optional() }),
+);
+const TweetPageSchema = z.object({
+  tweets: IdListSchema.optional(),
+  nextCursor: z.string().nullable().optional(),
+});
+const QueryIdsSchema = z.object({
+  cached: z.boolean().optional(),
+  ids: z.record(z.string(), z.string()).optional(),
+});
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -169,8 +191,8 @@ d("live CLI (Twitter/X) all commands", () => {
         );
       }
       searchStdout = search.stdout;
-      const tweets = parseJson<Array<{ id?: string }>>(search.stdout);
-      const first = String(tweets[0]?.id ?? "");
+      const tweets = parseJson(search.stdout, IdListSchema);
+      const first = tweets[0]?.id ?? "";
       if (!TWEET_ID_REGEX.test(first)) {
         throw new Error(
           `Search returned no usable tweets. Query: "${searchQuery}". ` +
@@ -189,8 +211,8 @@ d("live CLI (Twitter/X) all commands", () => {
         },
       );
       if (lists.exitCode === 0) {
-        const parsed = parseJson<Array<{ id?: string }>>(lists.stdout);
-        listId = String(parsed[0]?.id ?? "").trim();
+        const parsed = parseJson(lists.stdout, IdListSchema);
+        listId = (parsed[0]?.id ?? "").trim();
       }
     }
     if (!listId) {
@@ -210,8 +232,8 @@ d("live CLI (Twitter/X) all commands", () => {
         },
       );
       if (lists.exitCode === 0) {
-        const parsed = parseJson<Array<{ id?: string }>>(lists.stdout);
-        listId = String(parsed[0]?.id ?? "").trim();
+        const parsed = parseJson(lists.stdout, IdListSchema);
+        listId = (parsed[0]?.id ?? "").trim();
       }
     }
     listTimelineAvailable = Boolean(listId);
@@ -252,7 +274,7 @@ d("live CLI (Twitter/X) all commands", () => {
           { timeoutMs: 45_000 },
         );
     expect(search.exitCode).toBe(0);
-    const tweets = parseJson<Array<{ id?: string }>>(search.stdout);
+    const tweets = parseJson(search.stdout, IdListSchema);
     expect(Array.isArray(tweets)).toBe(true);
   });
 
@@ -264,7 +286,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(read.exitCode).toBe(0);
-    const readTweet = parseJson<{ id?: string; author?: { username?: string } }>(read.stdout);
+    const readTweet = parseJson(read.stdout, AuthoredTweetSchema);
     expect(readTweet.id).toBe(tweetId);
     expect(readTweet.author?.username?.length).toBeGreaterThan(0);
   });
@@ -277,7 +299,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(shorthand.exitCode).toBe(0);
-    const shorthandTweet = parseJson<{ id?: string }>(shorthand.stdout);
+    const shorthandTweet = parseJson(shorthand.stdout, IdSchema);
     expect(shorthandTweet.id).toBe(tweetId);
   });
 
@@ -289,7 +311,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(replies.exitCode).toBe(0);
-    const replyTweets = parseJson<Array<{ id?: string }>>(replies.stdout);
+    const replyTweets = parseJson(replies.stdout, IdListSchema);
     expect(Array.isArray(replyTweets)).toBe(true);
   });
 
@@ -301,7 +323,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(thread.exitCode).toBe(0);
-    const threadTweets = parseJson<Array<{ id?: string }>>(thread.stdout);
+    const threadTweets = parseJson(thread.stdout, IdListSchema);
     expect(Array.isArray(threadTweets)).toBe(true);
   });
 
@@ -313,7 +335,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(mentions.exitCode).toBe(0);
-    const mentionTweets = parseJson<Array<{ id?: string }>>(mentions.stdout);
+    const mentionTweets = parseJson(mentions.stdout, IdListSchema);
     expect(Array.isArray(mentionTweets)).toBe(true);
   });
 
@@ -325,7 +347,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(bookmarks.exitCode).toBe(0);
-    const bookmarkTweets = parseJson<Array<{ id?: string }>>(bookmarks.stdout);
+    const bookmarkTweets = parseJson(bookmarks.stdout, IdListSchema);
     expect(Array.isArray(bookmarkTweets)).toBe(true);
   });
 
@@ -347,7 +369,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(bookmarks.exitCode).toBe(0);
-    const bookmarkTweets = parseJson<Array<{ id?: string }>>(bookmarks.stdout);
+    const bookmarkTweets = parseJson(bookmarks.stdout, IdListSchema);
     expect(Array.isArray(bookmarkTweets)).toBe(true);
   });
 
@@ -359,7 +381,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(likes.exitCode).toBe(0);
-    const likeTweets = parseJson<Array<{ id?: string }>>(likes.stdout);
+    const likeTweets = parseJson(likes.stdout, IdListSchema);
     expect(Array.isArray(likeTweets)).toBe(true);
   });
 
@@ -381,7 +403,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(following.exitCode).toBe(0);
-    const followingUsers = parseJson<Array<{ id?: string; username?: string }>>(following.stdout);
+    const followingUsers = parseJson(following.stdout, UserListSchema);
     expect(Array.isArray(followingUsers)).toBe(true);
   });
 
@@ -403,7 +425,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(followers.exitCode).toBe(0);
-    const followerUsers = parseJson<Array<{ id?: string; username?: string }>>(followers.stdout);
+    const followerUsers = parseJson(followers.stdout, UserListSchema);
     expect(Array.isArray(followerUsers)).toBe(true);
   });
 
@@ -425,9 +447,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(userTweets.exitCode).toBe(0);
-    const tweets = parseJson<Array<{ id?: string; author?: { username?: string } }>>(
-      userTweets.stdout,
-    );
+    const tweets = parseJson(userTweets.stdout, AuthoredTweetListSchema);
     expect(Array.isArray(tweets)).toBe(true);
     expect(tweets.length).toBeGreaterThan(0);
   });
@@ -457,9 +477,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(userTweets.exitCode).toBe(0);
-    const payload = parseJson<{ tweets?: Array<{ id?: string }>; nextCursor?: string | null }>(
-      userTweets.stdout,
-    );
+    const payload = parseJson(userTweets.stdout, TweetPageSchema);
     expect(Array.isArray(payload.tweets)).toBe(true);
   });
 
@@ -471,7 +489,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(lists.exitCode).toBe(0);
-    const payload = parseJson<Array<{ id?: string }>>(lists.stdout);
+    const payload = parseJson(lists.stdout, IdListSchema);
     expect(Array.isArray(payload)).toBe(true);
   });
 
@@ -493,7 +511,7 @@ d("live CLI (Twitter/X) all commands", () => {
       { timeoutMs: 45_000 },
     );
     expect(timeline.exitCode).toBe(0);
-    const payload = parseJson<Array<{ id?: string }>>(timeline.stdout);
+    const payload = parseJson(timeline.stdout, IdListSchema);
     expect(Array.isArray(payload)).toBe(true);
   });
 
@@ -505,7 +523,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(home.exitCode).toBe(0);
-    const payload = parseJson<Array<{ id?: string }>>(home.stdout);
+    const payload = parseJson(home.stdout, IdListSchema);
     expect(Array.isArray(payload)).toBe(true);
   }, 60_000);
 
@@ -544,7 +562,7 @@ d("live CLI (Twitter/X) all commands", () => {
       );
     }
     expect(home.exitCode).toBe(0);
-    const payload = parseJson<Array<{ id?: string }>>(home.stdout);
+    const payload = parseJson(home.stdout, IdListSchema);
     expect(Array.isArray(payload)).toBe(true);
   }, 60_000);
 
@@ -554,7 +572,7 @@ d("live CLI (Twitter/X) all commands", () => {
       { timeoutMs: 45_000 },
     );
     expect(news.exitCode).toBe(0);
-    const payload = parseJson<Array<{ id?: string }>>(news.stdout);
+    const payload = parseJson(news.stdout, IdListSchema);
     expect(Array.isArray(payload)).toBe(true);
   });
 
@@ -564,7 +582,7 @@ d("live CLI (Twitter/X) all commands", () => {
       { timeoutMs: 45_000 },
     );
     expect(trending.exitCode).toBe(0);
-    const payload = parseJson<Array<{ id?: string }>>(trending.stdout);
+    const payload = parseJson(trending.stdout, IdListSchema);
     expect(Array.isArray(payload)).toBe(true);
   });
 
@@ -576,7 +594,7 @@ d("live CLI (Twitter/X) all commands", () => {
       },
     );
     expect(queryIds.exitCode).toBe(0);
-    const snapshot = parseJson<{ cached?: boolean; ids?: Record<string, string> }>(queryIds.stdout);
+    const snapshot = parseJson(queryIds.stdout, QueryIdsSchema);
     expect(typeof snapshot.cached).toBe("boolean");
   });
 

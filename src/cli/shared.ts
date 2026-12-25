@@ -4,7 +4,9 @@ import { join } from "node:path";
 import type { Command } from "commander";
 import JSON5 from "json5";
 import kleur from "kleur";
+import { z } from "zod";
 import { type CookieSource, resolveCredentials } from "../lib/cookies.js";
+import { validate } from "../lib/decode.js";
 import { extractTweetId } from "../lib/extract-tweet-id.js";
 import {
   hyperlink,
@@ -16,15 +18,46 @@ import {
 } from "../lib/output.js";
 import type { TweetData } from "../lib/twitter-client.js";
 
-export type BirdConfig = {
-  chromeProfile?: string;
-  chromeProfileDir?: string;
-  firefoxProfile?: string;
-  cookieSource?: CookieSource | CookieSource[];
-  cookieTimeoutMs?: number;
-  timeoutMs?: number;
-  quoteDepth?: number;
-};
+const COOKIE_SOURCES: CookieSource[] = ["safari", "chrome", "firefox"];
+
+/** A number of milliseconds or a count, which the resolvers also accept as a numeric string. */
+const ConfigNumberSchema = z.union([z.number(), z.string()]);
+
+/**
+ * `~/.config/bird/config.json5` and `./.birdrc.json5`, per README "Credentials and config". Every
+ * field is optional and keys it doesn't name are ignored. Cookie-source names are normalized and
+ * checked where credentials resolve, as `--cookie-source` values are.
+ */
+const BirdConfigSchema = z.object({
+  chromeProfile: z.string().optional(),
+  chromeProfileDir: z.string().optional(),
+  firefoxProfile: z.string().optional(),
+  cookieSource: z.union([z.string(), z.array(z.unknown())]).optional(),
+  cookieTimeoutMs: ConfigNumberSchema.optional(),
+  timeoutMs: ConfigNumberSchema.optional(),
+  quoteDepth: ConfigNumberSchema.optional(),
+});
+
+export type BirdConfig = z.output<typeof BirdConfigSchema>;
+
+const configFieldSchemas = new Map<string, z.ZodType>(Object.entries(BirdConfigSchema.shape));
+
+/** A JSON5 object, as each config file must hold; its fields are checked once the files merge. */
+const JsonObjectSchema = z.record(z.string(), z.unknown());
+
+/**
+ * The config the merged files hold. A field of the wrong type costs only itself and is ignored;
+ * since files merge first, a local field still masks the global one, whatever its type.
+ */
+function decodeConfig(merged: Record<string, unknown>): BirdConfig {
+  const wellTyped = Object.fromEntries(
+    Object.entries(merged).filter(
+      ([key, field]) => configFieldSchemas.get(key)?.safeParse(field).success ?? true,
+    ),
+  );
+  const config = validate(BirdConfigSchema, wellTyped);
+  return config.success ? config.data : {};
+}
 
 export type MediaSpec = { path: string; alt?: string; mime: string; buffer: Buffer };
 
@@ -69,8 +102,6 @@ export type CliContext = {
   extractTweetId: (tweetIdOrUrl: string) => string;
 };
 
-const COOKIE_SOURCES: CookieSource[] = ["safari", "chrome", "firefox"];
-
 function parseCookieSource(value: string): CookieSource {
   const normalized = value.trim().toLowerCase();
   if (normalized === "safari" || normalized === "chrome" || normalized === "firefox") {
@@ -87,21 +118,17 @@ export const collectCookieSource = (
   return previous;
 };
 
-function resolveCookieSourceOrder(input: unknown): CookieSource[] | undefined {
+function resolveCookieSourceOrder(input: BirdConfig["cookieSource"]): CookieSource[] | undefined {
+  if (input === undefined) {
+    return undefined;
+  }
   if (typeof input === "string") {
     return [parseCookieSource(input)];
   }
-  if (Array.isArray(input)) {
-    const result: CookieSource[] = [];
-    for (const entry of input) {
-      if (typeof entry !== "string") {
-        continue;
-      }
-      result.push(parseCookieSource(entry));
-    }
-    return result.length > 0 ? result : undefined;
-  }
-  return undefined;
+  const sources = input
+    .filter((entry): entry is string => typeof entry === "string")
+    .map((entry) => parseCookieSource(entry));
+  return sources.length > 0 ? sources : undefined;
 }
 
 function resolveTimeoutMs(
@@ -157,14 +184,15 @@ function detectMime(path: string): string | null {
   return null;
 }
 
-function readConfigFile(path: string, warn: (message: string) => void): Partial<BirdConfig> {
+/** A config file's top-level fields; a file whose top level is not an object holds none. */
+function readConfigFile(path: string, warn: (message: string) => void): Record<string, unknown> {
   if (!existsSync(path)) {
     return {};
   }
   try {
     const raw = readFileSync(path, "utf8");
-    const parsed = JSON5.parse<Partial<BirdConfig>>(raw);
-    return parsed ?? {};
+    const fields = validate(JsonObjectSchema, JSON5.parse(raw));
+    return fields.success ? fields.data : {};
   } catch (error) {
     warn(
       `Failed to parse config at ${path}: ${error instanceof Error ? error.message : String(error)}`,
@@ -177,10 +205,10 @@ function loadConfig(home: string, warn: (message: string) => void): BirdConfig {
   const globalPath = join(home, ".config", "bird", "config.json5");
   const localPath = join(process.cwd(), ".birdrc.json5");
 
-  return {
+  return decodeConfig({
     ...readConfigFile(globalPath, warn),
     ...readConfigFile(localPath, warn),
-  };
+  });
 }
 
 type CredentialsOptions = {

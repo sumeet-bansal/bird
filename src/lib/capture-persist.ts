@@ -60,12 +60,7 @@ export function captureFilename(attemptId: string): string {
 }
 
 function isAlreadyExists(error: unknown): boolean {
-  return Boolean(
-    error &&
-    typeof error === "object" &&
-    "code" in error &&
-    (error as { code: string }).code === "EEXIST",
-  );
+  return typeof error === "object" && error !== null && "code" in error && error.code === "EEXIST";
 }
 
 export async function persistCapturedResponse(

@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { z } from "zod";
+import { validate } from "./decode.js";
 import defaultOverrides from "./features.json" with { type: "json" };
 
 export type FeatureOverrides = {
@@ -23,37 +25,39 @@ export type FeatureOverridesSnapshot = {
 const DEFAULT_CACHE_FILENAME = "features.json";
 let cachedOverrides: NormalizedFeatureOverrides | null = null;
 
-function normalizeFeatureMap(value: unknown): Record<string, boolean> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+/** A JSON object keyed by flag or set name; its values are read entry by entry. */
+const JsonObjectSchema = z.record(z.string(), z.unknown());
+
+/** The boolean entries of `value`; a value that is not an object holds no flags. */
+function readFeatureMap(value: unknown): Record<string, boolean> {
+  const map = validate(JsonObjectSchema, value);
+  if (!map.success) {
     return {};
   }
-  const result: Record<string, boolean> = {};
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof entry === "boolean") {
-      result[key] = entry;
-    }
-  }
-  return result;
+  return Object.fromEntries(
+    Object.entries(map.data).filter(
+      (entry): entry is [string, boolean] => typeof entry[1] === "boolean",
+    ),
+  );
 }
 
+/**
+ * Reads overrides from the feature cache, `BIRD_FEATURES_JSON`, or the bundled defaults. A
+ * malformed part costs only itself: a `global` or `sets` that is not an object reads as empty, a
+ * flag whose value is not a boolean is dropped, and so is a set left with no flags.
+ */
 function normalizeOverrides(value: unknown): NormalizedFeatureOverrides {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
+  const record = validate(JsonObjectSchema, value);
+  if (!record.success) {
     return { global: {}, sets: {} };
   }
-  const record = value as Record<string, unknown>;
-  const global = normalizeFeatureMap(record.global);
-  const sets: Record<string, Record<string, boolean>> = {};
-  const rawSets =
-    record.sets && typeof record.sets === "object" && !Array.isArray(record.sets)
-      ? (record.sets as Record<string, unknown>)
-      : {};
-  for (const [setName, setValue] of Object.entries(rawSets)) {
-    const normalized = normalizeFeatureMap(setValue);
-    if (Object.keys(normalized).length > 0) {
-      sets[setName] = normalized;
-    }
-  }
-  return { global, sets };
+  const rawSets = validate(JsonObjectSchema, record.data.sets);
+  const sets = Object.fromEntries(
+    Object.entries(rawSets.success ? rawSets.data : {})
+      .map(([setName, setValue]) => [setName, readFeatureMap(setValue)] as const)
+      .filter(([, flags]) => Object.keys(flags).length > 0),
+  );
+  return { global: readFeatureMap(record.data.global), sets };
 }
 
 function mergeOverrides(
@@ -210,11 +214,8 @@ export async function addFeatureOverrides(
     await copyFile(cachePath, `${cachePath}.bak`);
   }
   const base = fromFile ?? { global: {}, sets: {} };
-  const normalizedFlags = normalizeFeatureMap(flags);
   const addition: NormalizedFeatureOverrides =
-    setName === "global"
-      ? { global: normalizedFlags, sets: {} }
-      : { global: {}, sets: { [setName]: normalizedFlags } };
+    setName === "global" ? { global: flags, sets: {} } : { global: {}, sets: { [setName]: flags } };
   const fileMerged = mergeOverrides(base, addition);
   await writeOverridesToDisk(cachePath, fileMerged);
   cachedOverrides = null;

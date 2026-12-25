@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
+import { decodeText } from "./decode.js";
 
 declare const __dirname: string | undefined;
 
@@ -9,14 +11,14 @@ const REF_PREFIX_REGEX = /^ref:\s*/i;
 const LINE_SPLIT_REGEX = /\r?\n/;
 const GITDIR_REGEX = /gitdir:\s*(.+)\s*$/i;
 
+/** The one field bird reads from a `package.json`, which other tools own. */
+const PackageJsonSchema = z.object({ version: z.string() });
+
 function readPackageVersionFromJsonFile(candidate: string): string | null {
   try {
     const raw = fs.readFileSync(candidate, "utf8");
-    const json = JSON.parse(raw) as { version?: unknown } | null;
-    if (json && typeof json.version === "string" && json.version.trim().length > 0) {
-      return json.version.trim();
-    }
-    return null;
+    const version = decodeText(raw, PackageJsonSchema, "package.json").version.trim();
+    return version.length > 0 ? version : null;
   } catch {
     return null;
   }

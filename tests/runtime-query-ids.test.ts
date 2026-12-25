@@ -148,4 +148,78 @@ describe("runtime-query-ids", () => {
       "No client bundles discovered; x.com layout may have changed.",
     );
   });
+
+  it("reads a cache file as refresh writes it", async () => {
+    const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
+    await mkdir(cacheDir, { recursive: true });
+    const cachePath = path.join(cacheDir, "query-ids.json");
+    const snapshot = {
+      fetchedAt: new Date().toISOString(),
+      ttlMs: 60_000,
+      ids: { CreateTweet: "AAA-1_b", TweetDetail: "DDD" },
+      discovery: { pages: ["https://x.com/explore"], bundles: ["main.test.js"] },
+    };
+    await writeFile(cachePath, JSON.stringify(snapshot), "utf8");
+
+    const store = createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(vi.fn()) });
+    const info = await store.getSnapshotInfo();
+    expect(info?.snapshot).toEqual(snapshot);
+  });
+
+  it("ignores a cache file that is malformed", async () => {
+    const valid = {
+      fetchedAt: new Date().toISOString(),
+      ttlMs: 60_000,
+      ids: { CreateTweet: "AAA" },
+      discovery: { pages: ["https://x.com/"], bundles: ["main.js"] },
+    };
+    const malformed = [
+      "{not valid json",
+      JSON.stringify(null),
+      JSON.stringify([valid]),
+      JSON.stringify({ ...valid, fetchedAt: "" }),
+      JSON.stringify({ ...valid, ttlMs: 0 }),
+      JSON.stringify({ ...valid, ttlMs: "60000" }),
+      JSON.stringify({ ...valid, ids: undefined }),
+      JSON.stringify({ ...valid, ids: "CreateTweet" }),
+      JSON.stringify({ ...valid, discovery: { pages: ["https://x.com/"] } }),
+      JSON.stringify({ ...valid, discovery: { pages: "https://x.com/", bundles: [] } }),
+    ];
+    for (const contents of malformed) {
+      const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
+      await mkdir(cacheDir, { recursive: true });
+      const cachePath = path.join(cacheDir, "query-ids.json");
+      await writeFile(cachePath, contents, "utf8");
+
+      const store = createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(vi.fn()) });
+      expect(await store.getSnapshotInfo()).toBeNull();
+      expect(await store.getQueryId("CreateTweet")).toBeNull();
+    }
+  });
+
+  it("keeps the well-formed entries of a cache file and drops the rest", async () => {
+    const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
+    await mkdir(cacheDir, { recursive: true });
+    const cachePath = path.join(cacheDir, "query-ids.json");
+    const fetchedAt = new Date().toISOString();
+    await writeFile(
+      cachePath,
+      JSON.stringify({
+        fetchedAt,
+        ttlMs: 60_000,
+        ids: { CreateTweet: " AAA ", TweetDetail: 12, SearchTimeline: "  ", Likes: "LLL" },
+        discovery: { pages: ["https://x.com/", 3], bundles: [null, "main.js"], extra: true },
+        extra: true,
+      }),
+      "utf8",
+    );
+
+    const store = createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(vi.fn()) });
+    expect((await store.getSnapshotInfo())?.snapshot).toEqual({
+      fetchedAt,
+      ttlMs: 60_000,
+      ids: { CreateTweet: "AAA", Likes: "LLL" },
+      discovery: { pages: ["https://x.com/"], bundles: ["main.js"] },
+    });
+  });
 });

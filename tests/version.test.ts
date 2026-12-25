@@ -190,3 +190,33 @@ describe("getCliVersion", () => {
     expect(value.length).toBeGreaterThan(0);
   });
 });
+
+describe("resolvePackageVersion with a malformed package.json", () => {
+  for (const [name, contents] of [
+    ["not JSON", "{ version: 1.2.3"],
+    ["a non-string version", JSON.stringify({ version: 123 })],
+    ["a blank version", JSON.stringify({ version: "   " })],
+    ["not an object", JSON.stringify(["1.2.3"])],
+  ] as const) {
+    it(`falls back to the VERSION file when package.json is ${name}`, () => {
+      withTempDir((dir) => {
+        fs.writeFileSync(path.join(dir, "package.json"), contents);
+        fs.writeFileSync(path.join(dir, "VERSION"), "4.4.4\n");
+        const entry = path.join(dir, "entry.ts");
+        fs.writeFileSync(entry, "// noop");
+
+        expect(resolvePackageVersion(pathToFileURL(entry).href)).toBe("4.4.4");
+      });
+    });
+  }
+
+  it("trims the version it reads", () => {
+    withTempDir((dir) => {
+      fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: " 6.0.1 \n" }));
+      const entry = path.join(dir, "entry.ts");
+      fs.writeFileSync(entry, "// noop");
+
+      expect(resolvePackageVersion(pathToFileURL(entry).href)).toBe("6.0.1");
+    });
+  });
+});

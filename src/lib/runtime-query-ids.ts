@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { z } from "zod";
+import { decodeText } from "./decode.js";
 
 const DEFAULT_CACHE_FILENAME = "query-ids-cache.json";
 const DEFAULT_TTL_MS: number = 24 * 60 * 60 * 1000;
@@ -58,6 +60,47 @@ export type RuntimeQueryIdSnapshot = {
   };
 };
 
+/**
+ * The query-ID cache file. A file missing a field, or with one of the wrong type, is ignored
+ * until a refresh that discovers IDs rewrites it. Inside `ids`, `pages`, and `bundles`, an entry of the wrong type
+ * costs only itself.
+ */
+const QueryIdCacheFileSchema = z.object({
+  fetchedAt: z.string().min(1),
+  ttlMs: z.number().refine((ms) => ms !== 0, "ttlMs is zero"),
+  ids: z.record(z.string(), z.unknown()),
+  discovery: z.object({
+    pages: z.array(z.unknown()),
+    bundles: z.array(z.unknown()),
+  }),
+});
+
+const CachedQueryIdSchema = z.string().trim().min(1);
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+/** The snapshot a cache file holds; throws `DecodeError` when the file is not a snapshot. */
+function decodeSnapshot(raw: string): RuntimeQueryIdSnapshot {
+  const file = decodeText(raw, QueryIdCacheFileSchema, "query-ID cache");
+  const ids = Object.fromEntries(
+    Object.entries(file.ids).flatMap(([operationName, value]) => {
+      const queryId = CachedQueryIdSchema.safeParse(value);
+      return queryId.success ? [[operationName, queryId.data]] : [];
+    }),
+  );
+  return {
+    fetchedAt: file.fetchedAt,
+    ttlMs: file.ttlMs,
+    ids,
+    discovery: {
+      pages: file.discovery.pages.filter(isString),
+      bundles: file.discovery.bundles.filter(isString),
+    },
+  };
+}
+
 export type RuntimeQueryIdSnapshotInfo = {
   snapshot: RuntimeQueryIdSnapshot;
   cachePath: string;
@@ -100,52 +143,10 @@ function resolveDefaultCachePath(): string {
   return path.join(homedir(), ".config", "bird", DEFAULT_CACHE_FILENAME);
 }
 
-function parseSnapshot(raw: unknown): RuntimeQueryIdSnapshot | null {
-  if (!raw || typeof raw !== "object") {
-    return null;
-  }
-  const record = raw as Record<string, unknown>;
-  const fetchedAt = typeof record.fetchedAt === "string" ? record.fetchedAt : null;
-  const ttlMs =
-    typeof record.ttlMs === "number" && Number.isFinite(record.ttlMs) ? record.ttlMs : null;
-  const ids =
-    record.ids && typeof record.ids === "object" ? (record.ids as Record<string, unknown>) : null;
-  const discovery =
-    record.discovery && typeof record.discovery === "object"
-      ? (record.discovery as Record<string, unknown>)
-      : null;
-
-  if (!fetchedAt || !ttlMs || !ids || !discovery) {
-    return null;
-  }
-  const pages = Array.isArray(discovery.pages) ? discovery.pages : null;
-  const bundles = Array.isArray(discovery.bundles) ? discovery.bundles : null;
-  if (!pages || !bundles) {
-    return null;
-  }
-
-  const normalizedIds: Record<string, string> = {};
-  for (const [key, value] of Object.entries(ids)) {
-    if (typeof value === "string" && value.trim().length > 0) {
-      normalizedIds[key] = value.trim();
-    }
-  }
-
-  return {
-    fetchedAt,
-    ttlMs,
-    ids: normalizedIds,
-    discovery: {
-      pages: pages.filter((p): p is string => typeof p === "string"),
-      bundles: bundles.filter((b): b is string => typeof b === "string"),
-    },
-  };
-}
-
 async function readSnapshotFromDisk(cachePath: string): Promise<RuntimeQueryIdSnapshot | null> {
   try {
     const raw = await readFile(cachePath, "utf8");
-    return parseSnapshot(JSON.parse(raw));
+    return decodeSnapshot(raw);
   } catch {
     return null;
   }
