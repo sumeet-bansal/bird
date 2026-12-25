@@ -1,13 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
 
 type SweetCookieResult = { cookies: Array<{ name: string; value: string; domain?: string }>; warnings: string[] };
 
-const sweet = vi.hoisted(() => ({
+const sweet = {
   results: new Map<string, SweetCookieResult>(),
   options: new Map<string, { timeoutMs?: number }>(),
-}));
+};
 
-vi.mock('@steipete/sweet-cookie', () => ({
+// The module under test is imported dynamically in each test, after this mock is registered.
+await mock.module('@steipete/sweet-cookie', () => ({
   getCookies: vi.fn(async (options: { browsers?: string[]; timeoutMs?: number }) => {
     const browser = options.browsers?.[0] ?? 'unknown';
     sweet.options.set(browser, options);

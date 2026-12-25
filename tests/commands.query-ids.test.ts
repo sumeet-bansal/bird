@@ -1,5 +1,5 @@
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { Command } from 'commander';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CliContext } from '../src/cli/shared.js';
 import { registerQueryIdsCommand } from '../src/commands/query-ids.js';
 import * as runtimeFeatures from '../src/lib/runtime-features.js';

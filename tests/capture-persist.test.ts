@@ -1,44 +1,46 @@
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { randomUUID } from 'node:crypto';
+import * as nodeFs from 'node:fs';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { persistCapturedResponse } from '../src/lib/capture-persist.js';
+import { type PersistFs, persistCapturedResponse } from '../src/lib/capture-persist.js';
 import type { CapturedResponse } from '../src/lib/twitter-client-page-request.js';
 
-const persistFs = vi.hoisted(() => ({
+const persistFs = {
   fsyncPaths: [] as string[],
   failFsyncOn: undefined as string | undefined,
-}));
+};
 
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs')>();
-  const { resolve } = await import('node:path');
-  const fdToPath = new Map<number, string>();
-  return {
-    ...actual,
-    openSync: ((...args: Parameters<typeof actual.openSync>) => {
-      const fd = actual.openSync(...args);
-      fdToPath.set(fd, resolve(String(args[0])));
-      return fd;
-    }) as typeof actual.openSync,
-    fsyncSync: ((fd: number) => {
-      const resolved = fdToPath.get(fd);
-      if (resolved) {
-        persistFs.fsyncPaths.push(resolved);
-        if (persistFs.failFsyncOn === resolved) {
-          throw new Error(`fsync failed: ${resolved}`);
-        }
+const fdToPath = new Map<number, string>();
+
+// Real filesystem operations that record which paths get fsynced and can inject an fsync failure.
+const recordingFs: PersistFs = {
+  closeSync: (fd) => {
+    fdToPath.delete(fd);
+    nodeFs.closeSync(fd);
+  },
+  existsSync: nodeFs.existsSync,
+  fsyncSync: (fd) => {
+    const resolved = fdToPath.get(fd);
+    if (resolved) {
+      persistFs.fsyncPaths.push(resolved);
+      if (persistFs.failFsyncOn === resolved) {
+        throw new Error(`fsync failed: ${resolved}`);
       }
-      actual.fsyncSync(fd);
-    }) as typeof actual.fsyncSync,
-    closeSync: ((fd: number) => {
-      fdToPath.delete(fd);
-      actual.closeSync(fd);
-    }) as typeof actual.closeSync,
-  };
-});
+    }
+    nodeFs.fsyncSync(fd);
+  },
+  linkSync: nodeFs.linkSync,
+  openSync: (...args) => {
+    const fd = nodeFs.openSync(...args);
+    fdToPath.set(fd, path.resolve(String(args[0])));
+    return fd;
+  },
+  unlinkSync: nodeFs.unlinkSync,
+  writeFileSync: nodeFs.writeFileSync,
+};
 
 function sample(attemptId: string): CapturedResponse {
   return {
@@ -100,7 +102,7 @@ describe('persistCapturedResponse', () => {
     const captureDir = path.join(createdB, 'captures');
     const attemptId = '77777777-7777-4777-8777-777777777777';
 
-    const filename = await persistCapturedResponse(captureDir, sample(attemptId));
+    const filename = await persistCapturedResponse(captureDir, sample(attemptId), recordingFs);
     expect(filename).toBe(`capture-${attemptId}.json`);
 
     const existingResolved = path.resolve(existing);
@@ -128,9 +130,9 @@ describe('persistCapturedResponse', () => {
     await mkdir(existing, { recursive: true });
     const captureDir = path.join(existing, 'a', 'b', 'captures');
     persistFs.failFsyncOn = path.resolve(existing);
-    await expect(persistCapturedResponse(captureDir, sample('88888888-8888-4888-8888-888888888888'))).rejects.toThrow(
-      'fsync failed',
-    );
+    await expect(
+      persistCapturedResponse(captureDir, sample('88888888-8888-4888-8888-888888888888'), recordingFs),
+    ).rejects.toThrow('fsync failed');
     expect(existsSync(path.join(captureDir, 'capture-88888888-8888-4888-8888-888888888888.json'))).toBe(false);
   });
 
@@ -139,9 +141,9 @@ describe('persistCapturedResponse', () => {
     await mkdir(existing, { recursive: true });
     const captureDir = path.join(existing, 'captures');
     persistFs.failFsyncOn = path.resolve(captureDir);
-    await expect(persistCapturedResponse(captureDir, sample('99999999-9999-4999-8999-999999999999'))).rejects.toThrow(
-      'fsync failed',
-    );
+    await expect(
+      persistCapturedResponse(captureDir, sample('99999999-9999-4999-8999-999999999999'), recordingFs),
+    ).rejects.toThrow('fsync failed');
   });
 
   it('installs exclusively so a concurrent publish cannot overwrite', async () => {

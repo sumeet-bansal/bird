@@ -1,5 +1,5 @@
+import { beforeEach, describe, expect, it, vi } from 'bun:test';
 import { Command } from 'commander';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CliContext } from '../src/cli/shared.js';
 import { registerSearchCommands } from '../src/commands/search.js';
 import { TwitterClient } from '../src/lib/twitter-client.js';

@@ -1,9 +1,9 @@
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { Command } from 'commander';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProgram } from '../src/cli/program.js';
 import type { CliContext } from '../src/cli/shared.js';
 import { createCliContext } from '../src/cli/shared.js';

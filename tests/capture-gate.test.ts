@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'bun:test';
 import { CaptureAttemptGate } from '../src/lib/capture-gate.js';
 import type { CapturedResponse } from '../src/lib/twitter-client-page-request.js';
 

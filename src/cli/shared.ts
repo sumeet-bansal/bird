@@ -49,7 +49,7 @@ export type CliContext = {
   applyOutputFromCommand: (command: Command) => void;
   resolveTimeoutFromOptions: (options: { timeout?: string | number }) => number | undefined;
   resolveQuoteDepthFromOptions: (options: { quoteDepth?: string | number }) => number | undefined;
-  resolveCredentialsFromOptions: (opts: CredentialsOptions) => ReturnType<typeof resolveCredentials>;
+  resolveCredentialsFromOptions: (opts: CredentialsOptions) => ReturnType<CredentialResolver>;
   loadMedia: (opts: { media: string[]; alts: string[] }) => MediaSpec[];
   printTweets: (tweets: TweetData[], opts?: { json?: boolean; emptyMessage?: string; showSeparator?: boolean }) => void;
   printTweetsResult: (
@@ -161,8 +161,8 @@ function readConfigFile(path: string, warn: (message: string) => void): Partial<
   }
 }
 
-function loadConfig(warn: (message: string) => void): BirdConfig {
-  const globalPath = join(homedir(), '.config', 'bird', 'config.json5');
+function loadConfig(home: string, warn: (message: string) => void): BirdConfig {
+  const globalPath = join(home, '.config', 'bird', 'config.json5');
   const localPath = join(process.cwd(), '.birdrc.json5');
 
   return {
@@ -181,7 +181,13 @@ type CredentialsOptions = {
   cookieTimeout?: string | number;
 };
 
-export function createCliContext(normalizedArgs: string[], env: NodeJS.ProcessEnv = process.env): CliContext {
+export type CredentialResolver = typeof resolveCredentials;
+
+export function createCliContext(
+  normalizedArgs: string[],
+  env: NodeJS.ProcessEnv = process.env,
+  credentialResolver: CredentialResolver = resolveCredentials,
+): CliContext {
   const isTty = process.stdout.isTTY;
   let output: OutputConfig = resolveOutputConfigFromArgv(normalizedArgs, env, isTty);
   kleur.enabled = output.color;
@@ -256,7 +262,7 @@ export function createCliContext(normalizedArgs: string[], env: NodeJS.ProcessEn
     return kleur.gray(prefix);
   };
 
-  const config = loadConfig((message) => {
+  const config = loadConfig(env.HOME || homedir(), (message) => {
     console.error(colors.muted(`${p('warn')}${message}`));
   });
 
@@ -278,13 +284,13 @@ export function createCliContext(normalizedArgs: string[], env: NodeJS.ProcessEn
     return resolveQuoteDepth(options.quoteDepth, config.quoteDepth, env.BIRD_QUOTE_DEPTH);
   }
 
-  function resolveCredentialsFromOptions(opts: CredentialsOptions): ReturnType<typeof resolveCredentials> {
+  function resolveCredentialsFromOptions(opts: CredentialsOptions): ReturnType<CredentialResolver> {
     const cookieSource = opts.cookieSource?.length
       ? opts.cookieSource
       : (resolveCookieSourceOrder(config.cookieSource) ?? COOKIE_SOURCES);
     const chromeProfile =
       opts.chromeProfileDir || opts.chromeProfile || config.chromeProfileDir || config.chromeProfile;
-    return resolveCredentials({
+    return credentialResolver({
       authToken: opts.authToken,
       ct0: opts.ct0,
       cookieSource,

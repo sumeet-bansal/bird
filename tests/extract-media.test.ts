@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { GraphqlTweetResult } from '../src/lib/twitter-client-types.js';
 import { extractMedia } from '../src/lib/twitter-client-utils.js';
 

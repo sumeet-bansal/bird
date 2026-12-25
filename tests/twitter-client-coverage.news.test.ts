@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { TwitterClient } from '../src/lib/twitter-client.js';
 
 const validCookies = {

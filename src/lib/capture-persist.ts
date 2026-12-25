@@ -1,22 +1,38 @@
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fsyncSync, linkSync, openSync, unlinkSync, writeFileSync } from 'node:fs';
+import * as nodeFs from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { CapturedResponse } from './twitter-client-page-request.js';
 
-function fsyncDirectory(dirPath: string): void {
-  const fd = openSync(dirPath, 'r');
+/** The synchronous filesystem operations a publish performs; tests pass a recording wrapper. */
+export type PersistFs = Pick<
+  typeof nodeFs,
+  'closeSync' | 'existsSync' | 'fsyncSync' | 'linkSync' | 'openSync' | 'unlinkSync' | 'writeFileSync'
+>;
+
+const defaultPersistFs: PersistFs = {
+  closeSync: nodeFs.closeSync,
+  existsSync: nodeFs.existsSync,
+  fsyncSync: nodeFs.fsyncSync,
+  linkSync: nodeFs.linkSync,
+  openSync: nodeFs.openSync,
+  unlinkSync: nodeFs.unlinkSync,
+  writeFileSync: nodeFs.writeFileSync,
+};
+
+function fsyncDirectory(fs: PersistFs, dirPath: string): void {
+  const fd = fs.openSync(dirPath, 'r');
   try {
-    fsyncSync(fd);
+    fs.fsyncSync(fd);
   } finally {
-    closeSync(fd);
+    fs.closeSync(fd);
   }
 }
 
-function collectAbsentDirectories(dirPath: string): string[] {
+function collectAbsentDirectories(fs: PersistFs, dirPath: string): string[] {
   const absent: string[] = [];
   let current = dirPath;
-  while (!existsSync(current)) {
+  while (!fs.existsSync(current)) {
     absent.push(current);
     const parent = path.dirname(current);
     if (parent === current) {
@@ -27,9 +43,9 @@ function collectAbsentDirectories(dirPath: string): string[] {
   return absent;
 }
 
-function fsyncNewDirectoryEntries(createdDirs: string[]): void {
+function fsyncNewDirectoryEntries(fs: PersistFs, createdDirs: string[]): void {
   for (const created of createdDirs) {
-    fsyncDirectory(path.dirname(created));
+    fsyncDirectory(fs, path.dirname(created));
   }
 }
 
@@ -43,36 +59,40 @@ function isAlreadyExists(error: unknown): boolean {
   );
 }
 
-export async function persistCapturedResponse(captureDir: string, response: CapturedResponse): Promise<string> {
+export async function persistCapturedResponse(
+  captureDir: string,
+  response: CapturedResponse,
+  fs: PersistFs = defaultPersistFs,
+): Promise<string> {
   const resolvedDir = path.resolve(captureDir);
-  const createdDirs = collectAbsentDirectories(resolvedDir);
+  const createdDirs = collectAbsentDirectories(fs, resolvedDir);
   await mkdir(resolvedDir, { recursive: true });
-  fsyncNewDirectoryEntries(createdDirs);
+  fsyncNewDirectoryEntries(fs, createdDirs);
   const filename = captureFilename(response.attemptId);
   const dest = path.join(resolvedDir, filename);
   const tmp = path.join(resolvedDir, `.capture-${response.attemptId}.${randomUUID()}.tmp`);
   const body = JSON.stringify(response);
 
   try {
-    writeFileSync(tmp, body);
-    const fd = openSync(tmp, 'r+');
+    fs.writeFileSync(tmp, body);
+    const fd = fs.openSync(tmp, 'r+');
     try {
-      fsyncSync(fd);
+      fs.fsyncSync(fd);
     } finally {
-      closeSync(fd);
+      fs.closeSync(fd);
     }
     try {
-      linkSync(tmp, dest);
+      fs.linkSync(tmp, dest);
     } catch (error) {
       if (isAlreadyExists(error)) {
         throw new Error(`Capture file already exists: ${filename}`);
       }
       throw error;
     }
-    fsyncDirectory(resolvedDir);
+    fsyncDirectory(fs, resolvedDir);
   } catch (error) {
     try {
-      unlinkSync(tmp);
+      fs.unlinkSync(tmp);
     } catch {
       // tmp may not exist if write failed before create
     }
@@ -80,7 +100,7 @@ export async function persistCapturedResponse(captureDir: string, response: Capt
   }
 
   try {
-    unlinkSync(tmp);
+    fs.unlinkSync(tmp);
   } catch {
     // dest is already installed; leftover tmp is harmless
   }

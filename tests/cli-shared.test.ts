@@ -1,31 +1,28 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { type CredentialResolver, createCliContext } from '../src/cli/shared.js';
 
-const resolveCredentialsMock = vi.hoisted(() =>
-  vi.fn(async () => ({
-    cookies: { authToken: null, ct0: null, cookieHeader: null, source: null },
-    warnings: [],
-  })),
-);
-
-vi.mock('../src/lib/cookies.js', () => ({
-  resolveCredentials: resolveCredentialsMock,
+const resolveCredentialsMock = vi.fn<CredentialResolver>(async () => ({
+  cookies: { authToken: null, ct0: null, cookieHeader: null, source: null },
+  warnings: [],
 }));
 
-import { createCliContext } from '../src/cli/shared.js';
-
 describe('cli shared', () => {
-  const originalHome = process.env.HOME;
+  let tempHome = '';
+
+  beforeEach(() => {
+    tempHome = mkdtempSync(join(tmpdir(), 'bird-home-'));
+  });
 
   afterEach(() => {
-    process.env.HOME = originalHome;
+    rmSync(tempHome, { recursive: true, force: true });
     resolveCredentialsMock.mockClear();
   });
 
   it('prefers --chrome-profile-dir over --chrome-profile', async () => {
-    const ctx = createCliContext([]);
+    const ctx = createCliContext([], { ...process.env, HOME: tempHome }, resolveCredentialsMock);
     await ctx.resolveCredentialsFromOptions({
       chromeProfile: 'Default',
       chromeProfileDir: '/tmp/Arc Profile',
@@ -37,20 +34,14 @@ describe('cli shared', () => {
   });
 
   it('uses chromeProfileDir from config when provided', async () => {
-    const tempHome = mkdtempSync(join(tmpdir(), 'bird-home-'));
     const configDir = join(tempHome, '.config', 'bird');
     mkdirSync(configDir, { recursive: true });
     writeFileSync(join(configDir, 'config.json5'), '{ chromeProfileDir: "/tmp/Brave/Profile 1" }', 'utf8');
-    process.env.HOME = tempHome;
 
-    try {
-      const ctx = createCliContext([]);
-      await ctx.resolveCredentialsFromOptions({ cookieSource: ['chrome'] });
+    const ctx = createCliContext([], { ...process.env, HOME: tempHome }, resolveCredentialsMock);
+    await ctx.resolveCredentialsFromOptions({ cookieSource: ['chrome'] });
 
-      expect(resolveCredentialsMock).toHaveBeenCalledTimes(1);
-      expect(resolveCredentialsMock.mock.calls[0]?.[0]?.chromeProfile).toBe('/tmp/Brave/Profile 1');
-    } finally {
-      rmSync(tempHome, { recursive: true, force: true });
-    }
+    expect(resolveCredentialsMock).toHaveBeenCalledTimes(1);
+    expect(resolveCredentialsMock.mock.calls[0]?.[0]?.chromeProfile).toBe('/tmp/Brave/Profile 1');
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { addThreadMetadata, filterAuthorChain, filterAuthorOnly, filterFullChain } from '../src/lib/thread-filters.js';
 import type { TweetData } from '../src/lib/twitter-client-types.js';
 

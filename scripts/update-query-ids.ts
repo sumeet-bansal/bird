@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env bun
 /**
  * Fetches current Twitter/X GraphQL query IDs from public client bundles and
  * updates src/lib/query-ids.json.

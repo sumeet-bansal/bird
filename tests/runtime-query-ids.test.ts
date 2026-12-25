@@ -1,8 +1,8 @@
+import { afterEach, describe, expect, it, vi } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRuntimeQueryIdStore } from '../src/lib/runtime-query-ids.js';
 
 describe('runtime-query-ids', () => {

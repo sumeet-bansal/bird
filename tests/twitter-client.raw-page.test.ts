@@ -1,8 +1,8 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CaptureAttemptGate } from '../src/lib/capture-gate.js';
 import { clearFeatureOverridesCache } from '../src/lib/runtime-features.js';
 import { TwitterClient } from '../src/lib/twitter-client.js';

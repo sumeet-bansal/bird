@@ -1,7 +1,7 @@
+import { beforeAll, describe, expect, it } from 'bun:test';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
 import { resolveCredentials } from '../../src/lib/cookies.js';
 import { TwitterClient } from '../../src/lib/twitter-client.js';
 
@@ -12,7 +12,7 @@ const LIVE = process.env.BIRD_LIVE === '1';
 const authToken = (process.env.AUTH_TOKEN ?? process.env.TWITTER_AUTH_TOKEN ?? '').trim();
 const ct0 = (process.env.CT0 ?? process.env.TWITTER_CT0 ?? '').trim();
 
-const CLI_PATH = path.resolve(process.cwd(), 'dist', 'cli.js');
+const CLI_PATH = path.resolve(import.meta.dir, '..', '..', 'src', 'cli.ts');
 
 const WHOAMI_HANDLE_REGEX = /^user:\s*@([A-Za-z0-9_]+)/m;
 const WHOAMI_USER_ID_REGEX = /^user_id:\s*([0-9]+)/m;
@@ -84,7 +84,7 @@ d('live CLI (Twitter/X)', () => {
 
   beforeAll(async () => {
     if (!existsSync(CLI_PATH)) {
-      throw new Error(`Missing ${CLI_PATH}. Run: pnpm run build:dist`);
+      throw new Error(`Missing ${CLI_PATH}.`);
     }
 
     if (!authToken || !ct0) {
@@ -149,7 +149,7 @@ d('live CLI (Twitter/X)', () => {
     tweetId = first;
   });
 
-  it('requires env credentials + built dist CLI', async () => {
+  it('requires env credentials + CLI entry point', async () => {
     expect(existsSync(CLI_PATH)).toBe(true);
     expect(whoamiStdout.length).toBeGreaterThan(0);
   });

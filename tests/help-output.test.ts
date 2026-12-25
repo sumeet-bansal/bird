@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { createProgram } from '../src/cli/program.js';
 import { createCliContext } from '../src/cli/shared.js';
 

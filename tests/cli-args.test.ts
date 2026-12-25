@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { looksLikeTweetInput, resolveCliInvocation } from '../src/lib/cli-args.js';
 
 describe('cli-args', () => {

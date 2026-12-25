@@ -1,5 +1,5 @@
+import { describe, expect, it, vi } from 'bun:test';
 import { Command } from 'commander';
-import { describe, expect, it, vi } from 'vitest';
 import type { CliContext } from '../src/cli/shared.js';
 import { registerReadCommands } from '../src/commands/read.js';
 import { TwitterClient } from '../src/lib/twitter-client.js';
