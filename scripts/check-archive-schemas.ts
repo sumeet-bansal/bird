@@ -26,6 +26,13 @@ import {
 } from "../src/lib/graphql-schemas.js";
 import { archiveDir } from "../src/lib/response-archive.js";
 import {
+  BookmarkFolderTimelineResponseSchema,
+  BookmarksResponseSchema,
+  HomeTimelineResponseSchema,
+  LikesResponseSchema,
+  UserTweetsResponseSchema,
+} from "../src/lib/timeline-response-schemas.js";
+import {
   ListLatestTweetsTimelineResponseSchema,
   ListMembershipsResponseSchema,
   ListOwnershipsResponseSchema,
@@ -36,6 +43,12 @@ const MAX_FAILURES_SHOWN = 8;
 
 /** Whole-body schemas by operation name; an operation without one gets only the node checks. */
 const ENVELOPE_SCHEMAS: Partial<Record<string, z.ZodType>> = {
+  BookmarkFolderTimeline: BookmarkFolderTimelineResponseSchema,
+  Bookmarks: BookmarksResponseSchema,
+  HomeLatestTimeline: HomeTimelineResponseSchema,
+  HomeTimeline: HomeTimelineResponseSchema,
+  Likes: LikesResponseSchema,
+  UserTweets: UserTweetsResponseSchema,
   ListLatestTweetsTimeline: ListLatestTweetsTimelineResponseSchema,
   ListMemberships: ListMembershipsResponseSchema,
   ListOwnerships: ListOwnershipsResponseSchema,

@@ -20,7 +20,7 @@ describe("TwitterClient timelines includeRaw", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = asFetch(mockFetch);
+    global.fetch = asFetch(async (...args: never[]) => asGraphqlResponse(await mockFetch(...args)));
   });
 
   it("includes _raw for bookmarks when includeRaw is true", async () => {

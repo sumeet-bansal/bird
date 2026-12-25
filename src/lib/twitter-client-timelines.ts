@@ -1,3 +1,9 @@
+import { decodeResponse, summarizeIssues, validate } from "./decode.js";
+import {
+  BookmarkFolderTimelineResponseSchema,
+  BookmarksResponseSchema,
+  LikesResponseSchema,
+} from "./timeline-response-schemas.js";
 import type {
   AbstractConstructor,
   Mixin,
@@ -18,12 +24,11 @@ import {
   buildBookmarksPageVariables,
   buildLikesPageVariables,
   captureGraphqlPage,
-  getLikesInstructions,
   pageResultWithoutTransport,
   resolveBookmarksQueryIds,
   resolveLikesQueryIds,
 } from "./twitter-client-page-request.js";
-import type { GraphqlTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
+import type { SearchResult, TweetData } from "./twitter-client-types.js";
 import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
@@ -55,6 +60,14 @@ export interface CaptureBookmarksPageOptions extends RawPageHooks {
   count?: number;
   cursor?: string;
 }
+
+/** The `variables` of a BookmarkFolderTimeline request; `count` is dropped when X rejects it. */
+type BookmarkFolderTimelineVariables = {
+  bookmark_collection_id: string;
+  includePromotedContent: boolean;
+  count?: number;
+  cursor?: string;
+};
 
 export interface TwitterClientTimelineMethods {
   getBookmarks(count?: number, options?: TimelineFetchOptions): Promise<SearchResult>;
@@ -251,8 +264,18 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
               : page.error;
           return { success: false as const, error: error ?? "Unknown error fetching likes" };
         }
-        const instructions = getLikesInstructions(page.envelope);
-        const envelope = page.envelope as { errors?: Array<{ message: string }> } | undefined;
+        // The capture transport parsed the body without a schema; undefined means it wasn't JSON.
+        const decoded =
+          page.envelope === undefined ? undefined : validate(LikesResponseSchema, page.envelope);
+        if (decoded && !decoded.success) {
+          return {
+            success: false as const,
+            error: `Likes: response did not match schema (${summarizeIssues(decoded.error)})`,
+          };
+        }
+        const envelope = decoded?.data;
+        const instructions =
+          envelope?.data?.user?.result?.timeline?.timeline?.instructions ?? undefined;
         if (envelope?.errors && envelope.errors.length > 0 && !instructions) {
           return {
             success: false as const,
@@ -262,13 +285,11 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
         if (page.envelope === undefined && page.response?.status === 200) {
           return { success: false as const, error: "Invalid JSON" };
         }
-        const pageTweets = parseTweetsFromInstructions(
-          instructions as Parameters<typeof parseTweetsFromInstructions>[0],
-          { quoteDepth: this.quoteDepth, includeRaw },
-        );
-        const extractedCursor = extractCursorFromInstructions(
-          instructions as Parameters<typeof extractCursorFromInstructions>[0],
-        );
+        const pageTweets = parseTweetsFromInstructions(instructions, {
+          quoteDepth: this.quoteDepth,
+          includeRaw,
+        });
+        const extractedCursor = extractCursorFromInstructions(instructions);
         return { success: true as const, tweets: pageTweets, cursor: extractedCursor };
       };
 
@@ -384,28 +405,10 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
               });
             }
 
-            const data = (await response.json()) as {
-              data?: {
-                bookmark_timeline_v2?: {
-                  timeline?: {
-                    instructions?: Array<{
-                      entries?: Array<{
-                        content?: {
-                          itemContent?: {
-                            tweet_results?: {
-                              result?: GraphqlTweetResult;
-                            };
-                          };
-                        };
-                      }>;
-                    }>;
-                  };
-                };
-              };
-              errors?: Array<{ message: string }>;
-            };
+            const data = await decodeResponse(response, BookmarksResponseSchema, "Bookmarks");
 
-            const instructions = data.data?.bookmark_timeline_v2?.timeline?.instructions;
+            const instructions =
+              data.data?.bookmark_timeline_v2?.timeline?.instructions ?? undefined;
             const pageTweets = parseTweetsFromInstructions(instructions, {
               quoteDepth: this.quoteDepth,
               includeRaw,
@@ -498,7 +501,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
         pageCount: number,
         pageCursor: string | undefined,
         includeCount: boolean,
-      ) => ({
+      ): BookmarkFolderTimelineVariables => ({
         bookmark_collection_id: folderId,
         includePromotedContent: true,
         ...(includeCount ? { count: pageCount } : {}),
@@ -508,7 +511,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
       const fetchPage = async (pageCount: number, pageCursor?: string) => {
         const queryIds = await this.getBookmarkFolderQueryIds();
 
-        const tryOnce = async (variables: Record<string, unknown>) => {
+        const tryOnce = async (variables: BookmarkFolderTimelineVariables) => {
           const params = new URLSearchParams({
             variables: JSON.stringify(variables),
             features: JSON.stringify(features),
@@ -548,28 +551,14 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
                 });
               }
 
-              const data = (await response.json()) as {
-                data?: {
-                  bookmark_collection_timeline?: {
-                    timeline?: {
-                      instructions?: Array<{
-                        entries?: Array<{
-                          content?: {
-                            itemContent?: {
-                              tweet_results?: {
-                                result?: GraphqlTweetResult;
-                              };
-                            };
-                          };
-                        }>;
-                      }>;
-                    };
-                  };
-                };
-                errors?: Array<{ message: string }>;
-              };
+              const data = await decodeResponse(
+                response,
+                BookmarkFolderTimelineResponseSchema,
+                "BookmarkFolderTimeline",
+              );
 
-              const instructions = data.data?.bookmark_collection_timeline?.timeline?.instructions;
+              const instructions =
+                data.data?.bookmark_collection_timeline?.timeline?.instructions ?? undefined;
               const pageTweets = parseTweetsFromInstructions(instructions, {
                 quoteDepth: this.quoteDepth,
                 includeRaw,

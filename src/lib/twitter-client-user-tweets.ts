@@ -1,3 +1,5 @@
+import { decodeResponse } from "./decode.js";
+import { UserTweetsResponseSchema } from "./timeline-response-schemas.js";
 import type {
   AbstractConstructor,
   Mixin,
@@ -12,7 +14,7 @@ import {
 } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildUserTweetsFeatures } from "./twitter-client-features.js";
-import type { GraphqlTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
+import type { SearchResult, TweetData } from "./twitter-client-types.js";
 import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
@@ -132,61 +134,7 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
               });
             }
 
-            const data = (await response.json()) as {
-              data?: {
-                user?: {
-                  result?: {
-                    timeline?: {
-                      timeline?: {
-                        instructions?: Array<{
-                          type?: string;
-                          entries?: Array<{
-                            content?: {
-                              itemContent?: {
-                                tweet_results?: {
-                                  result?: GraphqlTweetResult;
-                                };
-                              };
-                              item?: {
-                                itemContent?: {
-                                  tweet_results?: {
-                                    result?: GraphqlTweetResult;
-                                  };
-                                };
-                              };
-                              items?: Array<{
-                                item?: {
-                                  itemContent?: {
-                                    tweet_results?: {
-                                      result?: GraphqlTweetResult;
-                                    };
-                                  };
-                                };
-                                itemContent?: {
-                                  tweet_results?: {
-                                    result?: GraphqlTweetResult;
-                                  };
-                                };
-                                content?: {
-                                  itemContent?: {
-                                    tweet_results?: {
-                                      result?: GraphqlTweetResult;
-                                    };
-                                  };
-                                };
-                              }>;
-                              cursorType?: string;
-                              value?: string;
-                            };
-                          }>;
-                        }>;
-                      };
-                    };
-                  };
-                };
-              };
-              errors?: Array<{ message: string }>;
-            };
+            const data = await decodeResponse(response, UserTweetsResponseSchema, "UserTweets");
 
             if (data.errors && data.errors.length > 0) {
               // Check for common errors
@@ -203,7 +151,8 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
               }
             }
 
-            const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
+            const instructions =
+              data.data?.user?.result?.timeline?.timeline?.instructions ?? undefined;
             const pageTweets = parseTweetsFromInstructions(instructions, {
               quoteDepth: this.quoteDepth,
               includeRaw,

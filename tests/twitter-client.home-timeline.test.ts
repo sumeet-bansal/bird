@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, expectFailure, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  expectFailure,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -62,7 +67,7 @@ describe("TwitterClient home timeline", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = asFetch(mockFetch);
+    global.fetch = asFetch(async (...args: never[]) => asGraphqlResponse(await mockFetch(...args)));
   });
 
   describe("getHomeTimeline", () => {

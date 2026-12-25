@@ -1,3 +1,5 @@
+import { decodeResponse } from "./decode.js";
+import { HomeTimelineResponseSchema } from "./timeline-response-schemas.js";
 import type {
   AbstractConstructor,
   Mixin,
@@ -12,7 +14,7 @@ import {
 } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildHomeTimelineFeatures } from "./twitter-client-features.js";
-import type { GraphqlTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
+import type { SearchResult, TweetData } from "./twitter-client-types.js";
 import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
@@ -118,26 +120,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
               });
             }
 
-            const data = (await response.json()) as {
-              data?: {
-                home?: {
-                  home_timeline_urt?: {
-                    instructions?: Array<{
-                      entries?: Array<{
-                        content?: {
-                          itemContent?: {
-                            tweet_results?: {
-                              result?: GraphqlTweetResult;
-                            };
-                          };
-                        };
-                      }>;
-                    }>;
-                  };
-                };
-              };
-              errors?: Array<{ message: string }>;
-            };
+            const data = await decodeResponse(response, HomeTimelineResponseSchema, operation);
 
             if (data.errors && data.errors.length > 0) {
               const errorMessage = data.errors.map((e) => e.message).join(", ");
@@ -148,7 +131,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
               });
             }
 
-            const instructions = data.data?.home?.home_timeline_urt?.instructions;
+            const instructions = data.data?.home?.home_timeline_urt?.instructions ?? undefined;
             const pageTweets = parseTweetsFromInstructions(instructions, {
               quoteDepth: this.quoteDepth,
               includeRaw,
