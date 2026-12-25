@@ -27,7 +27,7 @@ function isQueryIdMismatch(errors: ReadonlyArray<{ message?: string | null }>): 
 }
 
 /** Options for home timeline fetch methods */
-export interface HomeTimelineFetchOptions {
+interface HomeTimelineFetchOptions {
   /** Include raw GraphQL response in `_raw` field */
   includeRaw?: boolean;
 }

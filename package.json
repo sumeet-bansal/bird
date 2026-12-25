@@ -12,7 +12,8 @@
     "format": "oxfmt --write 'src/**/*.ts' 'tests/**/*.ts' 'scripts/**/*.ts'",
     "format:check": "oxfmt --check 'src/**/*.ts' 'tests/**/*.ts' 'scripts/**/*.ts'",
     "test": "bun test --pass-with-no-tests",
-    "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
+    "knip": "knip",
+    "check": "bun run typecheck && bun run lint && bun run knip && bun run format:check && bun run test",
     "build": "bun build --compile --minify --define \"process.env.BIRD_VERSION=$(bun -p \"JSON.stringify(require('./package.json').version)\")\" --define \"process.env.BIRD_GIT_SHA=\\\"$(git rev-parse --short=8 HEAD 2>/dev/null || true)\\\"\" src/cli.ts --outfile \"${BIRD_OUTFILE:-bird}\"",
     "dev": "bun src/cli.ts",
     "test:live": "BIRD_LIVE=1 bun test tests/live/live.test.ts",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@types/bun": "^1.3.0",
     "@types/node": "^25.0.3",
+    "knip": "^6.58.0",
     "oxfmt": "^0.84.0",
     "oxlint": "^1.99.0",
     "oxlint-tsgolint": "^7.1.2000",

@@ -55,7 +55,7 @@ function fsyncNewDirectoryEntries(fs: PersistFs, createdDirs: string[]): void {
   }
 }
 
-export function captureFilename(attemptId: string): string {
+function captureFilename(attemptId: string): string {
   return `capture-${attemptId}.json`;
 }
 

@@ -40,7 +40,7 @@ const BirdConfigSchema = z.object({
   quoteDepth: ConfigNumberSchema.optional(),
 });
 
-export type BirdConfig = z.output<typeof BirdConfigSchema>;
+type BirdConfig = z.output<typeof BirdConfigSchema>;
 
 const configFieldSchemas = new Map<string, z.ZodType>(Object.entries(BirdConfigSchema.shape));
 

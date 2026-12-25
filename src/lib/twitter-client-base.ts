@@ -16,7 +16,7 @@ const MISSING_FEATURES_REGEX = /features cannot be null:\s*([a-z0-9_,\s]+)/i;
 const FEATURE_FLAG_NAME_REGEX = /^[a-z][a-z0-9_]*$/i;
 
 /** Marker appended by truncateErrorBody when a response body was cut off. */
-export const ERROR_BODY_TRUNCATION_MARKER = "…";
+const ERROR_BODY_TRUNCATION_MARKER = "…";
 const ERROR_BODY_MAX_CHARS = 400;
 
 /**
@@ -57,7 +57,7 @@ export function queryIdCandidates(primary: string, fallbacks: readonly string[])
 }
 
 /** What a caller's handler makes of one candidate's non-404 response. */
-export enum QueryIdCandidateVerdict {
+enum QueryIdCandidateVerdict {
   /** The response settles the attempt: the sequence returns the handler's result. */
   Finish = "finish",
   /** The response is unusable: record its error and try the next candidate. */
@@ -166,8 +166,6 @@ export function settleQueryIdAttempt<T extends object>(
   }
 }
 
-// TS mixin base constructor requirement.
-export type Constructor<T = object> = new (...args: any[]) => T;
 // TS mixin base constructor requirement.
 export type AbstractConstructor<T = object> = abstract new (...args: any[]) => T;
 export type Mixin<TBase extends AbstractConstructor<TwitterClientBase>, TAdded> = abstract new (

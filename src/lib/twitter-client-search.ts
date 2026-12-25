@@ -81,13 +81,13 @@ function signalsQueryIdMismatch(error: unknown): boolean {
 }
 
 /** Options for search methods */
-export interface SearchFetchOptions {
+interface SearchFetchOptions {
   /** Include raw GraphQL response in `_raw` field */
   includeRaw?: boolean;
 }
 
 /** Options for paged search methods */
-export interface SearchPaginationOptions extends SearchFetchOptions {
+interface SearchPaginationOptions extends SearchFetchOptions {
   maxPages?: number;
   /** Starting cursor for pagination (resume from previous fetch) */
   cursor?: string;

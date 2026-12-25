@@ -44,7 +44,7 @@ const WHOLE_INTEGER_PATTERN = /^-?\d+$/;
 const STRICT_ISO_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
-export function parseWholeInteger(value: string): number | undefined {
+function parseWholeInteger(value: string): number | undefined {
   if (!WHOLE_INTEGER_PATTERN.test(value)) {
     return undefined;
   }
@@ -55,7 +55,7 @@ export function parseWholeInteger(value: string): number | undefined {
   return parsed;
 }
 
-export function parsePositiveInteger(
+function parsePositiveInteger(
   value: string | undefined,
   name: string,
   fallback: number,
@@ -70,7 +70,7 @@ export function parsePositiveInteger(
   return { ok: true, value: raw };
 }
 
-export function parseNonNegativeInteger(
+function parseNonNegativeInteger(
   value: string | undefined,
   name: string,
   fallback: number,

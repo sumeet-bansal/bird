@@ -50,7 +50,7 @@ const HEADERS = {
   "Accept-Language": "en-US,en;q=0.9",
 };
 
-export type RuntimeQueryIdSnapshot = {
+type RuntimeQueryIdSnapshot = {
   fetchedAt: string;
   ttlMs: number;
   ids: Record<string, string>;
@@ -101,7 +101,7 @@ function decodeSnapshot(raw: string): RuntimeQueryIdSnapshot {
   };
 }
 
-export type RuntimeQueryIdSnapshotInfo = {
+type RuntimeQueryIdSnapshotInfo = {
   snapshot: RuntimeQueryIdSnapshot;
   cachePath: string;
   ageMs: number;

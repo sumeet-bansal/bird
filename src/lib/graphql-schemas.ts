@@ -26,7 +26,7 @@ const MediaSizeSchema = z
   .object({ w: z.number().nullish(), h: z.number().nullish(), resize: z.string().nullish() })
   .loose();
 
-export const GraphqlMediaEntitySchema = z
+const GraphqlMediaEntitySchema = z
   .object({
     id_str: z.string().nullish(),
     media_url_https: z.string().nullish(),
@@ -113,7 +113,6 @@ export const GraphqlUserResultSchema = z
     location: z.object({ location: z.string().nullish() }).loose().nullish(),
   })
   .loose();
-export type GraphqlUserResult = z.output<typeof GraphqlUserResultSchema>;
 
 const ContentStateEntityValueSchema = z
   .object({
@@ -132,7 +131,7 @@ const ContentStateEntityValueSchema = z
 export type ContentStateEntityValue = z.output<typeof ContentStateEntityValueSchema>;
 
 /** Draft.js content state of an X Article: text blocks plus the entities they reference. */
-export const ContentStateSchema = z
+const ContentStateSchema = z
   .object({
     blocks: z
       .array(

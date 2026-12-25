@@ -21,13 +21,13 @@ import {
 } from "./twitter-client-utils.js";
 
 /** Options for user tweets fetch methods */
-export interface UserTweetsFetchOptions {
+interface UserTweetsFetchOptions {
   /** Include raw GraphQL response in `_raw` field */
   includeRaw?: boolean;
 }
 
 /** Options for paginated user tweets fetch */
-export interface UserTweetsPaginationOptions extends UserTweetsFetchOptions {
+interface UserTweetsPaginationOptions extends UserTweetsFetchOptions {
   /** Maximum number of pages to fetch (default: 1) */
   maxPages?: number;
   /** Starting cursor for pagination (resume from previous fetch) */

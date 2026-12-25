@@ -69,7 +69,7 @@ export interface TimelinePaginationOptions extends TimelineFetchOptions {
 }
 
 /** Options for a raw single-page Likes capture. */
-export interface CaptureLikesPageOptions extends RawPageHooks {
+interface CaptureLikesPageOptions extends RawPageHooks {
   /** User ID whose likes to fetch. When omitted, library identity discovery runs outside the selected-endpoint gate. */
   userId?: string;
   count?: number;
@@ -77,7 +77,7 @@ export interface CaptureLikesPageOptions extends RawPageHooks {
 }
 
 /** Options for a raw single-page Bookmarks capture (the signed-in account's bookmarks). */
-export interface CaptureBookmarksPageOptions extends RawPageHooks {
+interface CaptureBookmarksPageOptions extends RawPageHooks {
   count?: number;
   cursor?: string;
 }

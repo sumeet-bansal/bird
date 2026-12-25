@@ -48,7 +48,7 @@ Start with `README.md` → Architecture. What it doesn't say:
 
 ```bash
 bun install
-bun run check                        # typecheck, lint, format:check, test
+bun run check                        # typecheck, lint, knip (unused files, exports, dependencies), format:check, test
 bun test tests/<file>.test.ts        # one file
 bun run format                       # oxfmt --write
 ```

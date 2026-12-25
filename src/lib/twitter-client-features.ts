@@ -154,7 +154,7 @@ export function buildTweetCreateFeatures(): Record<string, boolean> {
   });
 }
 
-export function buildTimelineFeatures(): Record<string, boolean> {
+function buildTimelineFeatures(): Record<string, boolean> {
   return applyFeatureOverrides("timeline", {
     ...buildSearchFeatures(),
     blue_business_profile_image_shape_enabled: true,

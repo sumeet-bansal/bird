@@ -97,13 +97,13 @@ function decodeTweetDetailEnvelope(
 }
 
 /** Options for tweet fetching methods */
-export interface TweetFetchOptions {
+interface TweetFetchOptions {
   /** Include raw GraphQL response in `_raw` field */
   includeRaw?: boolean;
 }
 
 /** Options for paginated tweet detail fetch */
-export interface TweetDetailPaginationOptions extends TweetFetchOptions {
+interface TweetDetailPaginationOptions extends TweetFetchOptions {
   /** Maximum number of pages to fetch (default: unlimited when using pagination) */
   maxPages?: number;
   /** Starting cursor for pagination (resume from previous fetch) */
@@ -113,7 +113,7 @@ export interface TweetDetailPaginationOptions extends TweetFetchOptions {
 }
 
 /** Options for a raw single-page TweetDetail capture. */
-export interface CaptureTweetDetailPageOptions extends RawPageHooks {
+interface CaptureTweetDetailPageOptions extends RawPageHooks {
   tweetId: string;
   cursor?: string;
 }

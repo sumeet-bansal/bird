@@ -30,7 +30,7 @@ import {
 } from "./users-schemas.js";
 
 /** Result of username to userId lookup */
-export interface UserLookupResult {
+interface UserLookupResult {
   success: boolean;
   userId?: string;
   username?: string;

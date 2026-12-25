@@ -75,7 +75,7 @@ export type PageResult = {
   attemptCount: number;
 };
 
-export type BeforeAttemptInfo = {
+type BeforeAttemptInfo = {
   operation: CaptureOperation;
   queryId: string;
   method: CaptureHttpMethod;
@@ -142,10 +142,6 @@ type AttemptResult = AttemptHttpResult | AttemptPausedResult | AttemptErrorResul
 
 const LIKES_FALLBACK_QUERY_ID = "JR2gceKucIKcVNB_9JkhsA";
 const BOOKMARKS_FALLBACK_QUERY_IDS = ["RV1g3b8n_SGOHwkqKYSCFw", "tmd4ifV8RHltzn8ymGg1aw"] as const;
-const TWEET_DETAIL_FALLBACK_QUERY_IDS = [
-  "97JF30KziU00483E_8elBA",
-  "aFvUsJm2c-oDkJV75blV6g",
-] as const;
 const WHOLE_NON_NEGATIVE_INTEGER_PATTERN = /^\d+$/;
 const HTTP_IMF_FIXDATE_PATTERN =
   /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
@@ -236,15 +232,6 @@ export async function resolveBookmarksQueryIds(
   return Array.from(new Set([primary, ...BOOKMARKS_FALLBACK_QUERY_IDS]));
 }
 
-export async function resolveTweetDetailQueryIds(
-  getQueryId: (name: "TweetDetail") => Promise<string>,
-): Promise<string[]> {
-  const primary = await getQueryId("TweetDetail");
-  return Array.from(new Set([primary, ...TWEET_DETAIL_QUERY_FALLBACKS]));
-}
-
-const TWEET_DETAIL_QUERY_FALLBACKS = TWEET_DETAIL_FALLBACK_QUERY_IDS;
-
 export function pickCaptureHeaders(
   headers: Headers | Record<string, string> | undefined,
 ): Record<string, string> {
@@ -282,7 +269,7 @@ function representableDate(ms: number): Date | undefined {
   return date;
 }
 
-export function retryAtIso(date: Date, nowMs = Date.now()): string {
+function retryAtIso(date: Date, nowMs = Date.now()): string {
   if (Number.isNaN(date.getTime())) {
     return conservativeRetryAt(nowMs).toISOString();
   }
@@ -322,7 +309,7 @@ export function parseRetryAt(
   return undefined;
 }
 
-export function conservativeRetryAt(nowMs = Date.now()): Date {
+function conservativeRetryAt(nowMs = Date.now()): Date {
   return new Date(nowMs + CONSERVATIVE_RETRY_DELAY_MS);
 }
 
@@ -357,7 +344,7 @@ function graphqlErrorMessage(envelope: unknown): string | undefined {
   return errors.map((entry) => entry.message ?? "").join(", ");
 }
 
-export function getLikesInstructions(envelope: unknown): unknown[] | undefined {
+function getLikesInstructions(envelope: unknown): unknown[] | undefined {
   if (!envelope || typeof envelope !== "object") {
     return undefined;
   }
@@ -369,7 +356,7 @@ export function getLikesInstructions(envelope: unknown): unknown[] | undefined {
   return Array.isArray(instructions) ? instructions : undefined;
 }
 
-export function getBookmarksInstructions(envelope: unknown): unknown[] | undefined {
+function getBookmarksInstructions(envelope: unknown): unknown[] | undefined {
   if (!envelope || typeof envelope !== "object") {
     return undefined;
   }
@@ -381,7 +368,7 @@ export function getBookmarksInstructions(envelope: unknown): unknown[] | undefin
   return Array.isArray(instructions) ? instructions : undefined;
 }
 
-export function getTweetDetailData(envelope: unknown): {
+function getTweetDetailData(envelope: unknown): {
   tweetResult?: { result?: unknown };
   threaded_conversation_with_injections_v2?: { instructions?: unknown[] };
 } {
@@ -395,7 +382,7 @@ export function getTweetDetailData(envelope: unknown): {
   return data;
 }
 
-export function hasUsablePageData(operation: CaptureOperation, envelope: unknown): boolean {
+function hasUsablePageData(operation: CaptureOperation, envelope: unknown): boolean {
   switch (operation) {
     case CaptureOperation.Likes:
       return getLikesInstructions(envelope) !== undefined;
@@ -432,7 +419,7 @@ function featureHealSource(captured: CapturedResponse, envelope?: unknown): stri
   return graphqlErrorMessage(envelope) ?? "";
 }
 
-export async function executeGraphqlAttempt(
+async function executeGraphqlAttempt(
   transport: Pick<GraphqlPageTransport, "fetchWithTimeout" | "getHeaders">,
   spec: {
     operation: CaptureOperation;

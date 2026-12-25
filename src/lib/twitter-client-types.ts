@@ -189,22 +189,6 @@ export interface ListsResult {
   error?: string;
 }
 
-export interface CreateTweetResponse {
-  data?: {
-    create_tweet?: {
-      tweet_results?: {
-        result?: {
-          rest_id?: string;
-          legacy?: {
-            full_text?: string;
-          };
-        };
-      };
-    };
-  };
-  errors?: Array<{ message: string; code?: number }>;
-}
-
 export interface DmParticipant {
   id: string;
   username?: string;

@@ -112,7 +112,7 @@ export function formatStatsLine(
   return `❤️ ${likeCount}  🔁 ${retweetCount}  💬 ${replyCount}`;
 }
 
-export function formatTweetUrl(tweetId: string): string {
+function formatTweetUrl(tweetId: string): string {
   return `https://x.com/i/status/${tweetId}`;
 }
 

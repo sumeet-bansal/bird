@@ -105,7 +105,7 @@ function decodeNewsPart<T>(schema: ShapeSchema<T>, value: unknown, kind: string)
 }
 
 /** Options for news fetch methods */
-export interface NewsFetchOptions {
+interface NewsFetchOptions {
   /** Include raw GraphQL response in `_raw` field */
   includeRaw?: boolean;
   /** Also fetch related tweets for each news item */
@@ -131,7 +131,7 @@ export interface NewsItem {
   _raw?: any;
 }
 
-export type NewsResult =
+type NewsResult =
   | {
       success: true;
       items: NewsItem[];
