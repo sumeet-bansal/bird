@@ -13,7 +13,7 @@
     "format:check": "oxfmt --check 'src/**/*.ts' 'tests/**/*.ts' 'scripts/**/*.ts'",
     "test": "bun test --pass-with-no-tests",
     "check": "bun run typecheck && bun run lint && bun run format:check && bun run test",
-    "build": "BIRD_VERSION=$(bun -p \"require('./package.json').version\") BIRD_GIT_SHA=$(git rev-parse --short=8 HEAD 2>/dev/null || true) bun build --compile --minify --env='BIRD_*' src/cli.ts --outfile \"${BIRD_OUTFILE:-bird}\"",
+    "build": "bun build --compile --minify --define \"process.env.BIRD_VERSION=$(bun -p \"JSON.stringify(require('./package.json').version)\")\" --define \"process.env.BIRD_GIT_SHA=\\\"$(git rev-parse --short=8 HEAD 2>/dev/null || true)\\\"\" src/cli.ts --outfile \"${BIRD_OUTFILE:-bird}\"",
     "dev": "bun src/cli.ts",
     "test:live": "BIRD_LIVE=1 bun test tests/live/live.test.ts",
     "test:live:all": "BIRD_LIVE=1 bun test tests/live/live-all.test.ts",
