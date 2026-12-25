@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -33,56 +38,58 @@ describe("TwitterClient following/followers", () => {
   });
 
   it("fetches following users and filters invalid entries", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              timeline: {
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
                 timeline: {
-                  instructions: [
-                    {
-                      type: "TimelineAddEntries",
-                      entries: [
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: makeUserResult("1", "alpha", "Alpha"),
+                  timeline: {
+                    instructions: [
+                      {
+                        type: "TimelineAddEntries",
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                user_results: {
+                                  result: makeUserResult("1", "alpha", "Alpha"),
+                                },
                               },
                             },
                           },
-                        },
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: { __typename: "User", rest_id: "2" },
+                          {
+                            content: {
+                              itemContent: {
+                                user_results: {
+                                  result: { __typename: "User", rest_id: "2" },
+                                },
                               },
                             },
                           },
-                        },
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: { __typename: "TimelineUser" },
+                          {
+                            content: {
+                              itemContent: {
+                                user_results: {
+                                  result: { __typename: "TimelineUser" },
+                                },
                               },
                             },
                           },
-                        },
-                      ],
-                    },
-                  ],
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -103,40 +110,42 @@ describe("TwitterClient following/followers", () => {
   });
 
   it("fetches followers and unwraps visibility results", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              timeline: {
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
                 timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: {
-                                  __typename: "UserWithVisibilityResults",
-                                  user: makeUserResult("9", "vis", "Visible"),
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                user_results: {
+                                  result: {
+                                    __typename: "UserWithVisibilityResults",
+                                    user: makeUserResult("9", "vis", "Visible"),
+                                  },
                                 },
                               },
                             },
                           },
-                        },
-                      ],
-                    },
-                  ],
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -153,37 +162,39 @@ describe("TwitterClient following/followers", () => {
   it("refreshes query IDs after 404s", async () => {
     mockFetch
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "nope" })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                user_results: {
-                                  result: makeUserResult("1", "alpha", "Alpha"),
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  user_results: {
+                                    result: makeUserResult("1", "alpha", "Alpha"),
+                                  },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -204,25 +215,27 @@ describe("TwitterClient following/followers", () => {
     mockFetch
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "nope" })
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "still nope" })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          users: [
-            {
-              id_str: "1",
-              screen_name: "alpha",
-              name: "Alpha",
-              description: "bio-1",
-              followers_count: 10,
-              friends_count: 5,
-              verified: true,
-              profile_image_url_https: "https://example.com/1.jpg",
-              created_at: "2024-01-01T00:00:00Z",
-            },
-          ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            users: [
+              {
+                id_str: "1",
+                screen_name: "alpha",
+                name: "Alpha",
+                description: "bio-1",
+                followers_count: 10,
+                friends_count: 5,
+                verified: true,
+                profile_image_url_https: "https://example.com/1.jpg",
+                created_at: "2024-01-01T00:00:00Z",
+              },
+            ],
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -244,25 +257,27 @@ describe("TwitterClient following/followers", () => {
     mockFetch
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "nope" })
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "still nope" })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          users: [
-            {
-              id_str: "1",
-              screen_name: "alpha",
-              name: "Alpha",
-              description: "bio-1",
-              followers_count: 10,
-              friends_count: 5,
-              verified: true,
-              profile_image_url_https: "https://example.com/1.jpg",
-              created_at: "2024-01-01T00:00:00Z",
-            },
-          ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            users: [
+              {
+                id_str: "1",
+                screen_name: "alpha",
+                name: "Alpha",
+                description: "bio-1",
+                followers_count: 10,
+                friends_count: 5,
+                verified: true,
+                profile_image_url_https: "https://example.com/1.jpg",
+                created_at: "2024-01-01T00:00:00Z",
+              },
+            ],
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -281,43 +296,45 @@ describe("TwitterClient following/followers", () => {
   });
 
   it("passes cursor parameter to followers API and returns nextCursor", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              timeline: {
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
                 timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: makeUserResult("9", "beta", "Beta"),
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                user_results: {
+                                  result: makeUserResult("9", "beta", "Beta"),
+                                },
                               },
                             },
                           },
-                        },
-                        {
-                          content: {
-                            cursorType: "Bottom",
-                            value: "followers-next-cursor",
+                          {
+                            content: {
+                              cursorType: "Bottom",
+                              value: "followers-next-cursor",
+                            },
                           },
-                        },
-                      ],
-                    },
-                  ],
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -335,37 +352,39 @@ describe("TwitterClient following/followers", () => {
   });
 
   it("returns undefined nextCursor when no cursor in followers response", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              timeline: {
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
                 timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        {
-                          content: {
-                            itemContent: {
-                              user_results: {
-                                result: makeUserResult("1", "only", "Only"),
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                user_results: {
+                                  result: makeUserResult("1", "only", "Only"),
+                                },
                               },
                             },
                           },
-                        },
-                      ],
-                    },
-                  ],
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);

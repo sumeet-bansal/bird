@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -43,30 +48,32 @@ describe("TwitterClient following pagination", () => {
   });
 
   it("returns nextCursor from the response", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              timeline: {
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
                 timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        makeUserEntry("1", "alice", "Alice"),
-                        { content: { cursorType: "Bottom", value: "cursor-2" } },
-                      ],
-                    },
-                  ],
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          makeUserEntry("1", "alice", "Alice"),
+                          { content: { cursorType: "Bottom", value: "cursor-2" } },
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -83,30 +90,32 @@ describe("TwitterClient following pagination", () => {
   });
 
   it("passes cursor parameter to following API and returns nextCursor", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              timeline: {
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
                 timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        makeUserEntry("1", "alice", "Alice"),
-                        { content: { cursorType: "Bottom", value: "cursor-2" } },
-                      ],
-                    },
-                  ],
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          makeUserEntry("1", "alice", "Alice"),
+                          { content: { cursorType: "Bottom", value: "cursor-2" } },
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -124,27 +133,29 @@ describe("TwitterClient following pagination", () => {
   });
 
   it("returns undefined nextCursor when no cursor in response", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              timeline: {
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
                 timeline: {
-                  instructions: [
-                    {
-                      entries: [makeUserEntry("1", "alice", "Alice")],
-                    },
-                  ],
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [makeUserEntry("1", "alice", "Alice")],
+                      },
+                    ],
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);

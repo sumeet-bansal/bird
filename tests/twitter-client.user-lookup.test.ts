@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, asGraphqlResponse, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -18,24 +18,26 @@ describe("TwitterClient getUserIdByUsername", () => {
   });
 
   it("resolves username to userId via GraphQL", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              __typename: "User",
-              rest_id: "12345",
-              legacy: {
-                screen_name: "testuser",
-                name: "Test User",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
+                __typename: "User",
+                rest_id: "12345",
+                legacy: {
+                  screen_name: "testuser",
+                  name: "Test User",
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserIdByUsername("@testuser");
@@ -47,24 +49,26 @@ describe("TwitterClient getUserIdByUsername", () => {
   });
 
   it("handles username without @ prefix", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              __typename: "User",
-              rest_id: "67890",
-              legacy: {
-                screen_name: "anotheruser",
-                name: "Another User",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
+                __typename: "User",
+                rest_id: "67890",
+                legacy: {
+                  screen_name: "anotheruser",
+                  name: "Another User",
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserIdByUsername("anotheruser");
@@ -104,19 +108,21 @@ describe("TwitterClient getUserIdByUsername", () => {
   });
 
   it("returns error when user is unavailable", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user: {
-            result: {
-              __typename: "UserUnavailable",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user: {
+              result: {
+                __typename: "UserUnavailable",
+              },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserIdByUsername("suspended");
@@ -137,24 +143,26 @@ describe("TwitterClient getUserIdByUsername", () => {
         status: 404,
         text: async () => "Not found",
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                __typename: "User",
-                rest_id: "99999",
-                legacy: {
-                  screen_name: "founduser",
-                  name: "Found User",
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
+                  __typename: "User",
+                  rest_id: "99999",
+                  legacy: {
+                    screen_name: "founduser",
+                    name: "Found User",
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserIdByUsername("founduser");

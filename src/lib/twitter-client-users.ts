@@ -1,3 +1,4 @@
+import { decodeResponse } from "./decode.js";
 import type {
   AbstractConstructor,
   Mixin,
@@ -23,18 +24,19 @@ import {
   extractCursorFromInstructions,
   parseUsersFromInstructions,
 } from "./twitter-client-utils.js";
+import {
+  CurrentUserResponseSchema,
+  FollowListResponseSchema,
+  type RestUser,
+  RestUserListResponseSchema,
+} from "./users-schemas.js";
 
-type RestUser = {
-  id_str?: string;
-  id?: string | number;
-  screen_name?: string;
-  name?: string;
-  description?: string;
-  followers_count?: number;
-  friends_count?: number;
-  verified?: boolean;
-  profile_image_url_https?: string;
-  created_at?: string;
+/** The variables of a GraphQL Following or Followers request. */
+type FollowListVariables = {
+  userId: string;
+  count: number;
+  includePromotedContent: boolean;
+  cursor?: string;
 };
 
 export interface TwitterClientUserMethods {
@@ -55,30 +57,24 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
       return this.getQueryIdCandidates("Followers", ["kuFUYP9eV1FPoEy4N-pi7w"]);
     }
 
-    private parseUsersFromRestResponse(users: RestUser[] | undefined): TwitterUser[] {
+    private parseUsersFromRestResponse(users: RestUser[] | null | undefined): TwitterUser[] {
       return (users ?? [])
         .map((u) => {
-          const id =
-            typeof u.id_str === "string"
-              ? u.id_str
-              : typeof u.id === "number"
-                ? String(u.id)
-                : null;
-          const username = typeof u.screen_name === "string" ? u.screen_name : null;
+          const id = u.id_str ?? (typeof u.id === "number" ? String(u.id) : null);
+          const username = u.screen_name ?? null;
           if (!id || !username) {
             return null;
           }
           return {
             id,
             username,
-            name: typeof u.name === "string" && u.name.length > 0 ? u.name : username,
-            description: typeof u.description === "string" ? u.description : undefined,
-            followersCount: typeof u.followers_count === "number" ? u.followers_count : undefined,
-            followingCount: typeof u.friends_count === "number" ? u.friends_count : undefined,
-            isBlueVerified: typeof u.verified === "boolean" ? u.verified : undefined,
-            profileImageUrl:
-              typeof u.profile_image_url_https === "string" ? u.profile_image_url_https : undefined,
-            createdAt: typeof u.created_at === "string" ? u.created_at : undefined,
+            name: u.name || username,
+            description: u.description ?? undefined,
+            followersCount: u.followers_count ?? undefined,
+            followingCount: u.friends_count ?? undefined,
+            isBlueVerified: u.verified ?? undefined,
+            profileImageUrl: u.profile_image_url_https ?? undefined,
+            createdAt: u.created_at ?? undefined,
           };
         })
         .filter((u) => u !== null);
@@ -120,10 +116,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             continue;
           }
 
-          const data = (await response.json()) as {
-            users?: RestUser[];
-            next_cursor_str?: string;
-          };
+          const data = await decodeResponse(response, RestUserListResponseSchema, "followers/list");
 
           const users = this.parseUsersFromRestResponse(data.users);
           const nextCursor =
@@ -174,10 +167,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             continue;
           }
 
-          const data = (await response.json()) as {
-            users?: RestUser[];
-            next_cursor_str?: string;
-          };
+          const data = await decodeResponse(response, RestUserListResponseSchema, "friends/list");
 
           const users = this.parseUsersFromRestResponse(data.users);
           const nextCursor =
@@ -218,39 +208,17 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             continue;
           }
 
-          // Twitter API response is dynamic here
-          let data: any;
-          try {
-            data = await response.json();
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-            continue;
-          }
+          const data = await decodeResponse(response, CurrentUserResponseSchema, "current user");
 
-          const username =
-            typeof data?.screen_name === "string"
-              ? data.screen_name
-              : typeof data?.user?.screen_name === "string"
-                ? data.user.screen_name
-                : null;
+          const username = data.screen_name ?? data.user?.screen_name ?? null;
 
-          const name =
-            typeof data?.name === "string"
-              ? data.name
-              : typeof data?.user?.name === "string"
-                ? data.user.name
-                : (username ?? "");
+          const name = data.name ?? data.user?.name ?? username ?? "";
 
           const userId =
-            typeof data?.user_id === "string"
-              ? data.user_id
-              : typeof data?.user_id_str === "string"
-                ? data.user_id_str
-                : typeof data?.user?.id_str === "string"
-                  ? data.user.id_str
-                  : typeof data?.user?.id === "string"
-                    ? data.user.id
-                    : null;
+            (typeof data.user_id === "string" ? data.user_id : null) ??
+            data.user_id_str ??
+            data.user?.id_str ??
+            (typeof data.user?.id === "string" ? data.user.id : null);
 
           if (username && userId) {
             this.clientUserId = userId;
@@ -326,15 +294,12 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
      */
     async getFollowing(userId: string, count = 20, cursor?: string): Promise<FollowingResult> {
       return this.withFeatureHeal("following", async () => {
-        const variables: Record<string, unknown> = {
+        const variables: FollowListVariables = {
           userId,
           count,
           includePromotedContent: false,
+          ...(cursor ? { cursor } : {}),
         };
-
-        if (cursor) {
-          variables.cursor = cursor;
-        }
 
         const features = buildFollowingFeatures();
 
@@ -364,20 +329,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
                   });
                 }
 
-                const data = (await response.json()) as {
-                  data?: {
-                    user?: {
-                      result?: {
-                        timeline?: {
-                          timeline?: {
-                            instructions?: Array<{ type?: string; entries?: Array<unknown> }>;
-                          };
-                        };
-                      };
-                    };
-                  };
-                  errors?: Array<{ message: string }>;
-                };
+                const data = await decodeResponse(response, FollowListResponseSchema, "Following");
 
                 if (data.errors && data.errors.length > 0) {
                   return finishCandidate({
@@ -387,7 +339,8 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
                   });
                 }
 
-                const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
+                const instructions =
+                  data.data?.user?.result?.timeline?.timeline?.instructions ?? undefined;
                 const users = parseUsersFromInstructions(instructions);
                 const nextCursor = extractCursorFromInstructions(instructions);
 
@@ -420,15 +373,12 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
      */
     async getFollowers(userId: string, count = 20, cursor?: string): Promise<FollowingResult> {
       return this.withFeatureHeal("following", async () => {
-        const variables: Record<string, unknown> = {
+        const variables: FollowListVariables = {
           userId,
           count,
           includePromotedContent: false,
+          ...(cursor ? { cursor } : {}),
         };
-
-        if (cursor) {
-          variables.cursor = cursor;
-        }
 
         const features = buildFollowingFeatures();
 
@@ -458,20 +408,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
                   });
                 }
 
-                const data = (await response.json()) as {
-                  data?: {
-                    user?: {
-                      result?: {
-                        timeline?: {
-                          timeline?: {
-                            instructions?: Array<{ type?: string; entries?: Array<unknown> }>;
-                          };
-                        };
-                      };
-                    };
-                  };
-                  errors?: Array<{ message: string }>;
-                };
+                const data = await decodeResponse(response, FollowListResponseSchema, "Followers");
 
                 if (data.errors && data.errors.length > 0) {
                   return finishCandidate({
@@ -481,7 +418,8 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
                   });
                 }
 
-                const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
+                const instructions =
+                  data.data?.user?.result?.timeline?.timeline?.instructions ?? undefined;
                 const users = parseUsersFromInstructions(instructions);
                 const nextCursor = extractCursorFromInstructions(instructions);
 

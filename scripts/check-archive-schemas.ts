@@ -46,12 +46,20 @@ import {
   ListMembershipsResponseSchema,
   ListOwnershipsResponseSchema,
 } from "../src/lib/twitter-client-lists.js";
+import {
+  AboutAccountQueryResponseSchema,
+  FollowListResponseSchema,
+  UserByScreenNameResponseSchema,
+} from "../src/lib/users-schemas.js";
 
 const DEFAULT_PER_OPERATION = 200;
 const MAX_FAILURES_SHOWN = 8;
 
 /** Whole-body schemas by operation name; an operation without one gets only the node checks. */
 const ENVELOPE_SCHEMAS: Partial<Record<string, z.ZodType>> = {
+  AboutAccountQuery: AboutAccountQueryResponseSchema,
+  Following: FollowListResponseSchema,
+  UserByScreenName: UserByScreenNameResponseSchema,
   BookmarkFolderTimeline: BookmarkFolderTimelineResponseSchema,
   Bookmarks: BookmarksResponseSchema,
   HomeLatestTimeline: HomeTimelineResponseSchema,

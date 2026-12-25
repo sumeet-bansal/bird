@@ -5,7 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { clearFeatureOverridesCache } from "../src/lib/runtime-features.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const FEATURE_FLAG_NAME_REGEX = /^[a-z][a-z0-9_]*$/i;
 const JUNK_KEY_CHARS_REGEX = /[":]/;
@@ -43,42 +48,44 @@ describe("TwitterClient feature heal", () => {
         status: 400,
         text: async () => "The following features cannot be null: foo_enabled, bar_enabled",
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        type: "TimelineAddEntries",
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                user_results: {
-                                  result: {
-                                    __typename: "User",
-                                    rest_id: "1",
-                                    legacy: { screen_name: "alpha", name: "Alpha" },
+                    timeline: {
+                      instructions: [
+                        {
+                          type: "TimelineAddEntries",
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  user_results: {
+                                    result: {
+                                      __typename: "User",
+                                      rest_id: "1",
+                                      legacy: { screen_name: "alpha", name: "Alpha" },
+                                    },
                                   },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -152,42 +159,44 @@ describe("TwitterClient feature heal", () => {
         status: 400,
         text: async () => envelope,
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        type: "TimelineAddEntries",
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                user_results: {
-                                  result: {
-                                    __typename: "User",
-                                    rest_id: "1",
-                                    legacy: { screen_name: "alpha", name: "Alpha" },
+                    timeline: {
+                      instructions: [
+                        {
+                          type: "TimelineAddEntries",
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  user_results: {
+                                    result: {
+                                      __typename: "User",
+                                      rest_id: "1",
+                                      legacy: { screen_name: "alpha", name: "Alpha" },
+                                    },
                                   },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);
@@ -234,42 +243,44 @@ describe("TwitterClient feature heal", () => {
         status: 400,
         text: async () => envelope,
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        type: "TimelineAddEntries",
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                user_results: {
-                                  result: {
-                                    __typename: "User",
-                                    rest_id: "1",
-                                    legacy: { screen_name: "alpha", name: "Alpha" },
+                    timeline: {
+                      instructions: [
+                        {
+                          type: "TimelineAddEntries",
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  user_results: {
+                                    result: {
+                                      __typename: "User",
+                                      rest_id: "1",
+                                      legacy: { screen_name: "alpha", name: "Alpha" },
+                                    },
                                   },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = privateClient(client);

@@ -1,3 +1,4 @@
+import { decodeResponse } from "./decode.js";
 import { normalizeHandle } from "./normalize-handle.js";
 import type {
   AbstractConstructor,
@@ -22,6 +23,11 @@ import type {
   TwitterUser,
   UserProfileResult,
 } from "./twitter-client-types.js";
+import {
+  AboutAccountQueryResponseSchema,
+  UserByScreenNameResponseSchema,
+  UsersShowResponseSchema,
+} from "./users-schemas.js";
 
 /** Result of username to userId lookup */
 export interface UserLookupResult {
@@ -90,25 +96,11 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
             return nextCandidate(`HTTP ${response.status}: ${text.slice(0, 200)}`);
           }
 
-          const data = (await response.json()) as {
-            data?: {
-              user?: {
-                result?: {
-                  __typename?: string;
-                  rest_id?: string;
-                  legacy?: {
-                    screen_name?: string;
-                    name?: string;
-                  };
-                  core?: {
-                    screen_name?: string;
-                    name?: string;
-                  };
-                };
-              };
-            };
-            errors?: Array<{ message: string }>;
-          };
+          const data = await decodeResponse(
+            response,
+            UserByScreenNameResponseSchema,
+            "UserByScreenName",
+          );
 
           // Check for user not found
           if (data.data?.user?.result?.__typename === "UserUnavailable") {
@@ -192,12 +184,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
             continue;
           }
 
-          const data = (await response.json()) as {
-            id_str?: string;
-            id?: number;
-            screen_name?: string;
-            name?: string;
-          };
+          const data = await decodeResponse(response, UsersShowResponseSchema, "users/show");
 
           const userId = data.id_str ?? (data.id ? String(data.id) : null);
           if (!userId) {
@@ -209,7 +196,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
             success: true,
             userId,
             username: data.screen_name ?? cleanUsername,
-            name: data.name,
+            name: data.name ?? undefined,
           };
         } catch (error) {
           lastError = error instanceof Error ? error.message : String(error);
@@ -274,46 +261,11 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
                   });
                 }
 
-                const data = (await response.json()) as {
-                  data?: {
-                    user?: {
-                      result?: {
-                        __typename?: string;
-                        rest_id?: string;
-                        is_blue_verified?: boolean;
-                        legacy?: {
-                          screen_name?: string;
-                          name?: string;
-                          description?: string;
-                          followers_count?: number;
-                          friends_count?: number;
-                          statuses_count?: number;
-                          created_at?: string;
-                          location?: string;
-                          url?: string;
-                          profile_image_url_https?: string;
-                          entities?: {
-                            url?: {
-                              urls?: Array<{ url?: string; expanded_url?: string }>;
-                            };
-                          };
-                        };
-                        core?: {
-                          screen_name?: string;
-                          name?: string;
-                          created_at?: string;
-                        };
-                        location?: {
-                          location?: string;
-                        };
-                        avatar?: {
-                          image_url?: string;
-                        };
-                      };
-                    };
-                  };
-                  errors?: Array<{ message: string }>;
-                };
+                const data = await decodeResponse(
+                  response,
+                  UserByScreenNameResponseSchema,
+                  "UserByScreenName",
+                );
 
                 if (data.data?.user?.result?.__typename === "UserUnavailable") {
                   return finishCandidate({
@@ -407,22 +359,11 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
                 return nextCandidate(`HTTP ${response.status}: ${text.slice(0, 200)}`);
               }
 
-              const data = (await response.json()) as {
-                data?: {
-                  user_result_by_screen_name?: {
-                    result?: {
-                      about_profile?: {
-                        account_based_in?: string;
-                        source?: string;
-                        created_country_accurate?: boolean;
-                        location_accurate?: boolean;
-                        learn_more_url?: string;
-                      };
-                    };
-                  };
-                };
-                errors?: Array<{ message: string }>;
-              };
+              const data = await decodeResponse(
+                response,
+                AboutAccountQueryResponseSchema,
+                "AboutAccountQuery",
+              );
 
               if (data.errors && data.errors.length > 0) {
                 return nextCandidate(data.errors.map((e) => e.message).join(", "));
@@ -436,11 +377,11 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
               return finishCandidate({
                 success: true,
                 aboutProfile: {
-                  accountBasedIn: aboutProfile.account_based_in,
-                  source: aboutProfile.source,
-                  createdCountryAccurate: aboutProfile.created_country_accurate,
-                  locationAccurate: aboutProfile.location_accurate,
-                  learnMoreUrl: aboutProfile.learn_more_url,
+                  accountBasedIn: aboutProfile.account_based_in ?? undefined,
+                  source: aboutProfile.source ?? undefined,
+                  createdCountryAccurate: aboutProfile.created_country_accurate ?? undefined,
+                  locationAccurate: aboutProfile.location_accurate ?? undefined,
+                  learnMoreUrl: aboutProfile.learn_more_url ?? undefined,
                 },
                 had404,
               });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, asGraphqlResponse, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -18,25 +18,27 @@ describe("TwitterClient getUserAboutAccount", () => {
   });
 
   it("returns account information for a valid user", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user_result_by_screen_name: {
-            result: {
-              about_profile: {
-                account_based_in: "Germany",
-                source: "Twitter",
-                created_country_accurate: true,
-                location_accurate: true,
-                learn_more_url: "https://help.twitter.com/about-account",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user_result_by_screen_name: {
+              result: {
+                about_profile: {
+                  account_based_in: "Germany",
+                  source: "Twitter",
+                  created_country_accurate: true,
+                  location_accurate: true,
+                  learn_more_url: "https://help.twitter.com/about-account",
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserAboutAccount("testuser");
@@ -51,21 +53,23 @@ describe("TwitterClient getUserAboutAccount", () => {
   });
 
   it("handles username with @ prefix", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user_result_by_screen_name: {
-            result: {
-              about_profile: {
-                account_based_in: "United States",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user_result_by_screen_name: {
+              result: {
+                about_profile: {
+                  account_based_in: "United States",
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserAboutAccount("@testuser");
@@ -83,17 +87,19 @@ describe("TwitterClient getUserAboutAccount", () => {
   });
 
   it("handles missing about_profile in response", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user_result_by_screen_name: {
-            result: {},
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user_result_by_screen_name: {
+              result: {},
+            },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserAboutAccount("testuser");
@@ -103,13 +109,15 @@ describe("TwitterClient getUserAboutAccount", () => {
   });
 
   it("handles GraphQL errors in response", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        errors: [{ message: "User not found" }],
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          errors: [{ message: "User not found" }],
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserAboutAccount("testuser");
@@ -157,22 +165,24 @@ describe("TwitterClient getUserAboutAccount", () => {
   });
 
   it("handles partial about_profile data", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user_result_by_screen_name: {
-            result: {
-              about_profile: {
-                account_based_in: "Japan",
-                // Other fields missing
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user_result_by_screen_name: {
+              result: {
+                about_profile: {
+                  account_based_in: "Japan",
+                  // Other fields missing
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserAboutAccount("testuser");
@@ -186,21 +196,23 @@ describe("TwitterClient getUserAboutAccount", () => {
   });
 
   it("makes proper GraphQL request with correct parameters", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          user_result_by_screen_name: {
-            result: {
-              about_profile: {
-                account_based_in: "Canada",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            user_result_by_screen_name: {
+              result: {
+                about_profile: {
+                  account_based_in: "Canada",
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     await client.getUserAboutAccount("testuser");

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, asGraphqlResponse, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -18,15 +18,17 @@ describe("TwitterClient getCurrentUser", () => {
   });
 
   it("returns mapped user details when present", async () => {
-    mockFetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        user_id: "12345",
-        screen_name: "tester",
-        name: "Test User",
+    mockFetch.mockResolvedValue(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          user_id: "12345",
+          screen_name: "tester",
+          name: "Test User",
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getCurrentUser();
@@ -91,22 +93,24 @@ describe("TwitterClient getCurrentUser", () => {
 
   it("skips an endpoint when JSON parsing fails", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => {
-          throw new Error("bad json");
-        },
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          user_id: "12345",
-          screen_name: "tester",
-          name: "Test User",
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          text: async () => "not json",
         }),
-      });
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            user_id: "12345",
+            screen_name: "tester",
+            name: "Test User",
+          }),
+        }),
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getCurrentUser();
