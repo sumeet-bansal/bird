@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { type TwitterClientPrivate, validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -16,7 +16,7 @@ describe("TwitterClient lists owned errors", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   describe("getOwnedLists error paths", () => {
@@ -28,7 +28,7 @@ describe("TwitterClient lists owned errors", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = async () => ({
         success: true,
         user: { id: "12345", username: "testuser", name: "Test User" },
@@ -43,7 +43,7 @@ describe("TwitterClient lists owned errors", () => {
 
     it("returns error when getCurrentUser fails", async () => {
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = async () => ({
         success: false,
         error: "Unauthorized",
@@ -66,7 +66,7 @@ describe("TwitterClient lists owned errors", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = async () => ({
         success: true,
         user: { id: "12345", username: "testuser", name: "Test User" },
@@ -94,7 +94,7 @@ describe("TwitterClient lists owned errors", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = async () => ({
         success: true,
         user: { id: "12345", username: "testuser", name: "Test User" },
@@ -149,7 +149,7 @@ describe("TwitterClient lists owned errors", () => {
         });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = async () => ({
         success: true,
         user: { id: "12345", username: "testuser", name: "Test User" },
@@ -229,7 +229,7 @@ describe("TwitterClient lists owned errors", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = async () => ({
         success: true,
         user: { id: "12345", username: "testuser", name: "Test User" },
@@ -280,7 +280,7 @@ describe("TwitterClient lists owned errors", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = async () => ({
         success: true,
         user: { id: "12345", username: "testuser", name: "Test User" },

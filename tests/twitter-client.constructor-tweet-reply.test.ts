@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, expectFailure, expectSuccess, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -39,7 +39,7 @@ describe("TwitterClient tweet", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("should post a tweet successfully", async () => {
@@ -64,7 +64,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
 
-    expect(result.success).toBe(true);
+    expectSuccess(result);
     expect(result.tweetId).toBe("1234567890");
     expect(mockFetch).toHaveBeenCalledTimes(1);
 
@@ -139,7 +139,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
 
-    expect(result.success).toBe(true);
+    expectSuccess(result);
     expect(result.tweetId).toBe("1234567890");
     expect(mockFetch).toHaveBeenCalledTimes(3);
 
@@ -160,7 +160,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Test");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("Rate limit exceeded");
   });
 
@@ -187,7 +187,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
 
-    expect(result.success).toBe(true);
+    expectSuccess(result);
     expect(result.tweetId).toBe("1234567890");
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(String(mockFetch.mock.calls[1][0])).toContain("statuses/update.json");
@@ -215,7 +215,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("(226)");
     expect(result.error).toContain("fallback: HTTP 403");
     expect(mockFetch).toHaveBeenCalledTimes(2);
@@ -245,7 +245,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("(226)");
     expect(result.error).toContain("fallback: Nope (999)");
   });
@@ -271,7 +271,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("(226)");
     expect(result.error).toContain("fallback: Tweet created but no ID returned");
   });
@@ -286,7 +286,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Test");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("HTTP 403");
   });
 
@@ -296,7 +296,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Test");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toBe("Network error");
   });
 
@@ -319,7 +319,7 @@ describe("TwitterClient tweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toBe("Tweet created but no ID returned");
   });
 });
@@ -329,7 +329,7 @@ describe("TwitterClient reply", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("should post a reply with correct reply_to_tweet_id", async () => {
@@ -351,7 +351,7 @@ describe("TwitterClient reply", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.reply("This is a reply", "1234567890");
 
-    expect(result.success).toBe(true);
+    expectSuccess(result);
     expect(result.tweetId).toBe("9876543210");
 
     const [, options] = mockFetch.mock.calls[0];
@@ -385,7 +385,7 @@ describe("TwitterClient reply", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.reply("This is a reply", "1234567890", ["111", "222"]);
 
-    expect(result.success).toBe(true);
+    expectSuccess(result);
     expect(result.tweetId).toBe("999");
     expect(mockFetch).toHaveBeenCalledTimes(2);
 

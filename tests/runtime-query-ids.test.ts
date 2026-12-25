@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createRuntimeQueryIdStore } from "../src/lib/runtime-query-ids.js";
+import { asFetch } from "./twitter-client-fixtures.js";
 
 describe("runtime-query-ids", () => {
   afterEach(() => {
@@ -46,7 +47,7 @@ describe("runtime-query-ids", () => {
     const store = createRuntimeQueryIdStore({
       cachePath,
       ttlMs: 1000,
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: asFetch(fetchMock),
     });
     const info = await store.refresh(
       [
@@ -84,7 +85,7 @@ describe("runtime-query-ids", () => {
     await writeFile(cachePath, JSON.stringify(snapshot), "utf8");
 
     const fetchMock = vi.fn();
-    const store = createRuntimeQueryIdStore({ fetchImpl: fetchMock as unknown as typeof fetch });
+    const store = createRuntimeQueryIdStore({ fetchImpl: asFetch(fetchMock) });
     const info = await store.refresh(["CreateTweet"]);
 
     expect(store.cachePath).toBe(cachePath);
@@ -124,7 +125,7 @@ describe("runtime-query-ids", () => {
     const store = createRuntimeQueryIdStore({
       cachePath,
       ttlMs: 1,
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: asFetch(fetchMock),
     });
 
     const info = await store.refresh(["CreateTweet"]);
@@ -140,7 +141,7 @@ describe("runtime-query-ids", () => {
 
     const store = createRuntimeQueryIdStore({
       cachePath,
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: asFetch(fetchMock),
     });
 
     await expect(store.refresh(["CreateTweet"], { force: true })).rejects.toThrow(

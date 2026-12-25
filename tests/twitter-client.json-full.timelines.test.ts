@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
+  asFetch,
   asGraphqlResponse,
-  type TwitterClientPrivate,
+  privateClient,
+  rawFixtureTweet,
   validCookies,
 } from "./twitter-client-fixtures.js";
 
@@ -18,7 +20,7 @@ describe("TwitterClient timelines includeRaw", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("includes _raw for bookmarks when includeRaw is true", async () => {
@@ -70,7 +72,7 @@ describe("TwitterClient timelines includeRaw", () => {
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe("bookmark");
+    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.hashtags?.[0].text).toBe("bookmark");
   });
 
   it("includes _raw for bookmark folder timelines when includeRaw is true", async () => {
@@ -124,7 +126,9 @@ describe("TwitterClient timelines includeRaw", () => {
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.urls?.[0].expanded_url).toBe("https://example.com");
+    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.urls?.[0].expanded_url).toBe(
+      "https://example.com",
+    );
   });
 
   it("includes _raw for likes when includeRaw is true", async () => {
@@ -177,7 +181,7 @@ describe("TwitterClient timelines includeRaw", () => {
     );
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClientPrivate;
+    const clientPrivate = privateClient(client);
     clientPrivate.getCurrentUser = async () => ({
       success: true,
       user: { id: "42", username: "tester", name: "Tester" },
@@ -189,7 +193,7 @@ describe("TwitterClient timelines includeRaw", () => {
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe("like");
+    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.hashtags?.[0].text).toBe("like");
   });
 
   it("includes _raw for list timeline when includeRaw is true", async () => {
@@ -240,7 +244,7 @@ describe("TwitterClient timelines includeRaw", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClientPrivate;
+    const clientPrivate = privateClient(client);
     clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
     const result = await client.getListTimeline("12345", 1, { includeRaw: true });
@@ -248,6 +252,8 @@ describe("TwitterClient timelines includeRaw", () => {
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe("listtweet");
+    expect(rawFixtureTweet(result.tweets?.[0]._raw)?.entities?.hashtags?.[0].text).toBe(
+      "listtweet",
+    );
   });
 });

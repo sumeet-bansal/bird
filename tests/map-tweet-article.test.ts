@@ -29,7 +29,7 @@ describe("mapTweetResult article", () => {
         },
       },
       ...makeUserResult(),
-    } as GraphqlTweetResult;
+    };
 
     const mapped = mapTweetResult(result, 0);
     expect(mapped).toBeDefined();

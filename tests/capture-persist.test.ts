@@ -177,7 +177,7 @@ describe("persistCapturedResponse", () => {
       body: string;
     };
     expect(installed.body === '{"keep":true}' || installed.body === '{"keep":false}').toBe(true);
-    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(Error);
-    expect(String((rejected[0] as PromiseRejectedResult).reason)).toContain("already exists");
+    expect(rejected[0].reason).toBeInstanceOf(Error);
+    expect(String(rejected[0].reason)).toContain("already exists");
   });
 });

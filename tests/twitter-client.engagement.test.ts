@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, expectFailure, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -14,7 +14,7 @@ describe("TwitterClient engagement", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   describe("like", () => {
@@ -48,7 +48,7 @@ describe("TwitterClient engagement", () => {
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.like("1234567890");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("HTTP 403");
     });
 
@@ -64,7 +64,7 @@ describe("TwitterClient engagement", () => {
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.like("1234567890");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("already favorited");
     });
 
@@ -175,7 +175,7 @@ describe("TwitterClient engagement", () => {
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.like("1234567890");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("Network error");
     });
   });

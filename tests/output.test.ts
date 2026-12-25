@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, vi } from "bun:test";
 import { createCliContext } from "../src/cli/shared.js";
 import {
   formatStatsLine,
@@ -146,7 +146,7 @@ describe("output", () => {
       },
     };
 
-    const ctxEmoji = createCliContext([], {}, true);
+    const ctxEmoji = createCliContext([], {});
     const logEmoji = vi.spyOn(console, "log").mockImplementation(() => {});
     ctxEmoji.printTweets([tweet]);
     const emojiOutput = logEmoji.mock.calls.flat().join("\n");
@@ -157,7 +157,7 @@ describe("output", () => {
     expect(emojiOutput).toContain("┌─ QT @bob:");
     expect(emojiOutput).toContain("🎬 https://vid/test.mp4");
 
-    const ctxPlain = createCliContext(["--plain"], {}, true);
+    const ctxPlain = createCliContext(["--plain"], {});
     const logPlain = vi.spyOn(console, "log").mockImplementation(() => {});
     ctxPlain.printTweets([tweet]);
     const plainOutput = logPlain.mock.calls.flat().join("\n");

@@ -7,8 +7,8 @@
   "type": "module",
   "scripts": {
     "typecheck": "bunx tsc -p tsconfig.json --noEmit",
-    "lint": "oxlint --type-aware --tsconfig tsconfig.oxlint.json src tests scripts",
-    "lint:fix": "oxlint --type-aware --tsconfig tsconfig.oxlint.json --fix src tests scripts",
+    "lint": "oxlint --type-aware --tsconfig tsconfig.json src tests scripts",
+    "lint:fix": "oxlint --type-aware --tsconfig tsconfig.json --fix src tests scripts",
     "format": "oxfmt --write 'src/**/*.ts' 'tests/**/*.ts' 'scripts/**/*.ts'",
     "format:check": "oxfmt --check 'src/**/*.ts' 'tests/**/*.ts' 'scripts/**/*.ts'",
     "test": "bun test --pass-with-no-tests",

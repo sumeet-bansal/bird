@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -29,7 +29,7 @@ describe("TwitterClient following/followers", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("fetches following users and filters invalid entries", async () => {
@@ -85,9 +85,7 @@ describe("TwitterClient following/followers", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 2);
@@ -141,9 +139,7 @@ describe("TwitterClient following/followers", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowersQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowersQueryIds = async () => ["test"];
 
     const result = await client.getFollowers("123", 1);
@@ -190,10 +186,7 @@ describe("TwitterClient following/followers", () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-      refreshQueryIds: () => Promise<void>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
     let refreshed = false;
     clientPrivate.refreshQueryIds = async () => {
@@ -232,9 +225,7 @@ describe("TwitterClient following/followers", () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 1);
@@ -274,9 +265,7 @@ describe("TwitterClient following/followers", () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowersQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowersQueryIds = async () => ["test"];
 
     const result = await client.getFollowers("123", 1);
@@ -331,9 +320,7 @@ describe("TwitterClient following/followers", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowersQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowersQueryIds = async () => ["test"];
 
     const result = await client.getFollowers("456", 50, "my-cursor");
@@ -381,9 +368,7 @@ describe("TwitterClient following/followers", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowersQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowersQueryIds = async () => ["test"];
 
     const result = await client.getFollowers("123", 20);

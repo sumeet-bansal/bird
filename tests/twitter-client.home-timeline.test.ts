@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, expectFailure, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -62,7 +62,7 @@ describe("TwitterClient home timeline", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   describe("getHomeTimeline", () => {
@@ -93,7 +93,7 @@ describe("TwitterClient home timeline", () => {
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getHomeTimeline(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("401");
     });
 
@@ -108,7 +108,7 @@ describe("TwitterClient home timeline", () => {
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getHomeTimeline(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("Rate limit exceeded");
     });
   });
@@ -141,7 +141,7 @@ describe("TwitterClient home timeline", () => {
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getHomeLatestTimeline(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("403");
     });
   });

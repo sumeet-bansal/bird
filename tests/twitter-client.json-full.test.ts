@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { mapTweetResult, parseTweetsFromInstructions } from "../src/lib/twitter-client-utils.js";
-import { graphqlResponse, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  graphqlResponse,
+  rawFixtureTweet,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -67,8 +72,8 @@ describe("mapTweetResult with includeRaw", () => {
     expect(mapped?._raw).toBeDefined();
     expect(mapped?._raw).toBe(result);
     // Verify the raw data contains fields not in the curated output
-    expect(mapped?._raw?.entities).toBeDefined();
-    expect(mapped?._raw?.extended_entities).toBeDefined();
+    expect(rawFixtureTweet(mapped?._raw)?.entities).toBeDefined();
+    expect(rawFixtureTweet(mapped?._raw)?.extended_entities).toBeDefined();
   });
 
   it("includes _raw in quoted tweets when includeRaw is true", () => {
@@ -170,7 +175,7 @@ describe("TwitterClient getTweet with includeRaw option", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   const mockTweetResponse = {
@@ -220,7 +225,7 @@ describe("TwitterClient getTweet with includeRaw option", () => {
     expect(result.success).toBe(true);
     expect(result.tweet?._raw).toBeDefined();
     expect(result.tweet?._raw?.rest_id).toBe("12345");
-    expect(result.tweet?._raw?.entities).toBeDefined();
+    expect(rawFixtureTweet(result.tweet?._raw)?.entities).toBeDefined();
   });
 });
 
@@ -229,7 +234,7 @@ describe("TwitterClient getReplies with includeRaw option", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   const mockRepliesResponse = {
@@ -286,7 +291,7 @@ describe("TwitterClient getThread with includeRaw option", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   const mockThreadResponse = {
@@ -342,7 +347,7 @@ describe("TwitterClient search with includeRaw option", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   const mockSearchResponse = {
@@ -418,7 +423,7 @@ describe("--json-full flag behavior (without --json)", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   const mockTweetResponse = {

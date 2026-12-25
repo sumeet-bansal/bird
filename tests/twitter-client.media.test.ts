@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -14,7 +14,7 @@ describe("TwitterClient uploadMedia", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("uploads an image and sets alt text", async () => {

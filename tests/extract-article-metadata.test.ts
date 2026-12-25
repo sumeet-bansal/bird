@@ -58,7 +58,7 @@ describe("extractArticleMetadata", () => {
           },
         },
       },
-    } as GraphqlTweetResult;
+    };
 
     const metadata = extractArticleMetadata(result);
     expect(metadata).toEqual({

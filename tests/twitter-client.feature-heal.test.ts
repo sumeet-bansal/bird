@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { clearFeatureOverridesCache } from "../src/lib/runtime-features.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
 
 const FEATURE_FLAG_NAME_REGEX = /^[a-z][a-z0-9_]*$/i;
 const JUNK_KEY_CHARS_REGEX = /[":]/;
@@ -29,7 +29,7 @@ describe("TwitterClient feature heal", () => {
 
   beforeEach(async () => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
     const cacheDir = path.join(os.tmpdir(), `bird-test-${randomUUID()}`);
     await mkdir(cacheDir, { recursive: true });
     process.env.BIRD_FEATURES_PATH = path.join(cacheDir, "features.json");
@@ -81,9 +81,7 @@ describe("TwitterClient feature heal", () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 2);
@@ -109,9 +107,7 @@ describe("TwitterClient feature heal", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 2);
@@ -130,9 +126,7 @@ describe("TwitterClient feature heal", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 2);
@@ -196,9 +190,7 @@ describe("TwitterClient feature heal", () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 2);
@@ -280,9 +272,7 @@ describe("TwitterClient feature heal", () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 2);
@@ -315,9 +305,7 @@ describe("TwitterClient feature heal", () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getFollowingQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getFollowingQueryIds = async () => ["test"];
 
     const result = await client.getFollowing("123", 2);

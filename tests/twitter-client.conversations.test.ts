@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { graphqlResponse, validCookies } from "./twitter-client-fixtures.js";
+import type { GraphqlTweetResult } from "../src/lib/twitter-client-types.js";
+import {
+  asFetch,
+  expectFailure,
+  graphqlResponse,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -14,10 +20,26 @@ describe("TwitterClient conversation helpers", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
-  const makeConversationPayload = () => ({
+  type ConversationTweet = { tweet_results: { result: GraphqlTweetResult } };
+  type ConversationPayload = {
+    data: {
+      threaded_conversation_with_injections_v2: {
+        instructions: Array<{
+          entries: Array<{
+            content: {
+              itemContent?: ConversationTweet;
+              items?: Array<{ item: { itemContent: ConversationTweet } }>;
+            };
+          }>;
+        }>;
+      };
+    };
+  };
+
+  const makeConversationPayload = (): ConversationPayload => ({
     data: {
       threaded_conversation_with_injections_v2: {
         instructions: [
@@ -162,7 +184,7 @@ describe("TwitterClient conversation helpers", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getThread("1");
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("HTTP 500");
   });
 });

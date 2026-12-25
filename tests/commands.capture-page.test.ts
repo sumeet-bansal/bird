@@ -16,8 +16,10 @@ import {
 } from "../src/commands/capture-page.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import type { CapturedResponse, PageResult } from "../src/lib/twitter-client-page-request.js";
+import { asFetch } from "./twitter-client-fixtures.js";
+import { cliContext } from "./cli-fixtures.js";
 
-const baseCtx = {
+const baseCtx = cliContext({
   resolveTimeoutFromOptions: () => undefined,
   resolveQuoteDepthFromOptions: () => 1,
   resolveCredentialsFromOptions: async () => ({
@@ -25,11 +27,12 @@ const baseCtx = {
       authToken: "auth-secret",
       ct0: "ct0-secret",
       cookieHeader: "auth_token=auth-secret; ct0=ct0-secret",
+      source: null,
     },
     warnings: [],
   }),
   p: () => "",
-} as unknown as CliContext;
+});
 
 function capturedResponse(overrides: Partial<CapturedResponse> = {}): CapturedResponse {
   return {
@@ -115,9 +118,9 @@ describe("capture-page command", () => {
   });
 
   it("rejects likes without --user-id and invalid request ids", async () => {
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(
@@ -247,9 +250,9 @@ describe("capture-page command", () => {
       },
     );
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const logs: string[] = [];
     const errors: string[] = [];
     vi.spyOn(console, "log").mockImplementation((message?: unknown) => {
@@ -312,9 +315,9 @@ describe("capture-page command", () => {
       } satisfies PageResult;
     });
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const logs: string[] = [];
     vi.spyOn(console, "log").mockImplementation((message?: unknown) => {
       logs.push(String(message));
@@ -374,9 +377,9 @@ describe("capture-page command", () => {
       }
     });
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const logs: string[] = [];
     vi.spyOn(console, "log").mockImplementation((message?: unknown) => {
       logs.push(String(message));
@@ -424,11 +427,11 @@ describe("capture-page command", () => {
         throw new Error("body closed");
       },
     });
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const logs: string[] = [];
     vi.spyOn(console, "log").mockImplementation((message?: unknown) => {
       logs.push(String(message));
@@ -483,9 +486,9 @@ describe("capture-page command", () => {
       attemptCount: 1,
     } satisfies PageResult);
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const logs: string[] = [];
     vi.spyOn(console, "log").mockImplementation((message?: unknown) => {
       logs.push(String(message));
@@ -572,9 +575,9 @@ describe("capture-page command", () => {
   });
 
   it("rejects invalid operation, count, delay, not-before, and missing credentials", async () => {
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(
@@ -632,13 +635,13 @@ describe("capture-page command", () => {
     ).rejects.toThrow("exit 1");
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("--not-before"));
 
-    const noCreds = {
+    const noCreds = cliContext({
       ...baseCtx,
       resolveCredentialsFromOptions: async () => ({
-        cookies: { authToken: "", ct0: "" },
+        cookies: { authToken: "", ct0: "", cookieHeader: null, source: null },
         warnings: ["cookie warning"],
       }),
-    } as unknown as CliContext;
+    });
     await expect(
       parseCapture(
         ["capture-page", "likes", "--user-id", "1", "--capture-dir", "/tmp", "--request-id", "ok"],
@@ -651,9 +654,9 @@ describe("capture-page command", () => {
   });
 
   it("rejects detail without tweet id and invalid attempt budget", async () => {
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     await expect(

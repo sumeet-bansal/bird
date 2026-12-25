@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
+import { asFetch, expectFailure, privateClient } from "./twitter-client-fixtures.js";
 
 const validCookies = {
   authToken: "test_auth_token",
@@ -13,19 +14,6 @@ type ResponseLike = {
   status: number;
   json: () => Promise<unknown>;
   text: () => Promise<string>;
-};
-
-type TwitterClientApiPrivate = TwitterClient & {
-  getBookmarksQueryIds: () => Promise<string[]>;
-  getFollowingQueryIds: () => Promise<string[]>;
-  getFollowersQueryIds: () => Promise<string[]>;
-  getLikesQueryIds: () => Promise<string[]>;
-  getCurrentUser: () => Promise<{
-    success: boolean;
-    user?: { id: string; username: string; name: string };
-    error?: string;
-  }>;
-  getBookmarkFolderQueryIds: () => Promise<string[]>;
 };
 
 const makeResponse = (overrides: Partial<ResponseLike> = {}): ResponseLike => {
@@ -62,12 +50,12 @@ describe("TwitterClient API coverage", () => {
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 404, text: async () => "nope" }))
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 404, text: async () => "nope" }))
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "boom" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.tweet("hi");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("HTTP 500");
     });
 
@@ -81,12 +69,12 @@ describe("TwitterClient API coverage", () => {
             json: async () => ({ errors: [{ message: "rate limited", code: 1 }] }),
           }),
         );
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.tweet("hi");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("rate limited");
     });
 
@@ -100,12 +88,12 @@ describe("TwitterClient API coverage", () => {
             json: async () => ({ data: { create_tweet: { tweet_results: { result: {} } } } }),
           }),
         );
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.tweet("hi");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("no ID");
     });
   });
@@ -115,12 +103,12 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.search("test");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("HTTP 500");
     });
 
@@ -130,23 +118,23 @@ describe("TwitterClient API coverage", () => {
           json: async () => ({ errors: [{ message: "bad" }] }),
         }),
       );
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.search("test");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("bad");
     });
 
     it("returns an error when fetching throws", async () => {
       const mockFetch = vi.fn().mockRejectedValue(new Error("boom"));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.search("test");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("boom");
     });
 
@@ -154,12 +142,12 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValue(makeResponse({ ok: false, status: 404, text: async () => "nope" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.search("test");
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("HTTP 404");
     });
   });
@@ -171,14 +159,14 @@ describe("TwitterClient API coverage", () => {
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }))
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }))
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarksQueryIds = async () => ["test"];
       const result = await client.getBookmarks(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("HTTP 500");
     });
 
@@ -188,38 +176,38 @@ describe("TwitterClient API coverage", () => {
           json: async () => ({ errors: [{ message: "bad" }] }),
         }),
       );
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarksQueryIds = async () => ["test"];
       const result = await client.getBookmarks(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("bad");
     });
 
     it("returns an error when fetching throws", async () => {
       const mockFetch = vi.fn().mockRejectedValue(new Error("boom"));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarksQueryIds = async () => ["test"];
       const result = await client.getBookmarks(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("boom");
     });
 
     it("returns unknown error when no query ids are available", async () => {
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarksQueryIds = async () => [];
 
       const result = await client.getBookmarks(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("Unknown error fetching bookmarks");
     });
 
@@ -227,12 +215,12 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValue(makeResponse({ ok: false, status: 404, text: async () => "nope" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getBookmarks(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("HTTP 404");
     });
   });
@@ -242,10 +230,10 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getFollowingQueryIds = async () => ["test"];
 
       const result = await client.getFollowing("123", 1);
@@ -260,10 +248,10 @@ describe("TwitterClient API coverage", () => {
           json: async () => ({ errors: [{ message: "bad" }] }),
         }),
       );
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getFollowersQueryIds = async () => ["test"];
 
       const result = await client.getFollowers("123", 1);
@@ -274,7 +262,7 @@ describe("TwitterClient API coverage", () => {
 
     it("returns unknown error when no query ids are available", async () => {
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getFollowingQueryIds = async () => [];
 
       const result = await client.getFollowing("123", 1);
@@ -287,10 +275,10 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValue(makeResponse({ ok: false, status: 404, text: async () => "nope" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getFollowersQueryIds = async () => ["test"];
 
       const result = await client.getFollowers("123", 1);
@@ -309,16 +297,16 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = stubCurrentUser;
       clientPrivate.getLikesQueryIds = async () => ["test"];
 
       const result = await client.getLikes(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("HTTP 500");
     });
 
@@ -328,43 +316,43 @@ describe("TwitterClient API coverage", () => {
           json: async () => ({ errors: [{ message: "bad" }] }),
         }),
       );
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = stubCurrentUser;
       clientPrivate.getLikesQueryIds = async () => ["test"];
 
       const result = await client.getLikes(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("bad");
     });
 
     it("returns an error when fetching throws", async () => {
       const mockFetch = vi.fn().mockRejectedValue(new Error("boom"));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = stubCurrentUser;
       clientPrivate.getLikesQueryIds = async () => ["test"];
 
       const result = await client.getLikes(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("boom");
     });
 
     it("returns unknown error when no query ids are available", async () => {
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = stubCurrentUser;
       clientPrivate.getLikesQueryIds = async () => [];
 
       const result = await client.getLikes(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("Unknown error fetching likes");
     });
 
@@ -372,16 +360,16 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValue(makeResponse({ ok: false, status: 404, text: async () => "nope" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getCurrentUser = stubCurrentUser;
       clientPrivate.getLikesQueryIds = async () => ["test"];
 
       const result = await client.getLikes(1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("HTTP 404");
     });
   });
@@ -392,14 +380,14 @@ describe("TwitterClient API coverage", () => {
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }))
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }))
         .mockResolvedValueOnce(makeResponse({ ok: false, status: 500, text: async () => "down" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarkFolderQueryIds = async () => ["test"];
       const result = await client.getBookmarkFolderTimeline("123", 1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("HTTP 500");
     });
 
@@ -409,38 +397,38 @@ describe("TwitterClient API coverage", () => {
           json: async () => ({ errors: [{ message: "bad" }] }),
         }),
       );
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarkFolderQueryIds = async () => ["test"];
       const result = await client.getBookmarkFolderTimeline("123", 1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("bad");
     });
 
     it("returns an error when fetching throws", async () => {
       const mockFetch = vi.fn().mockRejectedValue(new Error("boom"));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarkFolderQueryIds = async () => ["test"];
       const result = await client.getBookmarkFolderTimeline("123", 1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("boom");
     });
 
     it("returns unknown error when no query ids are available", async () => {
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientApiPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getBookmarkFolderQueryIds = async () => [];
 
       const result = await client.getBookmarkFolderTimeline("123", 1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("Unknown error fetching bookmark folder");
     });
 
@@ -448,12 +436,12 @@ describe("TwitterClient API coverage", () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValue(makeResponse({ ok: false, status: 404, text: async () => "nope" }));
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getBookmarkFolderTimeline("123", 1);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toBe("HTTP 404");
     });
   });

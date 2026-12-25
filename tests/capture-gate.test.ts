@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from "bun:test";
 import { CaptureAttemptGate } from "../src/lib/capture-gate.js";
-import type { CapturedResponse } from "../src/lib/twitter-client-page-request.js";
+import type {
+  BeforeAttemptDecision,
+  CapturedResponse,
+} from "../src/lib/twitter-client-page-request.js";
+
+/** Assert the gate paused, narrowing the decision to its pause variant. */
+function expectPause(
+  decision: BeforeAttemptDecision,
+): asserts decision is Extract<BeforeAttemptDecision, { action: "pause" }> {
+  expect(decision.action).toBe("pause");
+}
 
 function response(headers: Record<string, string>, status = 200): CapturedResponse {
   return {
@@ -182,7 +192,7 @@ describe("CaptureAttemptGate", () => {
       variables: {},
       attemptIndex: 2,
     });
-    expect(decision.action).toBe("pause");
+    expectPause(decision);
     expect(decision.errorKind).toBe("quota_exhausted");
     expect(decision.retryAt).toBe(new Date(now + 60_000).toISOString());
   });
@@ -211,7 +221,7 @@ describe("CaptureAttemptGate", () => {
       variables: {},
       attemptIndex: 2,
     });
-    expect(decision.action).toBe("pause");
+    expectPause(decision);
     expect(decision.errorKind).toBe("rate_limited");
   });
 

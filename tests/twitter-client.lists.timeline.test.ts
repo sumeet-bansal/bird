@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { type TwitterClientPrivate, validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, expectFailure, privateClient, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -16,7 +16,7 @@ describe("TwitterClient lists timeline", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   describe("getListTimeline", () => {
@@ -70,7 +70,7 @@ describe("TwitterClient lists timeline", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
       const result = await client.getListTimeline("1234567890", 20);
@@ -99,7 +99,7 @@ describe("TwitterClient lists timeline", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
       const result = await client.getListTimeline("1234567890", 20);
@@ -116,12 +116,12 @@ describe("TwitterClient lists timeline", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
       const result = await client.getListTimeline("1234567890", 20);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("HTTP 403");
     });
 
@@ -135,12 +135,12 @@ describe("TwitterClient lists timeline", () => {
       });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
       const result = await client.getListTimeline("nonexistent", 20);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("List not found");
     });
 
@@ -200,7 +200,7 @@ describe("TwitterClient lists timeline", () => {
         });
 
       const client = new TwitterClient({ cookies: validCookies });
-      const clientPrivate = client as unknown as TwitterClientPrivate;
+      const clientPrivate = privateClient(client);
       clientPrivate.getListTimelineQueryIds = async () => ["test"];
       clientPrivate.refreshQueryIds = async () => {};
 

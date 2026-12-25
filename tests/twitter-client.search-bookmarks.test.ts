@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, expectFailure, privateClient, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -14,7 +14,7 @@ describe("TwitterClient search", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("retries on 404 and posts search payload", async () => {
@@ -118,13 +118,11 @@ describe("TwitterClient search", () => {
 
   it("returns an unknown error when no query IDs are available", async () => {
     const client = new TwitterClient({ cookies: validCookies });
-    (
-      client as unknown as { getSearchTimelineQueryIds: () => Promise<string[]> }
-    ).getSearchTimelineQueryIds = async () => [];
+    privateClient(client).getSearchTimelineQueryIds = async () => [];
 
     const result = await client.search("hello", 5);
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("Unknown error fetching search results");
     expect(mockFetch).not.toHaveBeenCalled();
   });
@@ -489,7 +487,7 @@ describe("TwitterClient bookmarks", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("fetches bookmarks and parses tweet results", async () => {
@@ -1011,7 +1009,7 @@ describe("TwitterClient bookmark folders", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("fetches bookmark folder timeline and parses tweet results", async () => {
@@ -1136,9 +1134,7 @@ describe("TwitterClient bookmark folders", () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as TwitterClient & {
-      getBookmarkFolderQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getBookmarkFolderQueryIds = async () => ["test"];
 
     const result = await client.getBookmarkFolderTimeline("123", 2);

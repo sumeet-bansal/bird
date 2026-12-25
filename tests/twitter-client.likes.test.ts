@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
+  asFetch,
   asGraphqlResponse,
-  type TwitterClientPrivate,
+  expectFailure,
+  privateClient,
   validCookies,
 } from "./twitter-client-fixtures.js";
 
@@ -17,7 +19,7 @@ describe("TwitterClient likes", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("fetches likes and parses tweet results", async () => {
@@ -74,7 +76,7 @@ describe("TwitterClient likes", () => {
     );
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClientPrivate;
+    const clientPrivate = privateClient(client);
     clientPrivate.getCurrentUser = async () => ({
       success: true,
       user: { id: "42", username: "tester", name: "Tester" },
@@ -211,7 +213,7 @@ describe("TwitterClient likes", () => {
       );
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClientPrivate;
+    const clientPrivate = privateClient(client);
     clientPrivate.getCurrentUser = async () => ({
       success: true,
       user: { id: "42", username: "tester", name: "Tester" },
@@ -290,7 +292,7 @@ describe("TwitterClient likes", () => {
     );
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClientPrivate;
+    const clientPrivate = privateClient(client);
     clientPrivate.getCurrentUser = async () => ({
       success: true,
       user: { id: "42", username: "tester", name: "Tester" },
@@ -307,12 +309,12 @@ describe("TwitterClient likes", () => {
 
   it("returns an error when current user is unavailable", async () => {
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClientPrivate;
+    const clientPrivate = privateClient(client);
     clientPrivate.getCurrentUser = async () => ({ success: false, error: "no user" });
 
     const result = await client.getLikes(1);
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toBe("no user");
     expect(mockFetch).not.toHaveBeenCalled();
   });

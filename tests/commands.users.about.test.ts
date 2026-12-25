@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { Command } from "commander";
-import type { CliContext } from "../src/cli/shared.js";
 import { registerUserCommands } from "../src/commands/users.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
+import { cliContext } from "./cli-fixtures.js";
 
-const baseCtx = {
+const baseCtx = cliContext({
   resolveTimeoutFromOptions: () => undefined,
   resolveCredentialsFromOptions: async () => ({
-    cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0" },
+    cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0", source: null },
     warnings: [],
   }),
   p: () => "",
   l: () => "",
   printTweets: () => undefined,
-} as unknown as CliContext;
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -50,9 +50,9 @@ describe("users about command", () => {
   it("exits on about command failure", async () => {
     const program = new Command();
     registerUserCommands(program, baseCtx);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(TwitterClient.prototype, "getUserAboutAccount").mockResolvedValue({
       success: false,

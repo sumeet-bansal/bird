@@ -17,8 +17,6 @@
       "rules": {
         "typescript/no-non-null-assertion": "off",
         "typescript/no-floating-promises": "off",
-        "typescript/no-unnecessary-type-assertion": "off",
-        "typescript/no-redundant-type-constituents": "off",
         "typescript/no-unnecessary-type-conversion": "warn",
         "typescript/no-unnecessary-type-parameters": "warn"
       }

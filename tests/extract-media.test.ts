@@ -259,8 +259,8 @@ describe("extractMedia", () => {
       legacy: {
         extended_entities: {
           media: [
-            { type: "photo" } as never, // missing media_url_https
-            { media_url_https: "https://pbs.twimg.com/media/test.jpg" } as never, // missing type
+            { type: "photo" }, // missing media_url_https
+            { media_url_https: "https://pbs.twimg.com/media/test.jpg" }, // missing type
             {
               type: "photo",
               media_url_https: "https://pbs.twimg.com/media/valid.jpg",

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
+import { asFetch, expectFailure, expectSuccess } from "./twitter-client-fixtures.js";
 
 const validCookies = {
   authToken: "test_auth_token",
@@ -97,12 +98,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(1);
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       expect(result.items).toBeDefined();
       expect(result.items?.length).toBe(1);
       expect(result.items?.[0].headline).toBe("AI Breakthrough in Machine Learning");
@@ -125,12 +126,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(1, { includeRaw: true });
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       expect(result.items?.[0]._raw).toEqual(itemContent);
     });
 
@@ -154,12 +155,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(10, { aiOnly: true });
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       expect(result.items?.length).toBe(1);
       expect(result.items?.[0].headline).toBe("AI News");
     });
@@ -180,7 +181,7 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(1, { tabs: ["news"] });
@@ -197,12 +198,12 @@ describe("TwitterClient news API coverage", () => {
           makeResponse({ ok: false, status: 500, text: async () => "Server error" }),
         );
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(10);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("No news items found");
     });
 
@@ -216,12 +217,12 @@ describe("TwitterClient news API coverage", () => {
         }),
       );
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(10);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("No news items found");
     });
 
@@ -230,12 +231,12 @@ describe("TwitterClient news API coverage", () => {
         .fn()
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(10);
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.error).toContain("No news items found");
     });
 
@@ -266,12 +267,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(10);
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       expect(result.items?.length).toBe(1);
       expect(result.items?.[0].headline).toBe("Duplicate Headline");
     });
@@ -300,12 +301,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(2);
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       expect(result.items?.length).toBe(2);
     });
 
@@ -330,12 +331,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(1);
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       expect(result.items?.[0].headline).toBe("Replacement headline");
     });
 
@@ -364,12 +365,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(2);
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       const ids = result.items?.map((item) => item.id) ?? [];
       expect(new Set(ids).size).toBe(ids.length);
     });
@@ -391,12 +392,12 @@ describe("TwitterClient news API coverage", () => {
         )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
-      global.fetch = mockFetch as unknown as typeof fetch;
+      global.fetch = asFetch(mockFetch);
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getNews(1);
 
-      expect(result.success).toBe(true);
+      expectSuccess(result);
       expect(result.items?.[0].id).toBe("https://x.com/hashtag/A");
     });
   });

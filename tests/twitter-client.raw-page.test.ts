@@ -12,7 +12,12 @@ import {
   parseRetryAt,
   pickCaptureHeaders,
 } from "../src/lib/twitter-client-page-request.js";
-import { type TwitterClientPrivate, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  privateClient,
+  type TwitterClientPrivate,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -111,7 +116,7 @@ describe("TwitterClient raw page capture", () => {
 
   beforeEach(async () => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
     const cacheDir = path.join(os.tmpdir(), `bird-raw-page-${randomUUID()}`);
     await mkdir(cacheDir, { recursive: true });
     process.env.BIRD_FEATURES_PATH = path.join(cacheDir, "features.json");
@@ -119,8 +124,7 @@ describe("TwitterClient raw page capture", () => {
   });
 
   function clientWithLikesIds(ids: string[] = ["test"]): TwitterClient & TwitterClientPrivate {
-    const client = new TwitterClient({ cookies: validCookies }) as TwitterClient &
-      TwitterClientPrivate;
+    const client = privateClient(new TwitterClient({ cookies: validCookies }));
     client.getLikesQueryIds = async () => ids;
     client.getCurrentUser = async () => ({
       success: true,
@@ -385,9 +389,7 @@ describe("TwitterClient raw page capture", () => {
       );
 
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getTweetDetailQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getTweetDetailQueryIds = async () => ["td-1"];
 
     const result = await client.captureTweetDetailPage({
@@ -598,8 +600,7 @@ describe("TwitterClient raw page capture", () => {
     mockFetch
       .mockResolvedValueOnce(mockResponse({ status: 404, body: "gone" }))
       .mockResolvedValueOnce(mockResponse({ status: 200, body: exactBody }));
-    const client = new TwitterClient({ cookies: validCookies }) as TwitterClient &
-      TwitterClientPrivate;
+    const client = privateClient(new TwitterClient({ cookies: validCookies }));
     client.getBookmarksQueryIds = async () => ["bm-a", "bm-b"];
     const gated: string[] = [];
     const captured: CapturedResponse[] = [];
@@ -638,8 +639,7 @@ describe("TwitterClient raw page capture", () => {
   });
 
   it("does not transport a Bookmarks capture the gate denies, and rejects an invalid count", async () => {
-    const client = new TwitterClient({ cookies: validCookies }) as TwitterClient &
-      TwitterClientPrivate;
+    const client = privateClient(new TwitterClient({ cookies: validCookies }));
     client.getBookmarksQueryIds = async () => ["bm-a"];
     const denied = await client.captureBookmarksPage({
       requestId: "req-bookmarks-deny",
@@ -776,9 +776,7 @@ describe("TwitterClient raw page capture", () => {
       }),
     );
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as unknown as TwitterClient & {
-      getTweetDetailQueryIds: () => Promise<string[]>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getTweetDetailQueryIds = async () => ["td-a", "td-b"];
     const result = await client.captureTweetDetailPage({
       requestId: "req-detail-net",
@@ -915,10 +913,7 @@ describe("TwitterClient raw page capture", () => {
   it("ends the 404 pass after POST HTTP error so refresh runs before the next stale query id", async () => {
     let ids = ["old1", "old2"];
     const client = new TwitterClient({ cookies: validCookies });
-    const clientPrivate = client as TwitterClient & {
-      getTweetDetailQueryIds: () => Promise<string[]>;
-      refreshQueryIds: () => Promise<void>;
-    };
+    const clientPrivate = privateClient(client);
     clientPrivate.getTweetDetailQueryIds = async () => ids;
     clientPrivate.refreshQueryIds = async () => {
       ids = ["fresh"];

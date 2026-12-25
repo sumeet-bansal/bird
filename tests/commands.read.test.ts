@@ -1,24 +1,29 @@
 import { describe, expect, it, vi } from "bun:test";
 import { Command } from "commander";
-import type { CliContext } from "../src/cli/shared.js";
 import { registerReadCommands } from "../src/commands/read.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import type { TweetData } from "../src/lib/twitter-client-types.js";
+import { cliContext } from "./cli-fixtures.js";
 
 describe("replies command", () => {
   const createMockContext = () =>
-    ({
+    cliContext({
       resolveTimeoutFromOptions: () => undefined,
       resolveQuoteDepthFromOptions: () => 1,
       extractTweetId: (input: string) => input,
       resolveCredentialsFromOptions: async () => ({
-        cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0" },
+        cookies: {
+          authToken: "auth",
+          ct0: "ct0",
+          cookieHeader: "auth=auth; ct0=ct0",
+          source: null,
+        },
         warnings: [],
       }),
       p: () => "",
       printTweets: () => undefined,
       printTweetsResult: () => undefined,
-    }) as unknown as CliContext;
+    });
 
   it("uses pagination when --max-pages is provided", async () => {
     const program = new Command();
@@ -45,9 +50,9 @@ describe("replies command", () => {
     const program = new Command();
     registerReadCommands(program, createMockContext());
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -65,9 +70,9 @@ describe("replies command", () => {
     const program = new Command();
     registerReadCommands(program, createMockContext());
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -84,18 +89,23 @@ describe("replies command", () => {
 
 describe("thread command", () => {
   const createMockContext = () =>
-    ({
+    cliContext({
       resolveTimeoutFromOptions: () => undefined,
       resolveQuoteDepthFromOptions: () => 1,
       extractTweetId: (input: string) => input,
       resolveCredentialsFromOptions: async () => ({
-        cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0" },
+        cookies: {
+          authToken: "auth",
+          ct0: "ct0",
+          cookieHeader: "auth=auth; ct0=ct0",
+          source: null,
+        },
         warnings: [],
       }),
       p: () => "",
       printTweets: () => undefined,
       printTweetsResult: () => undefined,
-    }) as unknown as CliContext;
+    });
 
   it("uses pagination when --max-pages is provided", async () => {
     const program = new Command();
@@ -122,9 +132,9 @@ describe("thread command", () => {
     const program = new Command();
     registerReadCommands(program, createMockContext());
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -142,9 +152,9 @@ describe("thread command", () => {
     const program = new Command();
     registerReadCommands(program, createMockContext());
 
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -181,18 +191,23 @@ describe("thread command filter flags", () => {
   const createMockContext = () => {
     const printTweetsResultFn = vi.fn();
     return {
-      ctx: {
+      ctx: cliContext({
         resolveTimeoutFromOptions: () => undefined,
         resolveQuoteDepthFromOptions: () => 1,
         extractTweetId: (input: string) => input,
         resolveCredentialsFromOptions: async () => ({
-          cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0" },
+          cookies: {
+            authToken: "auth",
+            ct0: "ct0",
+            cookieHeader: "auth=auth; ct0=ct0",
+            source: null,
+          },
           warnings: [],
         }),
         p: (type: string) => `[${type}] `,
         printTweets: () => undefined,
         printTweetsResult: printTweetsResultFn,
-      } as unknown as CliContext,
+      }),
       printTweetsResultFn,
     };
   };

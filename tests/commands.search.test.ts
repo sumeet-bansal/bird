@@ -3,6 +3,7 @@ import { Command } from "commander";
 import type { CliContext } from "../src/cli/shared.js";
 import { registerSearchCommands } from "../src/commands/search.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
+import { cliContext } from "./cli-fixtures.js";
 
 describe("search command", () => {
   let program: Command;
@@ -14,7 +15,12 @@ describe("search command", () => {
       resolveTimeoutFromOptions: () => undefined,
       resolveQuoteDepthFromOptions: () => undefined,
       resolveCredentialsFromOptions: async () => ({
-        cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0" },
+        cookies: {
+          authToken: "auth",
+          ct0: "ct0",
+          cookieHeader: "auth=auth; ct0=ct0",
+          source: null,
+        },
         warnings: [],
       }),
       p: () => "",
@@ -23,10 +29,10 @@ describe("search command", () => {
   });
 
   it("requires --all or --cursor when --max-pages is provided", async () => {
-    registerSearchCommands(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerSearchCommands(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -43,10 +49,10 @@ describe("search command", () => {
   });
 
   it("requires positive --count when not paging", async () => {
-    registerSearchCommands(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerSearchCommands(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -63,10 +69,10 @@ describe("search command", () => {
   });
 
   it("requires positive --max-pages when paging", async () => {
-    registerSearchCommands(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerSearchCommands(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -83,7 +89,7 @@ describe("search command", () => {
   });
 
   it("uses paged search when --all is set", async () => {
-    registerSearchCommands(program, mockContext as CliContext);
+    registerSearchCommands(program, cliContext(mockContext));
     const getAllSpy = vi
       .spyOn(TwitterClient.prototype, "getAllSearchResults")
       .mockResolvedValue({ success: true, tweets: [] });
@@ -113,7 +119,7 @@ describe("search command", () => {
   });
 
   it("uses cursor pagination when --cursor is set", async () => {
-    registerSearchCommands(program, mockContext as CliContext);
+    registerSearchCommands(program, cliContext(mockContext));
     const getAllSpy = vi
       .spyOn(TwitterClient.prototype, "getAllSearchResults")
       .mockResolvedValue({ success: true, tweets: [] });

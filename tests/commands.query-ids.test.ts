@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { Command } from "commander";
-import type { CliContext } from "../src/cli/shared.js";
 import { registerQueryIdsCommand } from "../src/commands/query-ids.js";
 import * as runtimeFeatures from "../src/lib/runtime-features.js";
 import { runtimeQueryIds } from "../src/lib/runtime-query-ids.js";
 import { TARGET_QUERY_ID_OPERATIONS } from "../src/lib/twitter-client-constants.js";
+import { cliContext } from "./cli-fixtures.js";
 
 describe("query-ids command", () => {
   afterEach(() => {
@@ -13,9 +13,9 @@ describe("query-ids command", () => {
 
   it("refreshes every operation in TARGET_QUERY_ID_OPERATIONS on --fresh", async () => {
     const program = new Command();
-    const ctx = {
+    const ctx = cliContext({
       p: () => "",
-    } as unknown as CliContext;
+    });
 
     const refreshSpy = vi.spyOn(runtimeQueryIds, "refresh").mockResolvedValue(null);
     vi.spyOn(runtimeFeatures, "refreshFeatureOverridesCache").mockResolvedValue({

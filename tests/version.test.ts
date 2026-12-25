@@ -28,7 +28,7 @@ describe("getCliVersion", () => {
 
   it("reads package.json version when available", () => {
     const raw = fs.readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8");
-    const pkg = JSON.parse(raw) as { version?: unknown };
+    const pkg = JSON.parse(raw) as { version: string };
     expect(resolvePackageVersion()).toBe(pkg.version);
   });
 

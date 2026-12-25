@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { Command } from "commander";
-import type { CliContext } from "../src/cli/shared.js";
 import { registerFollowCommands } from "../src/commands/follow.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
+import { cliContext } from "./cli-fixtures.js";
 
-const baseCtx = {
+const baseCtx = cliContext({
   resolveTimeoutFromOptions: () => undefined,
   resolveCredentialsFromOptions: async () => ({
-    cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0" },
+    cookies: { authToken: "auth", ct0: "ct0", cookieHeader: "auth=auth; ct0=ct0", source: null },
     warnings: [],
   }),
   p: () => "",
-} as unknown as CliContext;
+});
 
 afterEach(() => {
   vi.restoreAllMocks();

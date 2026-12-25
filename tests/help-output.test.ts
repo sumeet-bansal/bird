@@ -35,7 +35,7 @@ describe("root help output", () => {
 
     let help = "";
     const output = {
-      writeOut: (s) => {
+      writeOut: (s: string) => {
         help += s;
       },
       writeErr: () => {},
@@ -61,7 +61,7 @@ describe("root help output", () => {
 
     let help = "";
     const output = {
-      writeOut: (s) => {
+      writeOut: (s: string) => {
         help += s;
       },
       writeErr: () => {},
@@ -85,7 +85,7 @@ describe("root help output", () => {
 
     let help = "";
     const output = {
-      writeOut: (s) => {
+      writeOut: (s: string) => {
         help += s;
       },
       writeErr: () => {},
@@ -108,7 +108,7 @@ describe("root help output", () => {
 
     let help = "";
     const output = {
-      writeOut: (s) => {
+      writeOut: (s: string) => {
         help += s;
       },
       writeErr: () => {},

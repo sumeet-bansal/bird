@@ -3,6 +3,7 @@ import { Command } from "commander";
 import type { CliContext } from "../src/cli/shared.js";
 import { registerNewsCommand } from "../src/commands/news.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
+import { cliContext, plainColors } from "./cli-fixtures.js";
 
 describe("news command", () => {
   let program: Command;
@@ -18,25 +19,21 @@ describe("news command", () => {
           authToken: "auth",
           ct0: "ct0",
           cookieHeader: "auth=auth; ct0=ct0",
+          source: null,
         },
         warnings: [],
       }),
       p: (type: string) => `[${type}] `,
-      colors: {
-        accent: (text: string) => text,
-        command: (text: string) => text,
-        muted: (text: string) => text,
-        section: (text: string) => text,
-      },
+      colors: plainColors,
       l: (key: string) => key,
     };
   });
 
   it("requires positive count value", async () => {
-    registerNewsCommand(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerNewsCommand(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -53,10 +50,10 @@ describe("news command", () => {
   });
 
   it("rejects negative count value", async () => {
-    registerNewsCommand(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerNewsCommand(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -73,10 +70,10 @@ describe("news command", () => {
   });
 
   it("rejects non-numeric count value", async () => {
-    registerNewsCommand(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerNewsCommand(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -93,10 +90,10 @@ describe("news command", () => {
   });
 
   it("requires positive tweets-per-item value", async () => {
-    registerNewsCommand(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerNewsCommand(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -113,10 +110,10 @@ describe("news command", () => {
   });
 
   it("rejects negative tweets-per-item value", async () => {
-    registerNewsCommand(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerNewsCommand(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -133,10 +130,10 @@ describe("news command", () => {
   });
 
   it("rejects non-numeric tweets-per-item value", async () => {
-    registerNewsCommand(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerNewsCommand(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -158,14 +155,15 @@ describe("news command", () => {
         authToken: "",
         ct0: "",
         cookieHeader: "",
+        source: null,
       },
       warnings: [],
     });
 
-    registerNewsCommand(program, mockContext as CliContext);
-    const exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    registerNewsCommand(program, cliContext(mockContext));
+    const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: number) => {
       throw new Error(`exit ${code}`);
-    }) as never);
+    });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     try {
@@ -180,7 +178,7 @@ describe("news command", () => {
   });
 
   it("limits related tweets to tweets-per-item in CLI output", async () => {
-    registerNewsCommand(program, mockContext as CliContext);
+    registerNewsCommand(program, cliContext(mockContext));
     const getNewsSpy = vi.spyOn(TwitterClient.prototype, "getNews").mockResolvedValue({
       success: true,
       items: [

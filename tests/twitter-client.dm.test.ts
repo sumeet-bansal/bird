@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 const DM_API_PATH_REGEX = /\/i\/api\/1\.1\/dm\//;
@@ -16,7 +16,7 @@ describe("TwitterClient direct messages", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("parses inbox conversations with users join and epoch-ms timestamps", async () => {

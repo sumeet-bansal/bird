@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, expectFailure, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -80,7 +80,7 @@ describe("TwitterClient getUserTweets", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("fetches and parses user tweets", async () => {
@@ -162,7 +162,7 @@ describe("TwitterClient getUserTweets", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserTweets("12345", 10);
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("HTTP 500");
   });
 });
@@ -238,7 +238,7 @@ describe("TwitterClient getUserTweetsPaged", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("requests only the remaining count", async () => {
@@ -295,7 +295,7 @@ describe("TwitterClient getUserTweetsPaged", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getUserTweetsPaged("12345", 0);
 
-    expect(result.success).toBe(false);
+    expectFailure(result);
     expect(result.error).toContain("Invalid limit");
     expect(mockFetch).not.toHaveBeenCalled();
   });

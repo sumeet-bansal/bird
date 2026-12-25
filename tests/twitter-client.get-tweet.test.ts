@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { mapTweetResult } from "../src/lib/twitter-client-utils.js";
-import { asGraphqlResponse, graphqlResponse, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  graphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -15,7 +21,7 @@ describe("TwitterClient getTweet", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   it("should return tweet data from root tweetResult", async () => {
@@ -379,7 +385,7 @@ describe("TwitterClient quoted tweets", () => {
     root.quoted_status_result = { result: quoted };
 
     const client = new TwitterClient({ cookies: validCookies });
-    const mapped = mapTweetResult(root, (client as { quoteDepth: number }).quoteDepth);
+    const mapped = mapTweetResult(root, privateClient(client).quoteDepth);
 
     expect(mapped?.quotedTweet?.id).toBe("2");
     expect(mapped?.quotedTweet?.quotedTweet).toBeUndefined();
@@ -391,7 +397,7 @@ describe("TwitterClient quoted tweets", () => {
     root.quoted_status_result = { result: quoted };
 
     const client = new TwitterClient({ cookies: validCookies, quoteDepth: 0 });
-    const mapped = mapTweetResult(root, (client as { quoteDepth: number }).quoteDepth);
+    const mapped = mapTweetResult(root, privateClient(client).quoteDepth);
 
     expect(mapped?.quotedTweet).toBeUndefined();
   });
@@ -404,7 +410,7 @@ describe("TwitterClient quoted tweets", () => {
     root.quoted_status_result = { result: quoted1 };
 
     const client = new TwitterClient({ cookies: validCookies, quoteDepth: 2 });
-    const mapped = mapTweetResult(root, (client as { quoteDepth: number }).quoteDepth);
+    const mapped = mapTweetResult(root, privateClient(client).quoteDepth);
 
     expect(mapped?.quotedTweet?.id).toBe("2");
     expect(mapped?.quotedTweet?.quotedTweet?.id).toBe("3");
@@ -422,7 +428,7 @@ describe("TwitterClient quoted tweets", () => {
     };
 
     const client = new TwitterClient({ cookies: validCookies });
-    const mapped = mapTweetResult(root, (client as { quoteDepth: number }).quoteDepth);
+    const mapped = mapTweetResult(root, privateClient(client).quoteDepth);
 
     expect(mapped?.quotedTweet?.id).toBe("2");
   });

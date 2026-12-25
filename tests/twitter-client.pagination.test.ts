@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { graphqlResponse, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  expectFailure,
+  graphqlResponse,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -14,7 +19,7 @@ describe("TwitterClient pagination for thread and replies", () => {
 
   beforeEach(() => {
     mockFetch = vi.fn();
-    global.fetch = mockFetch as unknown as typeof fetch;
+    global.fetch = asFetch(mockFetch);
   });
 
   const makeConversationPayload = (
@@ -174,7 +179,7 @@ describe("TwitterClient pagination for thread and replies", () => {
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.getRepliesPaged("1", { pageDelayMs: 0 });
 
-      expect(result.success).toBe(false);
+      expectFailure(result);
       expect(result.tweets?.length).toBe(2);
       expect(result.error).toContain("500");
       expect(result.nextCursor).toBe("cursor-page-2");

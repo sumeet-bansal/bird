@@ -5,7 +5,7 @@ import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { type ArchivedResponse, archiveResponse } from "../src/lib/response-archive.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 const homeBody = JSON.stringify({ data: { home: { home_timeline_urt: { instructions: [] } } } });
@@ -26,12 +26,14 @@ describe("response archive", () => {
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), "bird-archive-"));
     vi.stubEnv("BIRD_ARCHIVE_DIR", dir);
-    global.fetch = vi.fn().mockImplementation(
-      async () =>
-        new Response(homeBody, {
-          status: 200,
-          headers: { "x-rate-limit-remaining": "42" },
-        }),
+    global.fetch = asFetch(
+      vi.fn().mockImplementation(
+        async () =>
+          new Response(homeBody, {
+            status: 200,
+            headers: { "x-rate-limit-remaining": "42" },
+          }),
+      ),
     );
   });
 
@@ -49,12 +51,12 @@ describe("response archive", () => {
     const files = archivedFiles(dir);
     expect(files.length).toBeGreaterThan(0);
     expect(files[0]).toContain("HomeTimeline");
-    const entry = readEntry(files[0] as string);
+    const entry = readEntry(files[0]);
     expect(entry.body).toBe(homeBody);
     expect(entry.status).toBe(200);
     expect(entry.rateLimit["x-rate-limit-remaining"]).toBe("42");
 
-    const raw = gunzipSync(readFileSync(files[0] as string)).toString("utf8");
+    const raw = gunzipSync(readFileSync(files[0])).toString("utf8");
     expect(raw).not.toContain(validCookies.authToken);
     expect(raw).not.toContain(validCookies.ct0);
   });
@@ -124,13 +126,15 @@ describe("response archive", () => {
         },
       },
     });
-    global.fetch = vi.fn().mockImplementation(async () => new Response(body, { status: 200 }));
+    global.fetch = asFetch(
+      vi.fn().mockImplementation(async () => new Response(body, { status: 200 })),
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getHomeTimeline(1);
 
     expect(result.tweets?.map((t) => t.id)).toEqual(["1"]);
-    expect(readEntry(archivedFiles(dir)[0] as string).body).toContain("promoted-tweet-2-abc");
+    expect(readEntry(archivedFiles(dir)[0]).body).toContain("promoted-tweet-2-abc");
   });
 
   it("is off when configured off", async () => {
