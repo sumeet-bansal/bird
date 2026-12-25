@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient getUserAboutAccount', () => {
+describe("TwitterClient getUserAboutAccount", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -17,7 +17,7 @@ describe('TwitterClient getUserAboutAccount', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  it('returns account information for a valid user', async () => {
+  it("returns account information for a valid user", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -26,11 +26,11 @@ describe('TwitterClient getUserAboutAccount', () => {
           user_result_by_screen_name: {
             result: {
               about_profile: {
-                account_based_in: 'Germany',
-                source: 'Twitter',
+                account_based_in: "Germany",
+                source: "Twitter",
                 created_country_accurate: true,
                 location_accurate: true,
-                learn_more_url: 'https://help.twitter.com/about-account',
+                learn_more_url: "https://help.twitter.com/about-account",
               },
             },
           },
@@ -39,18 +39,18 @@ describe('TwitterClient getUserAboutAccount', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('testuser');
+    const result = await client.getUserAboutAccount("testuser");
 
     expect(result.success).toBe(true);
     expect(result.aboutProfile).toBeDefined();
-    expect(result.aboutProfile?.accountBasedIn).toBe('Germany');
-    expect(result.aboutProfile?.source).toBe('Twitter');
+    expect(result.aboutProfile?.accountBasedIn).toBe("Germany");
+    expect(result.aboutProfile?.source).toBe("Twitter");
     expect(result.aboutProfile?.createdCountryAccurate).toBe(true);
     expect(result.aboutProfile?.locationAccurate).toBe(true);
-    expect(result.aboutProfile?.learnMoreUrl).toBe('https://help.twitter.com/about-account');
+    expect(result.aboutProfile?.learnMoreUrl).toBe("https://help.twitter.com/about-account");
   });
 
-  it('handles username with @ prefix', async () => {
+  it("handles username with @ prefix", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -59,7 +59,7 @@ describe('TwitterClient getUserAboutAccount', () => {
           user_result_by_screen_name: {
             result: {
               about_profile: {
-                account_based_in: 'United States',
+                account_based_in: "United States",
               },
             },
           },
@@ -68,21 +68,21 @@ describe('TwitterClient getUserAboutAccount', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('@testuser');
+    const result = await client.getUserAboutAccount("@testuser");
 
     expect(result.success).toBe(true);
-    expect(result.aboutProfile?.accountBasedIn).toBe('United States');
+    expect(result.aboutProfile?.accountBasedIn).toBe("United States");
   });
 
-  it('returns error for invalid username', async () => {
+  it("returns error for invalid username", async () => {
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('');
+    const result = await client.getUserAboutAccount("");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Invalid username');
+    expect(result.error).toContain("Invalid username");
   });
 
-  it('handles missing about_profile in response', async () => {
+  it("handles missing about_profile in response", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -96,67 +96,67 @@ describe('TwitterClient getUserAboutAccount', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('testuser');
+    const result = await client.getUserAboutAccount("testuser");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Missing about_profile');
+    expect(result.error).toContain("Missing about_profile");
   });
 
-  it('handles GraphQL errors in response', async () => {
+  it("handles GraphQL errors in response", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
       json: async () => ({
-        errors: [{ message: 'User not found' }],
+        errors: [{ message: "User not found" }],
       }),
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('testuser');
+    const result = await client.getUserAboutAccount("testuser");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('User not found');
+    expect(result.error).toContain("User not found");
   });
 
-  it('handles HTTP 404 error', async () => {
+  it("handles HTTP 404 error", async () => {
     mockFetch.mockResolvedValue({
       ok: false,
       status: 404,
-      text: async () => 'Not Found',
+      text: async () => "Not Found",
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('testuser');
+    const result = await client.getUserAboutAccount("testuser");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('HTTP 404');
+    expect(result.error).toContain("HTTP 404");
   });
 
-  it('handles non-404 HTTP errors', async () => {
+  it("handles non-404 HTTP errors", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
       status: 500,
-      text: async () => 'Internal Server Error',
+      text: async () => "Internal Server Error",
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('testuser');
+    const result = await client.getUserAboutAccount("testuser");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('HTTP 500');
+    expect(result.error).toContain("HTTP 500");
   });
 
-  it('handles network errors', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('Network error'));
+  it("handles network errors", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("Network error"));
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('testuser');
+    const result = await client.getUserAboutAccount("testuser");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Network error');
+    expect(result.error).toContain("Network error");
   });
 
-  it('handles partial about_profile data', async () => {
+  it("handles partial about_profile data", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -165,7 +165,7 @@ describe('TwitterClient getUserAboutAccount', () => {
           user_result_by_screen_name: {
             result: {
               about_profile: {
-                account_based_in: 'Japan',
+                account_based_in: "Japan",
                 // Other fields missing
               },
             },
@@ -175,17 +175,17 @@ describe('TwitterClient getUserAboutAccount', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserAboutAccount('testuser');
+    const result = await client.getUserAboutAccount("testuser");
 
     expect(result.success).toBe(true);
-    expect(result.aboutProfile?.accountBasedIn).toBe('Japan');
+    expect(result.aboutProfile?.accountBasedIn).toBe("Japan");
     expect(result.aboutProfile?.source).toBeUndefined();
     expect(result.aboutProfile?.createdCountryAccurate).toBeUndefined();
     expect(result.aboutProfile?.locationAccurate).toBeUndefined();
     expect(result.aboutProfile?.learnMoreUrl).toBeUndefined();
   });
 
-  it('makes proper GraphQL request with correct parameters', async () => {
+  it("makes proper GraphQL request with correct parameters", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -194,7 +194,7 @@ describe('TwitterClient getUserAboutAccount', () => {
           user_result_by_screen_name: {
             result: {
               about_profile: {
-                account_based_in: 'Canada',
+                account_based_in: "Canada",
               },
             },
           },
@@ -203,17 +203,17 @@ describe('TwitterClient getUserAboutAccount', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    await client.getUserAboutAccount('testuser');
+    await client.getUserAboutAccount("testuser");
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
     const [url, options] = mockFetch.mock.calls[0] as [string, RequestInit];
 
-    expect(url).toContain('/AboutAccountQuery?');
-    expect(url).toContain('variables=');
-    expect(url).toContain('testuser');
-    expect(options.method).toBe('GET');
+    expect(url).toContain("/AboutAccountQuery?");
+    expect(url).toContain("variables=");
+    expect(url).toContain("testuser");
+    expect(options.method).toBe("GET");
     expect(options.headers).toMatchObject({
-      'x-csrf-token': 'test_ct0_token',
+      "x-csrf-token": "test_ct0_token",
     });
   });
 });

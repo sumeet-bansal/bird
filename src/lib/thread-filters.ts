@@ -1,4 +1,4 @@
-import type { TweetData, TweetWithMeta } from './twitter-client-types.js';
+import type { TweetData, TweetWithMeta } from "./twitter-client-types.js";
 
 const sortByCreatedAt = (tweets: TweetData[]): TweetData[] =>
   tweets.slice().sort((a, b) => {
@@ -117,23 +117,26 @@ export function filterFullChain(
   return sortByCreatedAt(tweets.filter((tweet) => chainIds.has(tweet.id)));
 }
 
-export function addThreadMetadata(tweet: TweetData, allConversationTweets: TweetData[]): TweetWithMeta {
+export function addThreadMetadata(
+  tweet: TweetData,
+  allConversationTweets: TweetData[],
+): TweetWithMeta {
   const author = tweet.author.username;
   const hasSelfReplies = allConversationTweets.some(
     (candidate) => candidate.inReplyToStatusId === tweet.id && candidate.author.username === author,
   );
 
   const isRoot = !tweet.inReplyToStatusId;
-  let threadPosition: 'root' | 'middle' | 'end' | 'standalone';
+  let threadPosition: "root" | "middle" | "end" | "standalone";
 
   if (isRoot && !hasSelfReplies) {
-    threadPosition = 'standalone';
+    threadPosition = "standalone";
   } else if (isRoot && hasSelfReplies) {
-    threadPosition = 'root';
+    threadPosition = "root";
   } else if (!isRoot && hasSelfReplies) {
-    threadPosition = 'middle';
+    threadPosition = "middle";
   } else {
-    threadPosition = 'end';
+    threadPosition = "end";
   }
 
   return {

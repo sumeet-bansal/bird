@@ -1,8 +1,8 @@
-import { paginateCursor } from './paginate-cursor.js';
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import { buildArticleFeatures, buildArticleFieldToggles } from './twitter-client-features.js';
-import type { PageResult, RawPageHooks } from './twitter-client-page-request.js';
+import { paginateCursor } from "./paginate-cursor.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildArticleFeatures, buildArticleFieldToggles } from "./twitter-client-features.js";
+import type { PageResult, RawPageHooks } from "./twitter-client-page-request.js";
 import {
   buildTweetDetailPageFeatures,
   buildTweetDetailPageFieldToggles,
@@ -10,8 +10,13 @@ import {
   captureGraphqlPage,
   getTweetDetailData,
   pageResultWithoutTransport,
-} from './twitter-client-page-request.js';
-import type { GetTweetResult, GraphqlTweetResult, SearchResult, TweetData } from './twitter-client-types.js';
+} from "./twitter-client-page-request.js";
+import type {
+  GetTweetResult,
+  GraphqlTweetResult,
+  SearchResult,
+  TweetData,
+} from "./twitter-client-types.js";
 import {
   extractArticleText,
   extractCursorFromInstructions,
@@ -19,7 +24,7 @@ import {
   firstText,
   mapTweetResult,
   parseTweetsFromInstructions,
-} from './twitter-client-utils.js';
+} from "./twitter-client-utils.js";
 
 /** Options for tweet fetching methods */
 export interface TweetFetchOptions {
@@ -57,11 +62,6 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
   Base: TBase,
 ): Mixin<TBase, TwitterClientTweetDetailMethods> {
   abstract class TwitterClientTweetDetails extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     private async fetchUserArticlePlainText(
       userId: string,
       tweetId: string,
@@ -90,11 +90,14 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
         fieldToggles: JSON.stringify(buildArticleFieldToggles()),
       });
 
-      const queryId = await this.getQueryId('UserArticlesTweets');
+      const queryId = await this.getQueryId("UserArticlesTweets");
       const url = `${TWITTER_API_BASE}/${queryId}/UserArticlesTweets?${params.toString()}`;
 
       try {
-        const response = await this.fetchWithTimeout(url, { method: 'GET', headers: this.getHeaders() });
+        const response = await this.fetchWithTimeout(url, {
+          method: "GET",
+          headers: this.getHeaders(),
+        });
         if (!response.ok) {
           return {};
         }
@@ -148,16 +151,16 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
     async captureTweetDetailPage(options: CaptureTweetDetailPageOptions): Promise<PageResult> {
       if (!options.requestId) {
         return pageResultWithoutTransport({
-          outcome: 'error',
-          error: 'requestId is required',
-          errorKind: 'invalid_request',
+          outcome: "error",
+          error: "requestId is required",
+          errorKind: "invalid_request",
         });
       }
       if (!options.tweetId) {
         return pageResultWithoutTransport({
-          outcome: 'error',
-          error: 'tweetId is required',
-          errorKind: 'invalid_request',
+          outcome: "error",
+          error: "tweetId is required",
+          errorKind: "invalid_request",
         });
       }
 
@@ -167,14 +170,14 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
           getHeaders: () => this.getHeaders(),
           refreshQueryIds: () => this.refreshQueryIds(),
         },
-        operation: 'TweetDetail',
+        operation: "TweetDetail",
         requestId: options.requestId,
         getQueryIds: () => this.getTweetDetailQueryIds(),
         buildVariables: () => buildTweetDetailPageVariables(options.tweetId, options.cursor),
         buildFeatures: () => buildTweetDetailPageFeatures(),
         fieldToggles: () => buildTweetDetailPageFieldToggles(),
         allowPostFallback: true,
-        featureSetName: 'tweetDetail',
+        featureSetName: "tweetDetail",
         beforeAttempt: options.beforeAttempt,
         onResponse: options.onResponse,
       });
@@ -210,19 +213,20 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
         tweetId,
         cursor,
       });
-      if (page.outcome !== 'ok') {
-        return { success: false, error: page.error ?? 'Unknown error fetching tweet detail' };
+      if (page.outcome !== "ok") {
+        return { success: false, error: page.error ?? "Unknown error fetching tweet detail" };
       }
       if (page.envelope === undefined && page.response?.status === 200) {
-        return { success: false, error: 'Invalid JSON' };
+        return { success: false, error: "Invalid JSON" };
       }
       const envelope = page.envelope as { errors?: Array<{ message: string }> } | undefined;
       const data = getTweetDetailData(page.envelope);
       const hasUsableData = Boolean(
-        data.tweetResult?.result || data.threaded_conversation_with_injections_v2?.instructions?.length,
+        data.tweetResult?.result ||
+        data.threaded_conversation_with_injections_v2?.instructions?.length,
       );
       if (envelope?.errors && envelope.errors.length > 0 && !hasUsableData) {
-        return { success: false, error: envelope.errors.map((entry) => entry.message).join(', ') };
+        return { success: false, error: envelope.errors.map((entry) => entry.message).join(", ") };
       }
       return {
         success: true,
@@ -256,42 +260,35 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       }
 
       const tweetResult =
-        (response.data.tweetResult as { result?: GraphqlTweetResult } | undefined)?.result ??
+        response.data.tweetResult?.result ??
         findTweetInInstructions(
-          response.data.threaded_conversation_with_injections_v2?.instructions as
-            | Array<{
-                entries?: Array<{
-                  content?: {
-                    itemContent?: {
-                      tweet_results?: {
-                        result?: GraphqlTweetResult;
-                      };
-                    };
-                  };
-                }>;
-              }>
-            | undefined,
+          response.data.threaded_conversation_with_injections_v2?.instructions,
           tweetId,
         );
 
       const mapped = mapTweetResult(tweetResult, { quoteDepth: this.quoteDepth, includeRaw });
       if (mapped) {
         if (tweetResult?.article) {
-          const title = firstText(tweetResult.article.article_results?.result?.title, tweetResult.article.title);
+          const title = firstText(
+            tweetResult.article.article_results?.result?.title,
+            tweetResult.article.title,
+          );
           const articleText = extractArticleText(tweetResult);
           if (title && (!articleText || articleText.trim() === title.trim())) {
             const userId = tweetResult.core?.user_results?.result?.rest_id;
             if (userId) {
               const fallback = await this.fetchUserArticlePlainText(userId, tweetId);
               if (fallback.plainText) {
-                mapped.text = fallback.title ? `${fallback.title}\n\n${fallback.plainText}` : fallback.plainText;
+                mapped.text = fallback.title
+                  ? `${fallback.title}\n\n${fallback.plainText}`
+                  : fallback.plainText;
               }
             }
           }
         }
         return { success: true, tweet: mapped };
       }
-      return { success: false, error: 'Tweet not found in response' };
+      return { success: false, error: "Tweet not found in response" };
     }
 
     /**
@@ -305,7 +302,10 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       }
 
       const instructions = response.data.threaded_conversation_with_injections_v2?.instructions;
-      const tweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
+      const tweets = parseTweetsFromInstructions(instructions, {
+        quoteDepth: this.quoteDepth,
+        includeRaw,
+      });
       const replies = tweets.filter((tweet) => tweet.inReplyToStatusId === tweetId);
 
       return { success: true, tweets: replies };
@@ -322,7 +322,10 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       }
 
       const instructions = response.data.threaded_conversation_with_injections_v2?.instructions;
-      const tweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
+      const tweets = parseTweetsFromInstructions(instructions, {
+        quoteDepth: this.quoteDepth,
+        includeRaw,
+      });
 
       const target = tweets.find((t) => t.id === tweetId);
       const rootId = target?.conversationId || tweetId;
@@ -340,7 +343,10 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
     /**
      * Get replies to a tweet with pagination support
      */
-    async getRepliesPaged(tweetId: string, options: TweetDetailPaginationOptions = {}): Promise<SearchResult> {
+    async getRepliesPaged(
+      tweetId: string,
+      options: TweetDetailPaginationOptions = {},
+    ): Promise<SearchResult> {
       const { includeRaw = false, maxPages, pageDelayMs = 1000 } = options;
 
       const result = await paginateCursor<TweetData>({
@@ -356,7 +362,10 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
           }
 
           const instructions = response.data.threaded_conversation_with_injections_v2?.instructions;
-          const tweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
+          const tweets = parseTweetsFromInstructions(instructions, {
+            quoteDepth: this.quoteDepth,
+            includeRaw,
+          });
           const replies = tweets.filter((tweet) => tweet.inReplyToStatusId === tweetId);
           const pageCursor = extractCursorFromInstructions(instructions);
 
@@ -369,7 +378,12 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       }
 
       if (result.items) {
-        return { success: false, tweets: result.items, nextCursor: result.nextCursor, error: result.error };
+        return {
+          success: false,
+          tweets: result.items,
+          nextCursor: result.nextCursor,
+          error: result.error,
+        };
       }
 
       return { success: false, error: result.error };
@@ -378,7 +392,10 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
     /**
      * Get full conversation thread with pagination support
      */
-    async getThreadPaged(tweetId: string, options: TweetDetailPaginationOptions = {}): Promise<SearchResult> {
+    async getThreadPaged(
+      tweetId: string,
+      options: TweetDetailPaginationOptions = {},
+    ): Promise<SearchResult> {
       const { includeRaw = false, maxPages, pageDelayMs = 1000 } = options;
       let rootId: string | undefined;
 
@@ -395,7 +412,10 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
           }
 
           const instructions = response.data.threaded_conversation_with_injections_v2?.instructions;
-          const tweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
+          const tweets = parseTweetsFromInstructions(instructions, {
+            quoteDepth: this.quoteDepth,
+            includeRaw,
+          });
 
           if (!rootId) {
             const target = tweets.find((t) => t.id === tweetId);
@@ -420,7 +440,12 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       }
 
       if (result.items) {
-        return { success: false, tweets: sortedTweets, nextCursor: result.nextCursor, error: result.error };
+        return {
+          success: false,
+          tweets: sortedTweets,
+          nextCursor: result.nextCursor,
+          error: result.error,
+        };
       }
 
       return { success: false, error: result.error };

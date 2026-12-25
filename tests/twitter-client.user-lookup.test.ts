@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient getUserIdByUsername', () => {
+describe("TwitterClient getUserIdByUsername", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -17,7 +17,7 @@ describe('TwitterClient getUserIdByUsername', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  it('resolves username to userId via GraphQL', async () => {
+  it("resolves username to userId via GraphQL", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -25,11 +25,11 @@ describe('TwitterClient getUserIdByUsername', () => {
         data: {
           user: {
             result: {
-              __typename: 'User',
-              rest_id: '12345',
+              __typename: "User",
+              rest_id: "12345",
               legacy: {
-                screen_name: 'testuser',
-                name: 'Test User',
+                screen_name: "testuser",
+                name: "Test User",
               },
             },
           },
@@ -38,15 +38,15 @@ describe('TwitterClient getUserIdByUsername', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserIdByUsername('@testuser');
+    const result = await client.getUserIdByUsername("@testuser");
 
     expect(result.success).toBe(true);
-    expect(result.userId).toBe('12345');
-    expect(result.username).toBe('testuser');
-    expect(result.name).toBe('Test User');
+    expect(result.userId).toBe("12345");
+    expect(result.username).toBe("testuser");
+    expect(result.name).toBe("Test User");
   });
 
-  it('handles username without @ prefix', async () => {
+  it("handles username without @ prefix", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -54,11 +54,11 @@ describe('TwitterClient getUserIdByUsername', () => {
         data: {
           user: {
             result: {
-              __typename: 'User',
-              rest_id: '67890',
+              __typename: "User",
+              rest_id: "67890",
               legacy: {
-                screen_name: 'anotheruser',
-                name: 'Another User',
+                screen_name: "anotheruser",
+                name: "Another User",
               },
             },
           },
@@ -67,43 +67,43 @@ describe('TwitterClient getUserIdByUsername', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserIdByUsername('anotheruser');
+    const result = await client.getUserIdByUsername("anotheruser");
 
     expect(result.success).toBe(true);
-    expect(result.userId).toBe('67890');
+    expect(result.userId).toBe("67890");
   });
 
-  it('returns error for invalid username format', async () => {
+  it("returns error for invalid username format", async () => {
     const client = new TwitterClient({ cookies: validCookies });
 
-    const result = await client.getUserIdByUsername('invalid handle with spaces');
+    const result = await client.getUserIdByUsername("invalid handle with spaces");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Invalid username');
+    expect(result.error).toContain("Invalid username");
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('returns error for empty username', async () => {
+  it("returns error for empty username", async () => {
     const client = new TwitterClient({ cookies: validCookies });
 
-    const result = await client.getUserIdByUsername('');
+    const result = await client.getUserIdByUsername("");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Invalid username');
+    expect(result.error).toContain("Invalid username");
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('returns error for username exceeding 15 characters', async () => {
+  it("returns error for username exceeding 15 characters", async () => {
     const client = new TwitterClient({ cookies: validCookies });
 
-    const result = await client.getUserIdByUsername('thisusernameiswaytoolong');
+    const result = await client.getUserIdByUsername("thisusernameiswaytoolong");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Invalid username');
+    expect(result.error).toContain("Invalid username");
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('returns error when user is unavailable', async () => {
+  it("returns error when user is unavailable", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -111,7 +111,7 @@ describe('TwitterClient getUserIdByUsername', () => {
         data: {
           user: {
             result: {
-              __typename: 'UserUnavailable',
+              __typename: "UserUnavailable",
             },
           },
         },
@@ -119,23 +119,23 @@ describe('TwitterClient getUserIdByUsername', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserIdByUsername('suspended');
+    const result = await client.getUserIdByUsername("suspended");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('not found or unavailable');
+    expect(result.error).toContain("not found or unavailable");
   });
 
-  it('retries with fallback query IDs on 404', async () => {
+  it("retries with fallback query IDs on 404", async () => {
     mockFetch
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
-        text: async () => 'Not found',
+        text: async () => "Not found",
       })
       .mockResolvedValueOnce({
         ok: false,
         status: 404,
-        text: async () => 'Not found',
+        text: async () => "Not found",
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -144,11 +144,11 @@ describe('TwitterClient getUserIdByUsername', () => {
           data: {
             user: {
               result: {
-                __typename: 'User',
-                rest_id: '99999',
+                __typename: "User",
+                rest_id: "99999",
                 legacy: {
-                  screen_name: 'founduser',
-                  name: 'Found User',
+                  screen_name: "founduser",
+                  name: "Found User",
                 },
               },
             },
@@ -157,10 +157,10 @@ describe('TwitterClient getUserIdByUsername', () => {
       });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserIdByUsername('founduser');
+    const result = await client.getUserIdByUsername("founduser");
 
     expect(result.success).toBe(true);
-    expect(result.userId).toBe('99999');
+    expect(result.userId).toBe("99999");
     expect(mockFetch).toHaveBeenCalledTimes(3);
   });
 });

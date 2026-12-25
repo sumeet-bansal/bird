@@ -1,6 +1,6 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE, TWITTER_GRAPHQL_POST_URL } from './twitter-client-constants.js';
-import type { BookmarkMutationResult } from './twitter-client-types.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE, TWITTER_GRAPHQL_POST_URL } from "./twitter-client-constants.js";
+import type { BookmarkMutationResult } from "./twitter-client-types.js";
 
 export interface TwitterClientBookmarkMethods {
   unbookmark(tweetId: string): Promise<BookmarkMutationResult>;
@@ -10,19 +10,17 @@ export function withBookmarks<TBase extends AbstractConstructor<TwitterClientBas
   Base: TBase,
 ): Mixin<TBase, TwitterClientBookmarkMethods> {
   abstract class TwitterClientBookmarks extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     async unbookmark(tweetId: string): Promise<BookmarkMutationResult> {
       // TODO: verify if DeleteBookmark requires client user ID or additional payload fields; add ensureClientUserId() if needed (needs live API test).
       const variables = { tweet_id: tweetId };
-      let queryId = await this.getQueryId('DeleteBookmark');
+      let queryId = await this.getQueryId("DeleteBookmark");
       let urlWithOperation = `${TWITTER_API_BASE}/${queryId}/DeleteBookmark`;
 
       const buildBody = () => JSON.stringify({ variables, queryId });
-      const buildHeaders = () => ({ ...this.getHeaders(), referer: `https://x.com/i/status/${tweetId}` });
+      const buildHeaders = () => ({
+        ...this.getHeaders(),
+        referer: `https://x.com/i/status/${tweetId}`,
+      });
       let body = buildBody();
 
       const parseResponse = async (response: Response): Promise<BookmarkMutationResult> => {
@@ -33,7 +31,7 @@ export function withBookmarks<TBase extends AbstractConstructor<TwitterClientBas
 
         const data = (await response.json()) as { errors?: Array<{ message: string }> };
         if (data.errors && data.errors.length > 0) {
-          return { success: false, error: data.errors.map((e) => e.message).join(', ') };
+          return { success: false, error: data.errors.map((e) => e.message).join(", ") };
         }
 
         return { success: true };
@@ -41,26 +39,26 @@ export function withBookmarks<TBase extends AbstractConstructor<TwitterClientBas
 
       try {
         let response = await this.fetchWithTimeout(urlWithOperation, {
-          method: 'POST',
+          method: "POST",
           headers: buildHeaders(),
           body,
         });
 
         if (response.status === 404) {
           await this.refreshQueryIds();
-          queryId = await this.getQueryId('DeleteBookmark');
+          queryId = await this.getQueryId("DeleteBookmark");
           urlWithOperation = `${TWITTER_API_BASE}/${queryId}/DeleteBookmark`;
           body = buildBody();
 
           response = await this.fetchWithTimeout(urlWithOperation, {
-            method: 'POST',
+            method: "POST",
             headers: buildHeaders(),
             body,
           });
 
           if (response.status === 404) {
             const retry = await this.fetchWithTimeout(TWITTER_GRAPHQL_POST_URL, {
-              method: 'POST',
+              method: "POST",
               headers: buildHeaders(),
               body,
             });

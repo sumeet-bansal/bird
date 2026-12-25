@@ -1,8 +1,8 @@
 // ABOUTME: Tests for paginated list timeline fetches.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { type TwitterClientPrivate, validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { type TwitterClientPrivate, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -11,7 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient lists pagination (continued)', () => {
+describe("TwitterClient lists pagination (continued)", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -19,7 +19,7 @@ describe('TwitterClient lists pagination (continued)', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  it('resumes from cursor', async () => {
+  it("resumes from cursor", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -36,20 +36,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                           itemContent: {
                             tweet_results: {
                               result: {
-                                rest_id: 'tweet-resumed',
+                                rest_id: "tweet-resumed",
                                 legacy: {
-                                  full_text: 'Resumed tweet',
-                                  created_at: '2024-01-01T00:00:00Z',
+                                  full_text: "Resumed tweet",
+                                  created_at: "2024-01-01T00:00:00Z",
                                   reply_count: 0,
                                   retweet_count: 0,
                                   favorite_count: 0,
-                                  conversation_id_str: 'tweet-resumed',
+                                  conversation_id_str: "tweet-resumed",
                                 },
                                 core: {
                                   user_results: {
                                     result: {
-                                      rest_id: 'u1',
-                                      legacy: { screen_name: 'user1', name: 'User 1' },
+                                      rest_id: "u1",
+                                      legacy: { screen_name: "user1", name: "User 1" },
                                     },
                                   },
                                 },
@@ -70,20 +70,20 @@ describe('TwitterClient lists pagination (continued)', () => {
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = client as unknown as TwitterClientPrivate;
-    clientPrivate.getListTimelineQueryIds = async () => ['test'];
+    clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
-    const result = await client.getAllListTimeline('1234567890', { cursor: 'resume-cursor' });
+    const result = await client.getAllListTimeline("1234567890", { cursor: "resume-cursor" });
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
-    expect(result.tweets?.[0].id).toBe('tweet-resumed');
+    expect(result.tweets?.[0].id).toBe("tweet-resumed");
 
     // Verify cursor was passed in the request
     const callUrl = (mockFetch.mock.calls[0] as [string])[0];
-    expect(callUrl).toContain('resume-cursor');
+    expect(callUrl).toContain("resume-cursor");
   });
 
-  it('deduplicates tweets across pages', async () => {
+  it("deduplicates tweets across pages", async () => {
     mockFetch
       .mockResolvedValueOnce({
         ok: true,
@@ -101,20 +101,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                             itemContent: {
                               tweet_results: {
                                 result: {
-                                  rest_id: 'duplicate-tweet',
+                                  rest_id: "duplicate-tweet",
                                   legacy: {
-                                    full_text: 'Duplicate',
-                                    created_at: '2024-01-01T00:00:00Z',
+                                    full_text: "Duplicate",
+                                    created_at: "2024-01-01T00:00:00Z",
                                     reply_count: 0,
                                     retweet_count: 0,
                                     favorite_count: 0,
-                                    conversation_id_str: 'duplicate-tweet',
+                                    conversation_id_str: "duplicate-tweet",
                                   },
                                   core: {
                                     user_results: {
                                       result: {
-                                        rest_id: 'u1',
-                                        legacy: { screen_name: 'user1', name: 'User 1' },
+                                        rest_id: "u1",
+                                        legacy: { screen_name: "user1", name: "User 1" },
                                       },
                                     },
                                   },
@@ -125,8 +125,8 @@ describe('TwitterClient lists pagination (continued)', () => {
                         },
                         {
                           content: {
-                            cursorType: 'Bottom',
-                            value: 'cursor-page-2',
+                            cursorType: "Bottom",
+                            value: "cursor-page-2",
                           },
                         },
                       ],
@@ -154,20 +154,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                             itemContent: {
                               tweet_results: {
                                 result: {
-                                  rest_id: 'duplicate-tweet',
+                                  rest_id: "duplicate-tweet",
                                   legacy: {
-                                    full_text: 'Duplicate',
-                                    created_at: '2024-01-01T00:00:00Z',
+                                    full_text: "Duplicate",
+                                    created_at: "2024-01-01T00:00:00Z",
                                     reply_count: 0,
                                     retweet_count: 0,
                                     favorite_count: 0,
-                                    conversation_id_str: 'duplicate-tweet',
+                                    conversation_id_str: "duplicate-tweet",
                                   },
                                   core: {
                                     user_results: {
                                       result: {
-                                        rest_id: 'u1',
-                                        legacy: { screen_name: 'user1', name: 'User 1' },
+                                        rest_id: "u1",
+                                        legacy: { screen_name: "user1", name: "User 1" },
                                       },
                                     },
                                   },
@@ -181,20 +181,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                             itemContent: {
                               tweet_results: {
                                 result: {
-                                  rest_id: 'unique-tweet',
+                                  rest_id: "unique-tweet",
                                   legacy: {
-                                    full_text: 'Unique',
-                                    created_at: '2024-01-02T00:00:00Z',
+                                    full_text: "Unique",
+                                    created_at: "2024-01-02T00:00:00Z",
                                     reply_count: 0,
                                     retweet_count: 0,
                                     favorite_count: 0,
-                                    conversation_id_str: 'unique-tweet',
+                                    conversation_id_str: "unique-tweet",
                                   },
                                   core: {
                                     user_results: {
                                       result: {
-                                        rest_id: 'u2',
-                                        legacy: { screen_name: 'user2', name: 'User 2' },
+                                        rest_id: "u2",
+                                        legacy: { screen_name: "user2", name: "User 2" },
                                       },
                                     },
                                   },
@@ -215,17 +215,17 @@ describe('TwitterClient lists pagination (continued)', () => {
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = client as unknown as TwitterClientPrivate;
-    clientPrivate.getListTimelineQueryIds = async () => ['test'];
+    clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
-    const result = await client.getAllListTimeline('1234567890');
+    const result = await client.getAllListTimeline("1234567890");
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(2);
-    expect(result.tweets?.[0].id).toBe('duplicate-tweet');
-    expect(result.tweets?.[1].id).toBe('unique-tweet');
+    expect(result.tweets?.[0].id).toBe("duplicate-tweet");
+    expect(result.tweets?.[1].id).toBe("unique-tweet");
   });
 
-  it('stops when a page only returns duplicates', async () => {
+  it("stops when a page only returns duplicates", async () => {
     mockFetch
       .mockResolvedValueOnce({
         ok: true,
@@ -243,20 +243,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                             itemContent: {
                               tweet_results: {
                                 result: {
-                                  rest_id: 'dup',
+                                  rest_id: "dup",
                                   legacy: {
-                                    full_text: 'Duplicate',
-                                    created_at: '2024-01-01T00:00:00Z',
+                                    full_text: "Duplicate",
+                                    created_at: "2024-01-01T00:00:00Z",
                                     reply_count: 0,
                                     retweet_count: 0,
                                     favorite_count: 0,
-                                    conversation_id_str: 'dup',
+                                    conversation_id_str: "dup",
                                   },
                                   core: {
                                     user_results: {
                                       result: {
-                                        rest_id: 'u1',
-                                        legacy: { screen_name: 'user1', name: 'User 1' },
+                                        rest_id: "u1",
+                                        legacy: { screen_name: "user1", name: "User 1" },
                                       },
                                     },
                                   },
@@ -267,8 +267,8 @@ describe('TwitterClient lists pagination (continued)', () => {
                         },
                         {
                           content: {
-                            cursorType: 'Bottom',
-                            value: 'cursor-page-2',
+                            cursorType: "Bottom",
+                            value: "cursor-page-2",
                           },
                         },
                       ],
@@ -296,20 +296,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                             itemContent: {
                               tweet_results: {
                                 result: {
-                                  rest_id: 'dup',
+                                  rest_id: "dup",
                                   legacy: {
-                                    full_text: 'Duplicate',
-                                    created_at: '2024-01-02T00:00:00Z',
+                                    full_text: "Duplicate",
+                                    created_at: "2024-01-02T00:00:00Z",
                                     reply_count: 0,
                                     retweet_count: 0,
                                     favorite_count: 0,
-                                    conversation_id_str: 'dup',
+                                    conversation_id_str: "dup",
                                   },
                                   core: {
                                     user_results: {
                                       result: {
-                                        rest_id: 'u1',
-                                        legacy: { screen_name: 'user1', name: 'User 1' },
+                                        rest_id: "u1",
+                                        legacy: { screen_name: "user1", name: "User 1" },
                                       },
                                     },
                                   },
@@ -320,8 +320,8 @@ describe('TwitterClient lists pagination (continued)', () => {
                         },
                         {
                           content: {
-                            cursorType: 'Bottom',
-                            value: 'cursor-page-3',
+                            cursorType: "Bottom",
+                            value: "cursor-page-3",
                           },
                         },
                       ],
@@ -336,9 +336,9 @@ describe('TwitterClient lists pagination (continued)', () => {
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = client as unknown as TwitterClientPrivate;
-    clientPrivate.getListTimelineQueryIds = async () => ['test'];
+    clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
-    const result = await client.getAllListTimeline('1234567890');
+    const result = await client.getAllListTimeline("1234567890");
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
@@ -346,7 +346,7 @@ describe('TwitterClient lists pagination (continued)', () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
-  it('stops when no cursor is returned', async () => {
+  it("stops when no cursor is returned", async () => {
     mockFetch
       .mockResolvedValueOnce({
         ok: true,
@@ -364,20 +364,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                             itemContent: {
                               tweet_results: {
                                 result: {
-                                  rest_id: 'tweet1',
+                                  rest_id: "tweet1",
                                   legacy: {
-                                    full_text: 'Page 1',
-                                    created_at: '2024-01-01T00:00:00Z',
+                                    full_text: "Page 1",
+                                    created_at: "2024-01-01T00:00:00Z",
                                     reply_count: 0,
                                     retweet_count: 0,
                                     favorite_count: 0,
-                                    conversation_id_str: 'tweet1',
+                                    conversation_id_str: "tweet1",
                                   },
                                   core: {
                                     user_results: {
                                       result: {
-                                        rest_id: 'u1',
-                                        legacy: { screen_name: 'user1', name: 'User 1' },
+                                        rest_id: "u1",
+                                        legacy: { screen_name: "user1", name: "User 1" },
                                       },
                                     },
                                   },
@@ -388,8 +388,8 @@ describe('TwitterClient lists pagination (continued)', () => {
                         },
                         {
                           content: {
-                            cursorType: 'Bottom',
-                            value: 'cursor-page-2',
+                            cursorType: "Bottom",
+                            value: "cursor-page-2",
                           },
                         },
                       ],
@@ -417,20 +417,20 @@ describe('TwitterClient lists pagination (continued)', () => {
                             itemContent: {
                               tweet_results: {
                                 result: {
-                                  rest_id: 'tweet2',
+                                  rest_id: "tweet2",
                                   legacy: {
-                                    full_text: 'Last page',
-                                    created_at: '2024-01-02T00:00:00Z',
+                                    full_text: "Last page",
+                                    created_at: "2024-01-02T00:00:00Z",
                                     reply_count: 0,
                                     retweet_count: 0,
                                     favorite_count: 0,
-                                    conversation_id_str: 'tweet2',
+                                    conversation_id_str: "tweet2",
                                   },
                                   core: {
                                     user_results: {
                                       result: {
-                                        rest_id: 'u2',
-                                        legacy: { screen_name: 'user2', name: 'User 2' },
+                                        rest_id: "u2",
+                                        legacy: { screen_name: "user2", name: "User 2" },
                                       },
                                     },
                                   },
@@ -451,9 +451,9 @@ describe('TwitterClient lists pagination (continued)', () => {
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = client as unknown as TwitterClientPrivate;
-    clientPrivate.getListTimelineQueryIds = async () => ['test'];
+    clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
-    const result = await client.getAllListTimeline('1234567890');
+    const result = await client.getAllListTimeline("1234567890");
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(2);

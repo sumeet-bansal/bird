@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { graphqlResponse, validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { graphqlResponse, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient conversation helpers', () => {
+describe("TwitterClient conversation helpers", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -28,16 +28,20 @@ describe('TwitterClient conversation helpers', () => {
                   itemContent: {
                     tweet_results: {
                       result: {
-                        rest_id: '1',
+                        rest_id: "1",
                         legacy: {
-                          full_text: 'root',
-                          created_at: '2024-01-01T00:00:00Z',
+                          full_text: "root",
+                          created_at: "2024-01-01T00:00:00Z",
                           reply_count: 0,
                           retweet_count: 0,
                           favorite_count: 0,
-                          conversation_id_str: '1',
+                          conversation_id_str: "1",
                         },
-                        core: { user_results: { result: { legacy: { screen_name: 'root', name: 'Root' } } } },
+                        core: {
+                          user_results: {
+                            result: { legacy: { screen_name: "root", name: "Root" } },
+                          },
+                        },
                       },
                     },
                   },
@@ -48,17 +52,21 @@ describe('TwitterClient conversation helpers', () => {
                   itemContent: {
                     tweet_results: {
                       result: {
-                        rest_id: '2',
+                        rest_id: "2",
                         legacy: {
-                          full_text: 'child reply',
-                          created_at: '2024-01-02T00:00:00Z',
+                          full_text: "child reply",
+                          created_at: "2024-01-02T00:00:00Z",
                           reply_count: 0,
                           retweet_count: 0,
                           favorite_count: 0,
-                          conversation_id_str: '1',
-                          in_reply_to_status_id_str: '1',
+                          conversation_id_str: "1",
+                          in_reply_to_status_id_str: "1",
                         },
-                        core: { user_results: { result: { legacy: { screen_name: 'child', name: 'Child' } } } },
+                        core: {
+                          user_results: {
+                            result: { legacy: { screen_name: "child", name: "Child" } },
+                          },
+                        },
                       },
                     },
                   },
@@ -71,37 +79,37 @@ describe('TwitterClient conversation helpers', () => {
     },
   });
 
-  it('getReplies returns only replies to tweet', async () => {
+  it("getReplies returns only replies to tweet", async () => {
     mockFetch.mockResolvedValue(graphqlResponse(makeConversationPayload()));
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getReplies('1');
+    const result = await client.getReplies("1");
 
     expect(result.success).toBe(true);
     expect(result.tweets?.length).toBe(1);
-    expect(result.tweets?.[0].id).toBe('2');
+    expect(result.tweets?.[0].id).toBe("2");
   });
 
-  it('getThread returns sorted thread by createdAt', async () => {
+  it("getThread returns sorted thread by createdAt", async () => {
     const payload = makeConversationPayload();
     // swap dates to verify sorting
     const legacy =
-      payload.data.threaded_conversation_with_injections_v2.instructions[0]?.entries?.[0]?.content?.itemContent
-        ?.tweet_results?.result?.legacy;
+      payload.data.threaded_conversation_with_injections_v2.instructions[0]?.entries?.[0]?.content
+        ?.itemContent?.tweet_results?.result?.legacy;
     if (legacy) {
-      legacy.created_at = '2024-01-03T00:00:00Z';
+      legacy.created_at = "2024-01-03T00:00:00Z";
     }
 
     mockFetch.mockResolvedValue(graphqlResponse(payload));
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getThread('2');
+    const result = await client.getThread("2");
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.map((t) => t.id)).toEqual(['2', '1']); // sorted by createdAt asc
+    expect(result.tweets?.map((t) => t.id)).toEqual(["2", "1"]); // sorted by createdAt asc
   });
 
-  it('getThread includes tweets from timeline module items', async () => {
+  it("getThread includes tweets from timeline module items", async () => {
     const payload = makeConversationPayload();
     payload.data.threaded_conversation_with_injections_v2.instructions[0]?.entries?.push({
       content: {
@@ -111,18 +119,20 @@ describe('TwitterClient conversation helpers', () => {
               itemContent: {
                 tweet_results: {
                   result: {
-                    rest_id: '3',
+                    rest_id: "3",
                     legacy: {
-                      full_text: 'nested reply',
-                      created_at: '2024-01-04T00:00:00Z',
+                      full_text: "nested reply",
+                      created_at: "2024-01-04T00:00:00Z",
                       reply_count: 0,
                       retweet_count: 0,
                       favorite_count: 0,
-                      conversation_id_str: '1',
-                      in_reply_to_status_id_str: '1',
+                      conversation_id_str: "1",
+                      in_reply_to_status_id_str: "1",
                     },
                     core: {
-                      user_results: { result: { legacy: { screen_name: 'nested', name: 'Nested' } } },
+                      user_results: {
+                        result: { legacy: { screen_name: "nested", name: "Nested" } },
+                      },
                     },
                   },
                 },
@@ -136,23 +146,23 @@ describe('TwitterClient conversation helpers', () => {
     mockFetch.mockResolvedValue(graphqlResponse(payload));
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getThread('1');
+    const result = await client.getThread("1");
 
     expect(result.success).toBe(true);
-    expect(result.tweets?.map((t) => t.id)).toEqual(['1', '2', '3']);
+    expect(result.tweets?.map((t) => t.id)).toEqual(["1", "2", "3"]);
   });
 
-  it('propagates fetchTweetDetail errors', async () => {
+  it("propagates fetchTweetDetail errors", async () => {
     mockFetch.mockResolvedValue({
       ok: false,
       status: 500,
-      text: async () => 'oops',
+      text: async () => "oops",
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getThread('1');
+    const result = await client.getThread("1");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('HTTP 500');
+    expect(result.error).toContain("HTTP 500");
   });
 });

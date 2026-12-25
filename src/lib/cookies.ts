@@ -3,7 +3,7 @@
  * Delegates to @steipete/sweet-cookie for Safari/Chrome/Firefox reads.
  */
 
-import { getCookies } from '@steipete/sweet-cookie';
+import { getCookies } from "@steipete/sweet-cookie";
 
 export interface TwitterCookies {
   authToken: string | null;
@@ -17,15 +17,15 @@ export interface CookieExtractionResult {
   warnings: string[];
 }
 
-export type CookieSource = 'safari' | 'chrome' | 'firefox';
+export type CookieSource = "safari" | "chrome" | "firefox";
 
-const TWITTER_COOKIE_NAMES = ['auth_token', 'ct0'] as const;
-const TWITTER_URL = 'https://x.com/';
-const TWITTER_ORIGINS: string[] = ['https://x.com/', 'https://twitter.com/'];
+const TWITTER_COOKIE_NAMES = ["auth_token", "ct0"] as const;
+const TWITTER_URL = "https://x.com/";
+const TWITTER_ORIGINS: string[] = ["https://x.com/", "https://twitter.com/"];
 const DEFAULT_COOKIE_TIMEOUT_MS = 30_000;
 
 function normalizeValue(value: unknown): string | null {
-  if (typeof value !== 'string') {
+  if (typeof value !== "string") {
     return null;
   }
   const trimmed = value.trim();
@@ -40,7 +40,11 @@ function buildEmpty(): TwitterCookies {
   return { authToken: null, ct0: null, cookieHeader: null, source: null };
 }
 
-function readEnvCookie(cookies: TwitterCookies, keys: readonly string[], field: 'authToken' | 'ct0'): void {
+function readEnvCookie(
+  cookies: TwitterCookies,
+  keys: readonly string[],
+  field: "authToken" | "ct0",
+): void {
   if (cookies[field]) {
     return;
   }
@@ -64,34 +68,34 @@ function resolveSources(cookieSource?: CookieSource | CookieSource[]): CookieSou
   if (cookieSource) {
     return [cookieSource];
   }
-  return ['safari', 'chrome', 'firefox'];
+  return ["safari", "chrome", "firefox"];
 }
 
 function labelForSource(source: CookieSource, profile?: string): string {
-  if (source === 'safari') {
-    return 'Safari';
+  if (source === "safari") {
+    return "Safari";
   }
-  if (source === 'chrome') {
-    return profile ? `Chrome profile "${profile}"` : 'Chrome default profile';
+  if (source === "chrome") {
+    return profile ? `Chrome profile "${profile}"` : "Chrome default profile";
   }
-  return profile ? `Firefox profile "${profile}"` : 'Firefox default profile';
+  return profile ? `Firefox profile "${profile}"` : "Firefox default profile";
 }
 
 function pickCookieValue(
   cookies: Array<{ name?: string; value?: string; domain?: string }>,
   name: (typeof TWITTER_COOKIE_NAMES)[number],
 ): string | null {
-  const matches = cookies.filter((c) => c?.name === name && typeof c.value === 'string');
+  const matches = cookies.filter((c) => c?.name === name && typeof c.value === "string");
   if (matches.length === 0) {
     return null;
   }
 
-  const preferred = matches.find((c) => (c.domain ?? '').endsWith('x.com'));
+  const preferred = matches.find((c) => (c.domain ?? "").endsWith("x.com"));
   if (preferred?.value) {
     return preferred.value;
   }
 
-  const twitter = matches.find((c) => (c.domain ?? '').endsWith('twitter.com'));
+  const twitter = matches.find((c) => (c.domain ?? "").endsWith("twitter.com"));
   if (twitter?.value) {
     return twitter.value;
   }
@@ -113,15 +117,15 @@ async function readTwitterCookiesFromBrowser(options: {
     origins: TWITTER_ORIGINS,
     names: [...TWITTER_COOKIE_NAMES],
     browsers: [options.source],
-    mode: 'merge',
+    mode: "merge",
     chromeProfile: options.chromeProfile,
     firefoxProfile: options.firefoxProfile,
     timeoutMs: options.cookieTimeoutMs,
   });
   warnings.push(...providerWarnings);
 
-  const authToken = pickCookieValue(cookies, 'auth_token');
-  const ct0 = pickCookieValue(cookies, 'ct0');
+  const authToken = pickCookieValue(cookies, "auth_token");
+  const ct0 = pickCookieValue(cookies, "ct0");
   if (authToken) {
     out.authToken = authToken;
   }
@@ -133,18 +137,22 @@ async function readTwitterCookiesFromBrowser(options: {
     out.cookieHeader = cookieHeader(out.authToken, out.ct0);
     out.source = labelForSource(
       options.source,
-      options.source === 'chrome' ? options.chromeProfile : options.firefoxProfile,
+      options.source === "chrome" ? options.chromeProfile : options.firefoxProfile,
     );
     return { cookies: out, warnings };
   }
 
-  if (options.source === 'safari') {
-    warnings.push('No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.');
-  } else if (options.source === 'chrome') {
-    warnings.push('No Twitter cookies found in Chrome. Make sure you are logged into x.com in Chrome.');
+  if (options.source === "safari") {
+    warnings.push(
+      "No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.",
+    );
+  } else if (options.source === "chrome") {
+    warnings.push(
+      "No Twitter cookies found in Chrome. Make sure you are logged into x.com in Chrome.",
+    );
   } else {
     warnings.push(
-      'No Twitter cookies found in Firefox. Make sure you are logged into x.com in Firefox and the profile exists.',
+      "No Twitter cookies found in Firefox. Make sure you are logged into x.com in Firefox and the profile exists.",
     );
   }
 
@@ -152,15 +160,15 @@ async function readTwitterCookiesFromBrowser(options: {
 }
 
 export async function extractCookiesFromSafari(): Promise<CookieExtractionResult> {
-  return readTwitterCookiesFromBrowser({ source: 'safari' });
+  return readTwitterCookiesFromBrowser({ source: "safari" });
 }
 
 export async function extractCookiesFromChrome(profile?: string): Promise<CookieExtractionResult> {
-  return readTwitterCookiesFromBrowser({ source: 'chrome', chromeProfile: profile });
+  return readTwitterCookiesFromBrowser({ source: "chrome", chromeProfile: profile });
 }
 
 export async function extractCookiesFromFirefox(profile?: string): Promise<CookieExtractionResult> {
-  return readTwitterCookiesFromBrowser({ source: 'firefox', firefoxProfile: profile });
+  return readTwitterCookiesFromBrowser({ source: "firefox", firefoxProfile: profile });
 }
 
 /**
@@ -178,27 +186,27 @@ export async function resolveCredentials(options: {
   const warnings: string[] = [];
   const cookies = buildEmpty();
   const cookieTimeoutMs =
-    typeof options.cookieTimeoutMs === 'number' &&
+    typeof options.cookieTimeoutMs === "number" &&
     Number.isFinite(options.cookieTimeoutMs) &&
     options.cookieTimeoutMs > 0
       ? options.cookieTimeoutMs
-      : process.platform === 'darwin'
+      : process.platform === "darwin"
         ? DEFAULT_COOKIE_TIMEOUT_MS
         : undefined;
 
   if (options.authToken) {
     cookies.authToken = options.authToken;
-    cookies.source = 'CLI argument';
+    cookies.source = "CLI argument";
   }
   if (options.ct0) {
     cookies.ct0 = options.ct0;
     if (!cookies.source) {
-      cookies.source = 'CLI argument';
+      cookies.source = "CLI argument";
     }
   }
 
-  readEnvCookie(cookies, ['AUTH_TOKEN', 'TWITTER_AUTH_TOKEN'], 'authToken');
-  readEnvCookie(cookies, ['CT0', 'TWITTER_CT0'], 'ct0');
+  readEnvCookie(cookies, ["AUTH_TOKEN", "TWITTER_AUTH_TOKEN"], "authToken");
+  readEnvCookie(cookies, ["CT0", "TWITTER_CT0"], "ct0");
 
   if (cookies.authToken && cookies.ct0) {
     cookies.cookieHeader = cookieHeader(cookies.authToken, cookies.ct0);
@@ -221,11 +229,13 @@ export async function resolveCredentials(options: {
 
   if (!cookies.authToken) {
     warnings.push(
-      'Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox',
+      "Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox",
     );
   }
   if (!cookies.ct0) {
-    warnings.push('Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox');
+    warnings.push(
+      "Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox",
+    );
   }
   if (cookies.authToken && cookies.ct0) {
     cookies.cookieHeader = cookieHeader(cookies.authToken, cookies.ct0);

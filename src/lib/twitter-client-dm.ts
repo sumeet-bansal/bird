@@ -1,11 +1,11 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import type {
   DmConversationResult,
   DmConversationSummary,
   DmInboxResult,
   DmMessage,
   DmParticipant,
-} from './twitter-client-types.js';
+} from "./twitter-client-types.js";
 
 /**
  * Read-only Direct Message mixin.
@@ -13,11 +13,11 @@ import type {
  * update_last_seen_event_id, mark_read, trust, or any POST/PUT/DELETE DM endpoint.
  */
 
-const DM_INBOX_URL = 'https://x.com/i/api/1.1/dm/inbox_initial_state.json';
-const DM_CONVERSATION_URL = 'https://x.com/i/api/1.1/dm/conversation';
+const DM_INBOX_URL = "https://x.com/i/api/1.1/dm/inbox_initial_state.json";
+const DM_CONVERSATION_URL = "https://x.com/i/api/1.1/dm/conversation";
 
 const DM_EXT =
-  'mediaColor,altText,mediaStats,highlightedLabel,parodyCommentaryFanLabel,voiceInfo,birdwatchPivot,superFollowMetadata,unmentionInfo,editControl,article';
+  "mediaColor,altText,mediaStats,highlightedLabel,parodyCommentaryFanLabel,voiceInfo,birdwatchPivot,superFollowMetadata,unmentionInfo,editControl,article";
 
 type DmUserMap = Record<
   string,
@@ -72,36 +72,36 @@ export interface TwitterClientDirectMessageMethods {
 
 function applyBaseDmApiParams(params: URLSearchParams): void {
   // Mirrors addApiParams(..., false) from the twitter-scraper reference, then DM overrides.
-  params.set('include_profile_interstitial_type', '1');
-  params.set('include_blocking', '1');
-  params.set('include_blocked_by', '1');
-  params.set('include_followed_by', '1');
-  params.set('include_want_retweets', '1');
-  params.set('include_mute_edge', '1');
-  params.set('include_can_dm', '1');
-  params.set('include_can_media_tag', '1');
-  params.set('include_ext_has_nft_avatar', '1');
-  params.set('include_ext_is_blue_verified', '1');
-  params.set('include_ext_verified_type', '1');
-  params.set('skip_status', '1');
-  params.set('cards_platform', 'Web-12');
-  params.set('include_cards', '1');
-  params.set('include_ext_alt_text', 'true');
-  params.set('include_ext_limited_action_results', 'false');
-  params.set('include_quote_count', 'true');
-  params.set('include_reply_count', '1');
-  params.set('tweet_mode', 'extended');
-  params.set('include_ext_collab_control', 'true');
-  params.set('include_ext_views', 'true');
-  params.set('include_entities', 'true');
-  params.set('include_user_entities', 'true');
-  params.set('include_ext_media_color', 'true');
-  params.set('include_ext_media_availability', 'true');
-  params.set('include_ext_sensitive_media_warning', 'true');
-  params.set('include_ext_trusted_friends_metadata', 'true');
-  params.set('send_error_codes', 'true');
-  params.set('simple_quoted_tweet', 'true');
-  params.set('include_tweet_replies', 'false');
+  params.set("include_profile_interstitial_type", "1");
+  params.set("include_blocking", "1");
+  params.set("include_blocked_by", "1");
+  params.set("include_followed_by", "1");
+  params.set("include_want_retweets", "1");
+  params.set("include_mute_edge", "1");
+  params.set("include_can_dm", "1");
+  params.set("include_can_media_tag", "1");
+  params.set("include_ext_has_nft_avatar", "1");
+  params.set("include_ext_is_blue_verified", "1");
+  params.set("include_ext_verified_type", "1");
+  params.set("skip_status", "1");
+  params.set("cards_platform", "Web-12");
+  params.set("include_cards", "1");
+  params.set("include_ext_alt_text", "true");
+  params.set("include_ext_limited_action_results", "false");
+  params.set("include_quote_count", "true");
+  params.set("include_reply_count", "1");
+  params.set("tweet_mode", "extended");
+  params.set("include_ext_collab_control", "true");
+  params.set("include_ext_views", "true");
+  params.set("include_entities", "true");
+  params.set("include_user_entities", "true");
+  params.set("include_ext_media_color", "true");
+  params.set("include_ext_media_availability", "true");
+  params.set("include_ext_sensitive_media_warning", "true");
+  params.set("include_ext_trusted_friends_metadata", "true");
+  params.set("send_error_codes", "true");
+  params.set("simple_quoted_tweet", "true");
+  params.set("include_tweet_replies", "false");
 }
 
 function epochMsToIso(time?: string): string | undefined {
@@ -159,7 +159,7 @@ function parseMessageEntry(entry: DmRawEntry, users: DmUserMap): DmMessage | nul
     return null;
   }
 
-  const text = typeof data.text === 'string' ? data.text : '';
+  const text = typeof data.text === "string" ? data.text : "";
   const createdAt = epochMsToIso(data.time ?? message.time);
   const sender = users[senderId];
 
@@ -177,45 +177,45 @@ function parseMessageEntry(entry: DmRawEntry, users: DmUserMap): DmMessage | nul
 function buildInboxParams(): URLSearchParams {
   const params = new URLSearchParams();
   applyBaseDmApiParams(params);
-  params.set('nsfw_filtering_enabled', 'false');
-  params.set('filter_low_quality', 'true');
-  params.set('include_quality', 'all');
-  params.set('include_ext_profile_image_shape', '1');
-  params.set('dm_secret_conversations_enabled', 'false');
-  params.set('krs_registration_enabled', 'false');
-  params.set('include_ext_limited_action_results', 'true');
-  params.set('dm_users', 'true');
-  params.set('include_groups', 'true');
-  params.set('include_inbox_timelines', 'true');
-  params.set('supports_reactions', 'true');
-  params.set('supports_edit', 'true');
-  params.set('include_ext_edit_control', 'true');
-  params.set('include_ext_business_affiliations_label', 'true');
-  params.set('include_ext_parody_commentary_fan_label', 'true');
-  params.set('ext', DM_EXT);
+  params.set("nsfw_filtering_enabled", "false");
+  params.set("filter_low_quality", "true");
+  params.set("include_quality", "all");
+  params.set("include_ext_profile_image_shape", "1");
+  params.set("dm_secret_conversations_enabled", "false");
+  params.set("krs_registration_enabled", "false");
+  params.set("include_ext_limited_action_results", "true");
+  params.set("dm_users", "true");
+  params.set("include_groups", "true");
+  params.set("include_inbox_timelines", "true");
+  params.set("supports_reactions", "true");
+  params.set("supports_edit", "true");
+  params.set("include_ext_edit_control", "true");
+  params.set("include_ext_business_affiliations_label", "true");
+  params.set("include_ext_parody_commentary_fan_label", "true");
+  params.set("ext", DM_EXT);
   return params;
 }
 
 function buildConversationParams(options?: { maxId?: string; minId?: string }): URLSearchParams {
   const params = new URLSearchParams();
   applyBaseDmApiParams(params);
-  params.set('context', 'FETCH_DM_CONVERSATION_HISTORY');
-  params.set('include_ext_profile_image_shape', '1');
-  params.set('dm_secret_conversations_enabled', 'false');
-  params.set('krs_registration_enabled', 'false');
-  params.set('include_ext_limited_action_results', 'true');
-  params.set('dm_users', 'true');
-  params.set('include_groups', 'true');
-  params.set('include_inbox_timelines', 'true');
-  params.set('supports_reactions', 'true');
-  params.set('supports_edit', 'true');
-  params.set('include_conversation_info', 'true');
-  params.set('ext', DM_EXT);
+  params.set("context", "FETCH_DM_CONVERSATION_HISTORY");
+  params.set("include_ext_profile_image_shape", "1");
+  params.set("dm_secret_conversations_enabled", "false");
+  params.set("krs_registration_enabled", "false");
+  params.set("include_ext_limited_action_results", "true");
+  params.set("dm_users", "true");
+  params.set("include_groups", "true");
+  params.set("include_inbox_timelines", "true");
+  params.set("supports_reactions", "true");
+  params.set("supports_edit", "true");
+  params.set("include_conversation_info", "true");
+  params.set("ext", DM_EXT);
   if (options?.maxId) {
-    params.set('max_id', options.maxId);
+    params.set("max_id", options.maxId);
   }
   if (options?.minId) {
-    params.set('min_id', options.minId);
+    params.set("min_id", options.minId);
   }
   return params;
 }
@@ -225,7 +225,7 @@ function parseInboxConversations(
   users: DmUserMap,
   entries: DmRawEntry[] | undefined,
 ): DmConversationSummary[] {
-  if (!conversations || typeof conversations !== 'object') {
+  if (!conversations || typeof conversations !== "object") {
     return [];
   }
 
@@ -251,7 +251,7 @@ function parseInboxConversations(
 
   const summaries: DmConversationSummary[] = [];
   for (const [key, conversation] of Object.entries(conversations)) {
-    if (!conversation || typeof conversation !== 'object') {
+    if (!conversation || typeof conversation !== "object") {
       continue;
     }
     const id = conversation.conversation_id ?? key;
@@ -264,7 +264,8 @@ function parseInboxConversations(
     const last = lastByConversation.get(id);
     const lastRead = conversation.last_read_event_id;
     const latestEvent = conversation.sort_event_id ?? conversation.max_entry_id;
-    const unread = lastRead !== undefined && latestEvent !== undefined ? lastRead !== latestEvent : undefined;
+    const unread =
+      lastRead !== undefined && latestEvent !== undefined ? lastRead !== latestEvent : undefined;
 
     summaries.push({
       id,
@@ -289,18 +290,13 @@ export function withDirectMessages<TBase extends AbstractConstructor<TwitterClie
   Base: TBase,
 ): Mixin<TBase, TwitterClientDirectMessageMethods> {
   abstract class TwitterClientDirectMessages extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     async getDmInbox(): Promise<DmInboxResult> {
       const params = buildInboxParams();
       const url = `${DM_INBOX_URL}?${params.toString()}`;
 
       try {
         const response = await this.fetchWithTimeout(url, {
-          method: 'GET',
+          method: "GET",
           headers: this.getHeaders(),
         });
 
@@ -338,7 +334,7 @@ export function withDirectMessages<TBase extends AbstractConstructor<TwitterClie
 
       try {
         const response = await this.fetchWithTimeout(url, {
-          method: 'GET',
+          method: "GET",
           headers: this.getHeaders(),
         });
 

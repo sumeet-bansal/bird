@@ -1,8 +1,8 @@
 // ABOUTME: Tests for TwitterClient list methods.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { type TwitterClientPrivate, validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { type TwitterClientPrivate, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -11,7 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient lists owned', () => {
+describe("TwitterClient lists owned", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -19,8 +19,8 @@ describe('TwitterClient lists owned', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  describe('getOwnedLists', () => {
-    it('fetches owned lists and parses list results', async () => {
+  describe("getOwnedLists", () => {
+    it("fetches owned lists and parses list results", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -37,17 +37,17 @@ describe('TwitterClient lists owned', () => {
                             content: {
                               itemContent: {
                                 list: {
-                                  id_str: '1234567890',
-                                  name: 'My Test List',
-                                  description: 'A test list for testing',
+                                  id_str: "1234567890",
+                                  name: "My Test List",
+                                  description: "A test list for testing",
                                   member_count: 10,
                                   subscriber_count: 5,
-                                  mode: 'Public',
-                                  created_at: '2024-01-01T00:00:00Z',
+                                  mode: "Public",
+                                  created_at: "2024-01-01T00:00:00Z",
                                   user_results: {
                                     result: {
-                                      rest_id: '12345',
-                                      legacy: { screen_name: 'testuser', name: 'Test User' },
+                                      rest_id: "12345",
+                                      legacy: { screen_name: "testuser", name: "Test User" },
                                     },
                                   },
                                 },
@@ -69,24 +69,24 @@ describe('TwitterClient lists owned', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListOwnershipsQueryIds = async () => ['test'];
+      clientPrivate.getListOwnershipsQueryIds = async () => ["test"];
 
       const result = await client.getOwnedLists(100);
 
       expect(result.success).toBe(true);
       expect(result.lists).toHaveLength(1);
-      expect(result.lists?.[0].id).toBe('1234567890');
-      expect(result.lists?.[0].name).toBe('My Test List');
-      expect(result.lists?.[0].description).toBe('A test list for testing');
+      expect(result.lists?.[0].id).toBe("1234567890");
+      expect(result.lists?.[0].name).toBe("My Test List");
+      expect(result.lists?.[0].description).toBe("A test list for testing");
       expect(result.lists?.[0].memberCount).toBe(10);
       expect(result.lists?.[0].subscriberCount).toBe(5);
       expect(result.lists?.[0].isPrivate).toBe(false);
-      expect(result.lists?.[0].owner?.username).toBe('testuser');
+      expect(result.lists?.[0].owner?.username).toBe("testuser");
     });
 
-    it('includes required feature flags in list requests', async () => {
+    it("includes required feature flags in list requests", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -109,14 +109,16 @@ describe('TwitterClient lists owned', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListOwnershipsQueryIds = async () => ['test'];
+      clientPrivate.getListOwnershipsQueryIds = async () => ["test"];
 
       await client.getOwnedLists(1);
 
       const [url] = mockFetch.mock.calls[0];
-      const parsedFeatures = JSON.parse(new URL(url as string).searchParams.get('features') as string);
+      const parsedFeatures = JSON.parse(
+        new URL(url as string).searchParams.get("features") as string,
+      );
       expect(parsedFeatures.responsive_web_graphql_exclude_directive_enabled).toBe(true);
       expect(parsedFeatures.blue_business_profile_image_shape_enabled).toBe(true);
       expect(parsedFeatures.responsive_web_text_conversations_enabled).toBe(false);
@@ -125,7 +127,7 @@ describe('TwitterClient lists owned', () => {
       expect(parsedFeatures.interactive_text_enabled).toBe(true);
     });
 
-    it('handles private lists correctly', async () => {
+    it("handles private lists correctly", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -142,9 +144,9 @@ describe('TwitterClient lists owned', () => {
                             content: {
                               itemContent: {
                                 list: {
-                                  id_str: '9999',
-                                  name: 'Secret List',
-                                  mode: 'Private',
+                                  id_str: "9999",
+                                  name: "Secret List",
+                                  mode: "Private",
                                 },
                               },
                             },
@@ -164,9 +166,9 @@ describe('TwitterClient lists owned', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListOwnershipsQueryIds = async () => ['test'];
+      clientPrivate.getListOwnershipsQueryIds = async () => ["test"];
 
       const result = await client.getOwnedLists(100);
 
@@ -174,7 +176,7 @@ describe('TwitterClient lists owned', () => {
       expect(result.lists?.[0].isPrivate).toBe(true);
     });
 
-    it('handles lowercase private mode', async () => {
+    it("handles lowercase private mode", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -191,9 +193,9 @@ describe('TwitterClient lists owned', () => {
                             content: {
                               itemContent: {
                                 list: {
-                                  id_str: '8888',
-                                  name: 'Lowercase Private',
-                                  mode: 'private',
+                                  id_str: "8888",
+                                  name: "Lowercase Private",
+                                  mode: "private",
                                 },
                               },
                             },
@@ -213,9 +215,9 @@ describe('TwitterClient lists owned', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListOwnershipsQueryIds = async () => ['test'];
+      clientPrivate.getListOwnershipsQueryIds = async () => ["test"];
 
       const result = await client.getOwnedLists(100);
 
@@ -223,7 +225,7 @@ describe('TwitterClient lists owned', () => {
       expect(result.lists?.[0].isPrivate).toBe(true);
     });
 
-    it('handles missing mode', async () => {
+    it("handles missing mode", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -240,8 +242,8 @@ describe('TwitterClient lists owned', () => {
                             content: {
                               itemContent: {
                                 list: {
-                                  id_str: '9999',
-                                  name: 'No Mode',
+                                  id_str: "9999",
+                                  name: "No Mode",
                                   mode: null,
                                 },
                               },
@@ -262,9 +264,9 @@ describe('TwitterClient lists owned', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListOwnershipsQueryIds = async () => ['test'];
+      clientPrivate.getListOwnershipsQueryIds = async () => ["test"];
 
       const result = await client.getOwnedLists(100);
 
@@ -272,7 +274,7 @@ describe('TwitterClient lists owned', () => {
       expect(result.lists?.[0].isPrivate).toBe(false);
     });
 
-    it('returns empty array when no lists exist', async () => {
+    it("returns empty array when no lists exist", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -295,9 +297,9 @@ describe('TwitterClient lists owned', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListOwnershipsQueryIds = async () => ['test'];
+      clientPrivate.getListOwnershipsQueryIds = async () => ["test"];
 
       const result = await client.getOwnedLists(100);
 

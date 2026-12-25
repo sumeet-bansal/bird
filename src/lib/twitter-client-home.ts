@@ -1,13 +1,16 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import { buildHomeTimelineFeatures } from './twitter-client-features.js';
-import type { GraphqlTweetResult, SearchResult, TweetData } from './twitter-client-types.js';
-import { extractCursorFromInstructions, parseTweetsFromInstructions } from './twitter-client-utils.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildHomeTimelineFeatures } from "./twitter-client-features.js";
+import type { GraphqlTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
+import {
+  extractCursorFromInstructions,
+  parseTweetsFromInstructions,
+} from "./twitter-client-utils.js";
 
 const QUERY_UNSPECIFIED_REGEX = /query:\s*unspecified/i;
 
 function isQueryIdMismatch(errors: Array<{ message?: string }>): boolean {
-  return errors.some((error) => QUERY_UNSPECIFIED_REGEX.test(error.message ?? ''));
+  return errors.some((error) => QUERY_UNSPECIFIED_REGEX.test(error.message ?? ""));
 }
 
 /** Options for home timeline fetch methods */
@@ -25,37 +28,38 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
   Base: TBase,
 ): Mixin<TBase, TwitterClientHomeMethods> {
   abstract class TwitterClientHome extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     private async getHomeTimelineQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('HomeTimeline');
-      return Array.from(new Set([primary, 'edseUwk9sP5Phz__9TIRnA']));
+      const primary = await this.getQueryId("HomeTimeline");
+      return Array.from(new Set([primary, "edseUwk9sP5Phz__9TIRnA"]));
     }
 
     private async getHomeLatestTimelineQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('HomeLatestTimeline');
-      return Array.from(new Set([primary, 'iOEZpOdfekFsxSlPQCQtPg']));
+      const primary = await this.getQueryId("HomeLatestTimeline");
+      return Array.from(new Set([primary, "iOEZpOdfekFsxSlPQCQtPg"]));
     }
 
     /**
      * Get the authenticated user's "For You" home timeline
      */
-    async getHomeTimeline(count = 20, options: HomeTimelineFetchOptions = {}): Promise<SearchResult> {
-      return this.fetchHomeTimeline('HomeTimeline', count, options);
+    async getHomeTimeline(
+      count = 20,
+      options: HomeTimelineFetchOptions = {},
+    ): Promise<SearchResult> {
+      return this.fetchHomeTimeline("HomeTimeline", count, options);
     }
 
     /**
      * Get the authenticated user's "Following" (latest/chronological) home timeline
      */
-    async getHomeLatestTimeline(count = 20, options: HomeTimelineFetchOptions = {}): Promise<SearchResult> {
-      return this.fetchHomeTimeline('HomeLatestTimeline', count, options);
+    async getHomeLatestTimeline(
+      count = 20,
+      options: HomeTimelineFetchOptions = {},
+    ): Promise<SearchResult> {
+      return this.fetchHomeTimeline("HomeLatestTimeline", count, options);
     }
 
     private async fetchHomeTimeline(
-      operation: 'HomeTimeline' | 'HomeLatestTimeline',
+      operation: "HomeTimeline" | "HomeLatestTimeline",
       count: number,
       options: HomeTimelineFetchOptions,
     ): Promise<SearchResult> {
@@ -70,7 +74,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
         let lastError: string | undefined;
         let had404 = false;
         const queryIds =
-          operation === 'HomeTimeline'
+          operation === "HomeTimeline"
             ? await this.getHomeTimelineQueryIds()
             : await this.getHomeLatestTimelineQueryIds();
 
@@ -79,7 +83,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
             count: pageCount,
             includePromotedContent: true,
             latestControlAvailable: true,
-            requestContext: 'launch',
+            requestContext: "launch",
             withCommunity: true,
             ...(pageCursor ? { cursor: pageCursor } : {}),
           };
@@ -93,7 +97,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'GET',
+              method: "GET",
               headers: this.getHeaders(),
             });
 
@@ -105,7 +109,11 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
 
             if (!response.ok) {
               const text = await response.text();
-              return { success: false as const, error: `HTTP ${response.status}: ${text.slice(0, 200)}`, had404 };
+              return {
+                success: false as const,
+                error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+                had404,
+              };
             }
 
             const data = (await response.json()) as {
@@ -130,7 +138,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
             };
 
             if (data.errors && data.errors.length > 0) {
-              const errorMessage = data.errors.map((e) => e.message).join(', ');
+              const errorMessage = data.errors.map((e) => e.message).join(", ");
               return {
                 success: false as const,
                 error: errorMessage,
@@ -139,7 +147,10 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
             }
 
             const instructions = data.data?.home?.home_timeline_urt?.instructions;
-            const pageTweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
+            const pageTweets = parseTweetsFromInstructions(instructions, {
+              quoteDepth: this.quoteDepth,
+              includeRaw,
+            });
             const nextCursor = extractCursorFromInstructions(instructions);
 
             return { success: true as const, tweets: pageTweets, cursor: nextCursor, had404 };
@@ -148,7 +159,11 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
           }
         }
 
-        return { success: false as const, error: lastError ?? 'Unknown error fetching home timeline', had404 };
+        return {
+          success: false as const,
+          error: lastError ?? "Unknown error fetching home timeline",
+          had404,
+        };
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {

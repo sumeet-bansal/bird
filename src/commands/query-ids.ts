@@ -1,12 +1,12 @@
-import type { Command } from 'commander';
-import type { CliContext } from '../cli/shared.js';
+import type { Command } from "commander";
+import type { CliContext } from "../cli/shared.js";
 import {
   type FeatureOverrides,
   getFeatureOverridesSnapshot,
   refreshFeatureOverridesCache,
-} from '../lib/runtime-features.js';
-import { runtimeQueryIds } from '../lib/runtime-query-ids.js';
-import { TARGET_QUERY_ID_OPERATIONS } from '../lib/twitter-client-constants.js';
+} from "../lib/runtime-features.js";
+import { runtimeQueryIds } from "../lib/runtime-query-ids.js";
+import { TARGET_QUERY_ID_OPERATIONS } from "../lib/twitter-client-constants.js";
 
 function countFeatureOverrides(overrides: FeatureOverrides): number {
   let count = 0;
@@ -23,17 +23,17 @@ function countFeatureOverrides(overrides: FeatureOverrides): number {
 
 export function registerQueryIdsCommand(program: Command, ctx: CliContext): void {
   program
-    .command('query-ids')
-    .description('Show or refresh cached Twitter GraphQL query IDs')
-    .option('--json', 'Output as JSON')
-    .option('--fresh', 'Force refresh (downloads X client bundles)', false)
+    .command("query-ids")
+    .description("Show or refresh cached Twitter GraphQL query IDs")
+    .option("--json", "Output as JSON")
+    .option("--fresh", "Force refresh (downloads X client bundles)", false)
     .action(async (cmdOpts: { json?: boolean; fresh?: boolean }) => {
       const operations = TARGET_QUERY_ID_OPERATIONS;
 
       if (cmdOpts.fresh) {
-        console.error(`${ctx.p('info')}Refreshing GraphQL query IDs…`);
+        console.error(`${ctx.p("info")}Refreshing GraphQL query IDs…`);
         await runtimeQueryIds.refresh(operations, { force: true });
-        console.error(`${ctx.p('info')}Refreshing feature overrides…`);
+        console.error(`${ctx.p("info")}Refreshing feature overrides…`);
         await refreshFeatureOverridesCache();
       }
 
@@ -55,8 +55,8 @@ export function registerQueryIdsCommand(program: Command, ctx: CliContext): void
           );
           return;
         }
-        console.log(`${ctx.p('warn')}No cached query IDs yet.`);
-        console.log(`${ctx.p('info')}Run: bird query-ids --fresh`);
+        console.log(`${ctx.p("warn")}No cached query IDs yet.`);
+        console.log(`${ctx.p("info")}Run: bird query-ids --fresh`);
         console.log(`features_path: ${featureSnapshot.cachePath}`);
         return;
       }
@@ -82,10 +82,10 @@ export function registerQueryIdsCommand(program: Command, ctx: CliContext): void
         return;
       }
 
-      console.log(`${ctx.p('ok')}GraphQL query IDs cached`);
+      console.log(`${ctx.p("ok")}GraphQL query IDs cached`);
       console.log(`path: ${info.cachePath}`);
       console.log(`fetched_at: ${info.snapshot.fetchedAt}`);
-      console.log(`fresh: ${info.isFresh ? 'yes' : 'no'}`);
+      console.log(`fresh: ${info.isFresh ? "yes" : "no"}`);
       console.log(`ops: ${Object.keys(info.snapshot.ids).length}`);
       console.log(`features_path: ${featureSnapshot.cachePath}`);
       console.log(`features: ${countFeatureOverrides(featureSnapshot.overrides)}`);

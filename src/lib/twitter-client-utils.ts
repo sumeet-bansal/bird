@@ -1,4 +1,9 @@
-import type { GraphqlTweetResult, TweetData, TweetMedia, TwitterUser } from './twitter-client-types.js';
+import type {
+  GraphqlTweetResult,
+  TweetData,
+  TweetMedia,
+  TwitterUser,
+} from "./twitter-client-types.js";
 
 export function normalizeQuoteDepth(value?: number): number {
   if (value === undefined || value === null) {
@@ -12,7 +17,7 @@ export function normalizeQuoteDepth(value?: number): number {
 
 export function firstText(...values: Array<string | undefined | null>): string | undefined {
   for (const value of values) {
-    if (typeof value === 'string') {
+    if (typeof value === "string") {
       const trimmed = value.trim();
       if (trimmed) {
         return trimmed;
@@ -26,7 +31,7 @@ export function collectTextFields(value: unknown, keys: Set<string>, output: str
   if (!value) {
     return;
   }
-  if (typeof value === 'string') {
+  if (typeof value === "string") {
     return;
   }
 
@@ -37,10 +42,10 @@ export function collectTextFields(value: unknown, keys: Set<string>, output: str
     return;
   }
 
-  if (typeof value === 'object') {
+  if (typeof value === "object") {
     for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
       if (keys.has(key)) {
-        if (typeof nested === 'string') {
+        if (typeof nested === "string") {
           const trimmed = nested.trim();
           if (trimmed) {
             output.push(trimmed);
@@ -153,12 +158,12 @@ export function renderContentState(contentState: ContentState | undefined): stri
 
   for (const block of contentState.blocks) {
     // Reset ordered list counter when leaving ordered list context
-    if (block.type !== 'ordered-list-item' && previousBlockType === 'ordered-list-item') {
+    if (block.type !== "ordered-list-item" && previousBlockType === "ordered-list-item") {
       orderedListCounter = 0;
     }
 
     switch (block.type) {
-      case 'unstyled': {
+      case "unstyled": {
         // Plain paragraph - just output text with any inline formatting
         const text = renderBlockText(block, entityMap);
         if (text) {
@@ -167,7 +172,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
-      case 'header-one': {
+      case "header-one": {
         const text = renderBlockText(block, entityMap);
         if (text) {
           outputLines.push(`# ${text}`);
@@ -175,7 +180,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
-      case 'header-two': {
+      case "header-two": {
         const text = renderBlockText(block, entityMap);
         if (text) {
           outputLines.push(`## ${text}`);
@@ -183,7 +188,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
-      case 'header-three': {
+      case "header-three": {
         const text = renderBlockText(block, entityMap);
         if (text) {
           outputLines.push(`### ${text}`);
@@ -191,7 +196,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
-      case 'unordered-list-item': {
+      case "unordered-list-item": {
         const text = renderBlockText(block, entityMap);
         if (text) {
           outputLines.push(`- ${text}`);
@@ -199,7 +204,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
-      case 'ordered-list-item': {
+      case "ordered-list-item": {
         orderedListCounter++;
         const text = renderBlockText(block, entityMap);
         if (text) {
@@ -208,7 +213,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
-      case 'blockquote': {
+      case "blockquote": {
         const text = renderBlockText(block, entityMap);
         if (text) {
           outputLines.push(`> ${text}`);
@@ -216,7 +221,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
         break;
       }
 
-      case 'atomic': {
+      case "atomic": {
         // Atomic blocks are placeholders for embedded entities
         const entityContent = renderAtomicBlock(block, entityMap);
         if (entityContent) {
@@ -237,7 +242,7 @@ export function renderContentState(contentState: ContentState | undefined): stri
     previousBlockType = block.type;
   }
 
-  const result = outputLines.join('\n\n');
+  const result = outputLines.join("\n\n");
   return result.trim() || undefined;
 }
 
@@ -252,7 +257,7 @@ function renderBlockText(block: ContentBlock, entityMap: Map<number, EntityValue
   const linkRanges = (block.entityRanges ?? [])
     .filter((range) => {
       const entity = entityMap.get(range.key);
-      return entity?.type === 'LINK' && entity.data.url;
+      return entity?.type === "LINK" && entity.data.url;
     })
     .sort((a, b) => b.offset - a.offset);
 
@@ -271,7 +276,10 @@ function renderBlockText(block: ContentBlock, entityMap: Map<number, EntityValue
 /**
  * Renders an atomic block by looking up its entity and returning appropriate content.
  */
-function renderAtomicBlock(block: ContentBlock, entityMap: Map<number, EntityValue>): string | undefined {
+function renderAtomicBlock(
+  block: ContentBlock,
+  entityMap: Map<number, EntityValue>,
+): string | undefined {
   const entityRanges = block.entityRanges ?? [];
   if (entityRanges.length === 0) {
     return undefined;
@@ -285,28 +293,28 @@ function renderAtomicBlock(block: ContentBlock, entityMap: Map<number, EntityVal
   }
 
   switch (entity.type) {
-    case 'MARKDOWN':
+    case "MARKDOWN":
       // Code blocks and other markdown content - output as-is
       return entity.data.markdown?.trim();
 
-    case 'DIVIDER':
-      return '---';
+    case "DIVIDER":
+      return "---";
 
-    case 'TWEET':
+    case "TWEET":
       if (entity.data.tweetId) {
         return `[Embedded Tweet: https://x.com/i/status/${entity.data.tweetId}]`;
       }
       return undefined;
 
-    case 'LINK':
+    case "LINK":
       if (entity.data.url) {
         return `[Link: ${entity.data.url}]`;
       }
       return undefined;
 
-    case 'IMAGE':
+    case "IMAGE":
       // Images in atomic blocks - could extract URL if available
-      return '[Image]';
+      return "[Image]";
 
     default:
       return undefined;
@@ -320,9 +328,9 @@ export function extractArticleText(result: GraphqlTweetResult | undefined): stri
   }
 
   const articleResult = article.article_results?.result ?? article;
-  if (process.env.BIRD_DEBUG_ARTICLE === '1') {
+  if (process.env.BIRD_DEBUG_ARTICLE === "1") {
     console.error(
-      '[bird][debug][article] payload:',
+      "[bird][debug][article] payload:",
       JSON.stringify(
         {
           rest_id: result?.rest_id,
@@ -346,7 +354,11 @@ export function extractArticleText(result: GraphqlTweetResult | undefined): stri
     if (title) {
       const normalizedTitle = title.trim();
       const trimmedBody = richBody.trimStart();
-      const headingMatches = [`# ${normalizedTitle}`, `## ${normalizedTitle}`, `### ${normalizedTitle}`];
+      const headingMatches = [
+        `# ${normalizedTitle}`,
+        `## ${normalizedTitle}`,
+        `### ${normalizedTitle}`,
+      ];
       const hasTitle =
         trimmedBody === normalizedTitle ||
         trimmedBody.startsWith(`${normalizedTitle}\n`) ||
@@ -388,12 +400,12 @@ export function extractArticleText(result: GraphqlTweetResult | undefined): stri
 
   if (!body) {
     const collected: string[] = [];
-    collectTextFields(articleResult, new Set(['text', 'title']), collected);
-    collectTextFields(article, new Set(['text', 'title']), collected);
+    collectTextFields(articleResult, new Set(["text", "title"]), collected);
+    collectTextFields(article, new Set(["text", "title"]), collected);
     const unique = uniqueOrdered(collected);
     const filtered = title ? unique.filter((value) => value !== title) : unique;
     if (filtered.length > 0) {
-      body = filtered.join('\n\n');
+      body = filtered.join("\n\n");
     }
   }
 
@@ -421,7 +433,11 @@ export function extractNoteTweetText(result: GraphqlTweetResult | undefined): st
 }
 
 export function extractTweetText(result: GraphqlTweetResult | undefined): string | undefined {
-  return extractArticleText(result) ?? extractNoteTweetText(result) ?? firstText(result?.legacy?.full_text);
+  return (
+    extractArticleText(result) ??
+    extractNoteTweetText(result) ??
+    firstText(result?.legacy?.full_text)
+  );
 }
 
 export function extractArticleMetadata(
@@ -479,14 +495,17 @@ export function extractMedia(result: GraphqlTweetResult | undefined): TweetMedia
     }
 
     // Extract video URL for video/animated_gif
-    if ((item.type === 'video' || item.type === 'animated_gif') && item.video_info?.variants) {
+    if ((item.type === "video" || item.type === "animated_gif") && item.video_info?.variants) {
       // Prefer highest bitrate MP4, fall back to first MP4 when bitrate is missing.
       const mp4Variants = item.video_info.variants.filter(
         (v): v is { bitrate?: number; content_type: string; url: string } =>
-          v.content_type === 'video/mp4' && typeof v.url === 'string',
+          v.content_type === "video/mp4" && typeof v.url === "string",
       );
       const mp4WithBitrate = mp4Variants
-        .filter((v): v is { bitrate: number; content_type: string; url: string } => typeof v.bitrate === 'number')
+        .filter(
+          (v): v is { bitrate: number; content_type: string; url: string } =>
+            typeof v.bitrate === "number",
+        )
         .sort((a, b) => b.bitrate - a.bitrate);
       const selectedVariant = mp4WithBitrate[0] ?? mp4Variants[0];
 
@@ -494,7 +513,7 @@ export function extractMedia(result: GraphqlTweetResult | undefined): TweetMedia
         mediaItem.videoUrl = selectedVariant.url;
       }
 
-      if (typeof item.video_info.duration_millis === 'number') {
+      if (typeof item.video_info.duration_millis === "number") {
         mediaItem.durationMs = item.video_info.duration_millis;
       }
     }
@@ -505,7 +524,9 @@ export function extractMedia(result: GraphqlTweetResult | undefined): TweetMedia
   return media.length > 0 ? media : undefined;
 }
 
-export function unwrapTweetResult(result: GraphqlTweetResult | undefined): GraphqlTweetResult | undefined {
+export function unwrapTweetResult(
+  result: GraphqlTweetResult | undefined,
+): GraphqlTweetResult | undefined {
   if (!result) {
     return undefined;
   }
@@ -525,7 +546,9 @@ export function mapTweetResult(
   quoteDepthOrOptions: number | MapTweetResultOptions,
 ): TweetData | undefined {
   const options: MapTweetResultOptions =
-    typeof quoteDepthOrOptions === 'number' ? { quoteDepth: quoteDepthOrOptions } : quoteDepthOrOptions;
+    typeof quoteDepthOrOptions === "number"
+      ? { quoteDepth: quoteDepthOrOptions }
+      : quoteDepthOrOptions;
   const { quoteDepth, includeRaw = false } = options;
 
   const userResult = result?.core?.user_results?.result;
@@ -720,7 +743,9 @@ export function parseTweetsFromInstructions(
   quoteDepthOrOptions: number | ParseTweetsOptions,
 ): TweetData[] {
   const options: ParseTweetsOptions =
-    typeof quoteDepthOrOptions === 'number' ? { quoteDepth: quoteDepthOrOptions } : quoteDepthOrOptions;
+    typeof quoteDepthOrOptions === "number"
+      ? { quoteDepth: quoteDepthOrOptions }
+      : quoteDepthOrOptions;
   const { quoteDepth, includeRaw = false } = options;
 
   const tweets: TweetData[] = [];
@@ -729,7 +754,7 @@ export function parseTweetsFromInstructions(
   for (const instruction of instructions ?? []) {
     for (const entry of instruction.entries ?? []) {
       // Paid ads; nothing downstream can tell them from organic tweets once parsed.
-      if (entry.entryId?.startsWith('promoted-')) {
+      if (entry.entryId?.startsWith("promoted-")) {
         continue;
       }
       const results = collectTweetResultsFromEntry(entry);
@@ -755,12 +780,16 @@ export function extractCursorFromInstructions(
         }>;
       }>
     | undefined,
-  cursorType = 'Bottom',
+  cursorType = "Bottom",
 ): string | undefined {
   for (const instruction of instructions ?? []) {
     for (const entry of instruction.entries ?? []) {
       const content = entry.content as { cursorType?: unknown; value?: unknown } | undefined;
-      if (content?.cursorType === cursorType && typeof content.value === 'string' && content.value.length > 0) {
+      if (
+        content?.cursorType === cursorType &&
+        typeof content.value === "string" &&
+        content.value.length > 0
+      ) {
         return content.value;
       }
     }
@@ -783,7 +812,9 @@ export function parseUsersFromInstructions(
     }
 
     for (const entry of instruction.entries) {
-      const content = (entry as { content?: { itemContent?: { user_results?: { result?: unknown } } } })?.content;
+      const content = (
+        entry as { content?: { itemContent?: { user_results?: { result?: unknown } } } }
+      )?.content;
       const rawUserResult = content?.itemContent?.user_results?.result as
         | {
             __typename?: string;
@@ -811,11 +842,11 @@ export function parseUsersFromInstructions(
         | undefined;
 
       const userResult =
-        rawUserResult?.__typename === 'UserWithVisibilityResults' && rawUserResult.user
+        rawUserResult?.__typename === "UserWithVisibilityResults" && rawUserResult.user
           ? (rawUserResult.user as typeof rawUserResult)
           : rawUserResult;
 
-      if (!userResult || userResult.__typename !== 'User') {
+      if (!userResult || userResult.__typename !== "User") {
         continue;
       }
 

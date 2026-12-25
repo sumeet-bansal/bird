@@ -51,7 +51,7 @@ export function parsePaginationFlags(
   const includeDelay = opts?.includeDelay ?? false;
   const defaultDelayMs = opts?.defaultDelayMs ?? 1000;
 
-  const maxPages = parsePositiveIntFlag(cmdOpts.maxPages, '--max-pages');
+  const maxPages = parsePositiveIntFlag(cmdOpts.maxPages, "--max-pages");
   if (!maxPages.ok) {
     return maxPages;
   }
@@ -62,7 +62,7 @@ export function parsePaginationFlags(
 
   let pageDelayMs: number | undefined;
   if (includeDelay) {
-    const delay = parseNonNegativeIntFlag(cmdOpts.delay, '--delay', defaultDelayMs);
+    const delay = parseNonNegativeIntFlag(cmdOpts.delay, "--delay", defaultDelayMs);
     if (!delay.ok) {
       return delay;
     }

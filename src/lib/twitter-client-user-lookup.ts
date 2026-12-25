@@ -1,9 +1,9 @@
-import { normalizeHandle } from './normalize-handle.js';
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { truncateErrorBody } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import { buildUserProfileFeatures } from './twitter-client-features.js';
-import type { AboutAccountResult, TwitterUser, UserProfileResult } from './twitter-client-types.js';
+import { normalizeHandle } from "./normalize-handle.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { truncateErrorBody } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildUserProfileFeatures } from "./twitter-client-features.js";
+import type { AboutAccountResult, TwitterUser, UserProfileResult } from "./twitter-client-types.js";
 
 /** Result of username to userId lookup */
 export interface UserLookupResult {
@@ -24,11 +24,6 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
   Base: TBase,
 ): Mixin<TBase, TwitterClientUserLookupMethods> {
   abstract class TwitterClientUserLookup extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     private async getUserByScreenNameGraphQL(screenName: string): Promise<UserLookupResult> {
       const queryIds = await this.getUserByScreenNameQueryIds();
 
@@ -71,7 +66,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
 
         try {
           const response = await this.fetchWithTimeout(url, {
-            method: 'GET',
+            method: "GET",
             headers: this.getHeaders(),
           });
 
@@ -107,7 +102,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
           };
 
           // Check for user not found
-          if (data.data?.user?.result?.__typename === 'UserUnavailable') {
+          if (data.data?.user?.result?.__typename === "UserUnavailable") {
             return { success: false, error: `User @${screenName} not found or unavailable` };
           }
 
@@ -126,17 +121,17 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
           }
 
           if (data.errors && data.errors.length > 0) {
-            lastError = data.errors.map((e) => e.message).join(', ');
+            lastError = data.errors.map((e) => e.message).join(", ");
             continue;
           }
 
-          lastError = 'Could not parse user data from response';
+          lastError = "Could not parse user data from response";
         } catch (error) {
           lastError = error instanceof Error ? error.message : String(error);
         }
       }
 
-      return { success: false, error: lastError ?? 'Unknown error looking up user' };
+      return { success: false, error: lastError ?? "Unknown error looking up user" };
     }
 
     /**
@@ -155,7 +150,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
       }
 
       // If GraphQL definitively says user is unavailable, don't retry with REST
-      if (graphqlResult.error?.includes('not found or unavailable')) {
+      if (graphqlResult.error?.includes("not found or unavailable")) {
         return graphqlResult;
       }
 
@@ -170,7 +165,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
       for (const url of urls) {
         try {
           const response = await this.fetchWithTimeout(url, {
-            method: 'GET',
+            method: "GET",
             headers: this.getHeaders(),
           });
 
@@ -192,7 +187,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
 
           const userId = data.id_str ?? (data.id ? String(data.id) : null);
           if (!userId) {
-            lastError = 'Could not parse user ID from response';
+            lastError = "Could not parse user ID from response";
             continue;
           }
 
@@ -207,13 +202,18 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
         }
       }
 
-      return { success: false, error: lastError ?? 'Unknown error looking up user' };
+      return { success: false, error: lastError ?? "Unknown error looking up user" };
     }
 
     private async getUserByScreenNameQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('UserByScreenName');
+      const primary = await this.getQueryId("UserByScreenName");
       return Array.from(
-        new Set([primary, 'xc8f1g7BYqr6VTzTbvNlGw', 'qW5u-DAuXpMEG0zA1F7UGQ', 'sLVLhk0bGj3MVFEKTdax1w']),
+        new Set([
+          primary,
+          "xc8f1g7BYqr6VTzTbvNlGw",
+          "qW5u-DAuXpMEG0zA1F7UGQ",
+          "sLVLhk0bGj3MVFEKTdax1w",
+        ]),
       );
     }
 
@@ -227,7 +227,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
         return { success: false, error: `Invalid username: ${username}` };
       }
 
-      return this.withFeatureHeal('userProfile', async () => {
+      return this.withFeatureHeal("userProfile", async () => {
         const variables = {
           screen_name: cleanUsername,
           withSafetyModeUserFields: true,
@@ -255,7 +255,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
 
             try {
               const response = await this.fetchWithTimeout(url, {
-                method: 'GET',
+                method: "GET",
                 headers: this.getHeaders(),
               });
 
@@ -314,7 +314,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
                 errors?: Array<{ message: string }>;
               };
 
-              if (data.data?.user?.result?.__typename === 'UserUnavailable') {
+              if (data.data?.user?.result?.__typename === "UserUnavailable") {
                 return {
                   success: false as const,
                   error: `User @${cleanUsername} not found or unavailable`,
@@ -325,7 +325,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
               if (data.errors && data.errors.length > 0) {
                 return {
                   success: false as const,
-                  error: data.errors.map((e) => e.message).join(', '),
+                  error: data.errors.map((e) => e.message).join(", "),
                   had404,
                 };
               }
@@ -335,7 +335,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
               const screenName = result?.legacy?.screen_name ?? result?.core?.screen_name;
 
               if (!result || !userId || !screenName) {
-                lastError = 'Could not parse user data from response';
+                lastError = "Could not parse user data from response";
                 continue;
               }
 
@@ -364,7 +364,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
 
           return {
             success: false as const,
-            error: lastError ?? 'Unknown error fetching user profile',
+            error: lastError ?? "Unknown error fetching user profile",
             had404,
           };
         };
@@ -378,8 +378,8 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
     }
 
     private async getAboutAccountQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('AboutAccountQuery');
-      return Array.from(new Set([primary, 'zs_jFPFT78rBpXv9Z3U2YQ']));
+      const primary = await this.getQueryId("AboutAccountQuery");
+      return Array.from(new Set([primary, "zs_jFPFT78rBpXv9Z3U2YQ"]));
     }
 
     /**
@@ -410,7 +410,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'GET',
+              method: "GET",
               headers: this.getHeaders(),
             });
 
@@ -443,13 +443,13 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
             };
 
             if (data.errors && data.errors.length > 0) {
-              lastError = data.errors.map((e) => e.message).join(', ');
+              lastError = data.errors.map((e) => e.message).join(", ");
               continue;
             }
 
             const aboutProfile = data.data?.user_result_by_screen_name?.result?.about_profile;
             if (!aboutProfile) {
-              lastError = 'Missing about_profile in response';
+              lastError = "Missing about_profile in response";
               continue;
             }
 
@@ -471,7 +471,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
 
         return {
           success: false as const,
-          error: lastError ?? 'Unknown error fetching account details',
+          error: lastError ?? "Unknown error fetching account details",
           had404,
         };
       };

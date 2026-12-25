@@ -1,10 +1,10 @@
-import type { TwitterCookies } from './cookies.js';
+import type { TwitterCookies } from "./cookies.js";
 
 // Raw media entity from Twitter API
 export interface GraphqlMediaEntity {
   id_str?: string;
   media_url_https?: string;
-  type?: 'photo' | 'video' | 'animated_gif';
+  type?: "photo" | "video" | "animated_gif";
   url?: string;
   expanded_url?: string;
   sizes?: {
@@ -249,7 +249,7 @@ export interface UploadMediaResult {
 
 // Parsed media item for output
 export interface TweetMedia {
-  type: 'photo' | 'video' | 'animated_gif';
+  type: "photo" | "video" | "animated_gif";
   url: string;
   previewUrl?: string;
   width?: number;
@@ -288,7 +288,7 @@ export interface TweetData {
 
 export interface TweetWithMeta extends TweetData {
   isThread: boolean;
-  threadPosition: 'root' | 'middle' | 'end' | 'standalone';
+  threadPosition: "root" | "middle" | "end" | "standalone";
   hasSelfReplies: boolean;
   threadRootId: string | null;
 }

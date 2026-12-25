@@ -1,16 +1,20 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { archiveResponse } from './response-archive.js';
-import { addFeatureOverrides } from './runtime-features.js';
-import { runtimeQueryIds } from './runtime-query-ids.js';
-import { type OperationName, QUERY_IDS, TARGET_QUERY_ID_OPERATIONS } from './twitter-client-constants.js';
-import type { CurrentUserResult, TwitterClientOptions } from './twitter-client-types.js';
-import { normalizeQuoteDepth } from './twitter-client-utils.js';
+import { randomBytes, randomUUID } from "node:crypto";
+import { archiveResponse } from "./response-archive.js";
+import { addFeatureOverrides } from "./runtime-features.js";
+import { runtimeQueryIds } from "./runtime-query-ids.js";
+import {
+  type OperationName,
+  QUERY_IDS,
+  TARGET_QUERY_ID_OPERATIONS,
+} from "./twitter-client-constants.js";
+import type { CurrentUserResult, TwitterClientOptions } from "./twitter-client-types.js";
+import { normalizeQuoteDepth } from "./twitter-client-utils.js";
 
 const MISSING_FEATURES_REGEX = /features cannot be null:\s*([a-z0-9_,\s]+)/i;
 const FEATURE_FLAG_NAME_REGEX = /^[a-z][a-z0-9_]*$/i;
 
 /** Marker appended by truncateErrorBody when a response body was cut off. */
-export const ERROR_BODY_TRUNCATION_MARKER = '…';
+export const ERROR_BODY_TRUNCATION_MARKER = "…";
 const ERROR_BODY_MAX_CHARS = 400;
 
 /**
@@ -32,7 +36,7 @@ export function parseMissingFeatureFlags(error: string): string[] | null {
     return null;
   }
   const names = match[1]
-    .split(',')
+    .split(",")
     .map((name) => name.trim())
     .filter((name) => FEATURE_FLAG_NAME_REGEX.test(name));
   // If the flag list runs right up against the truncation marker, the final
@@ -45,9 +49,9 @@ export function parseMissingFeatureFlags(error: string): string[] | null {
   return names.length > 0 ? names : null;
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: TS mixin base constructor requirement.
+// TS mixin base constructor requirement.
 export type Constructor<T = object> = new (...args: any[]) => T;
-// biome-ignore lint/suspicious/noExplicitAny: TS mixin base constructor requirement.
+// TS mixin base constructor requirement.
 export type AbstractConstructor<T = object> = abstract new (...args: any[]) => T;
 export type Mixin<TBase extends AbstractConstructor<TwitterClientBase>, TAdded> = abstract new (
   ...args: ConstructorParameters<TBase>
@@ -66,14 +70,15 @@ export abstract class TwitterClientBase {
 
   constructor(options: TwitterClientOptions) {
     if (!options.cookies.authToken || !options.cookies.ct0) {
-      throw new Error('Both authToken and ct0 cookies are required');
+      throw new Error("Both authToken and ct0 cookies are required");
     }
     this.authToken = options.cookies.authToken;
     this.ct0 = options.cookies.ct0;
-    this.cookieHeader = options.cookies.cookieHeader || `auth_token=${this.authToken}; ct0=${this.ct0}`;
+    this.cookieHeader =
+      options.cookies.cookieHeader || `auth_token=${this.authToken}; ct0=${this.ct0}`;
     this.userAgent =
       options.userAgent ||
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     this.timeoutMs = options.timeoutMs;
     this.quoteDepth = normalizeQuoteDepth(options.quoteDepth);
     this.clientUuid = randomUUID();
@@ -92,7 +97,7 @@ export abstract class TwitterClientBase {
   }
 
   protected async refreshQueryIds(): Promise<void> {
-    if (process.env.NODE_ENV === 'test') {
+    if (process.env.NODE_ENV === "test") {
       return;
     }
     try {
@@ -132,7 +137,7 @@ export abstract class TwitterClientBase {
     let heals = 0;
 
     while (!result.success && heals < 2) {
-      const missing = parseMissingFeatureFlags(result.error ?? '');
+      const missing = parseMissingFeatureFlags(result.error ?? "");
       if (!missing) {
         break;
       }
@@ -162,13 +167,20 @@ export abstract class TwitterClientBase {
   }
 
   protected async getTweetDetailQueryIds(): Promise<string[]> {
-    const primary = await this.getQueryId('TweetDetail');
-    return Array.from(new Set([primary, '97JF30KziU00483E_8elBA', 'aFvUsJm2c-oDkJV75blV6g']));
+    const primary = await this.getQueryId("TweetDetail");
+    return Array.from(new Set([primary, "97JF30KziU00483E_8elBA", "aFvUsJm2c-oDkJV75blV6g"]));
   }
 
   protected async getSearchTimelineQueryIds(): Promise<string[]> {
-    const primary = await this.getQueryId('SearchTimeline');
-    return Array.from(new Set([primary, 'M1jEez78PEfVfbQLvlWMvQ', '5h0kNbk3ii97rmfY6CdgAA', 'Tp1sewRU1AsZpBWhqCZicQ']));
+    const primary = await this.getQueryId("SearchTimeline");
+    return Array.from(
+      new Set([
+        primary,
+        "M1jEez78PEfVfbQLvlWMvQ",
+        "5h0kNbk3ii97rmfY6CdgAA",
+        "Tp1sewRU1AsZpBWhqCZicQ",
+      ]),
+    );
   }
 
   /** Every Twitter request goes through here, so every response is archived as it returns. */
@@ -197,30 +209,30 @@ export abstract class TwitterClientBase {
   }
 
   protected createTransactionId(): string {
-    return randomBytes(16).toString('hex');
+    return randomBytes(16).toString("hex");
   }
 
   protected getBaseHeaders(): Record<string, string> {
     const headers: Record<string, string> = {
-      accept: '*/*',
-      'accept-language': 'en-US,en;q=0.9',
+      accept: "*/*",
+      "accept-language": "en-US,en;q=0.9",
       authorization:
-        'Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA',
-      'x-csrf-token': this.ct0,
-      'x-twitter-auth-type': 'OAuth2Session',
-      'x-twitter-active-user': 'yes',
-      'x-twitter-client-language': 'en',
-      'x-client-uuid': this.clientUuid,
-      'x-twitter-client-deviceid': this.clientDeviceId,
-      'x-client-transaction-id': this.createTransactionId(),
+        "Bearer AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA",
+      "x-csrf-token": this.ct0,
+      "x-twitter-auth-type": "OAuth2Session",
+      "x-twitter-active-user": "yes",
+      "x-twitter-client-language": "en",
+      "x-client-uuid": this.clientUuid,
+      "x-twitter-client-deviceid": this.clientDeviceId,
+      "x-client-transaction-id": this.createTransactionId(),
       cookie: this.cookieHeader,
-      'user-agent': this.userAgent,
-      origin: 'https://x.com',
-      referer: 'https://x.com/',
+      "user-agent": this.userAgent,
+      origin: "https://x.com",
+      referer: "https://x.com/",
     };
 
     if (this.clientUserId) {
-      headers['x-twitter-client-user-id'] = this.clientUserId;
+      headers["x-twitter-client-user-id"] = this.clientUserId;
     }
 
     return headers;
@@ -229,7 +241,7 @@ export abstract class TwitterClientBase {
   protected getJsonHeaders(): Record<string, string> {
     return {
       ...this.getBaseHeaders(),
-      'content-type': 'application/json',
+      "content-type": "application/json",
     };
   }
 
@@ -239,7 +251,7 @@ export abstract class TwitterClientBase {
   }
 
   protected async ensureClientUserId(): Promise<void> {
-    if (process.env.NODE_ENV === 'test') {
+    if (process.env.NODE_ENV === "test") {
       return;
     }
     if (this.clientUserId) {

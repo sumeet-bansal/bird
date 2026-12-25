@@ -1,14 +1,17 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { truncateErrorBody } from './twitter-client-base.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { truncateErrorBody } from "./twitter-client-base.js";
 import {
   SETTINGS_NAME_REGEX,
   SETTINGS_SCREEN_NAME_REGEX,
   SETTINGS_USER_ID_REGEX,
   TWITTER_API_BASE,
-} from './twitter-client-constants.js';
-import { buildFollowingFeatures } from './twitter-client-features.js';
-import type { CurrentUserResult, FollowingResult, TwitterUser } from './twitter-client-types.js';
-import { extractCursorFromInstructions, parseUsersFromInstructions } from './twitter-client-utils.js';
+} from "./twitter-client-constants.js";
+import { buildFollowingFeatures } from "./twitter-client-features.js";
+import type { CurrentUserResult, FollowingResult, TwitterUser } from "./twitter-client-types.js";
+import {
+  extractCursorFromInstructions,
+  parseUsersFromInstructions,
+} from "./twitter-client-utils.js";
 
 type RestUser = {
   id_str?: string;
@@ -33,54 +36,59 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
   Base: TBase,
 ): Mixin<TBase, TwitterClientUserMethods> {
   abstract class TwitterClientUsers extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     private async getFollowingQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('Following');
-      return Array.from(new Set([primary, 'BEkNpEt5pNETESoqMsTEGA']));
+      const primary = await this.getQueryId("Following");
+      return Array.from(new Set([primary, "BEkNpEt5pNETESoqMsTEGA"]));
     }
 
     private async getFollowersQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('Followers');
-      return Array.from(new Set([primary, 'kuFUYP9eV1FPoEy4N-pi7w']));
+      const primary = await this.getQueryId("Followers");
+      return Array.from(new Set([primary, "kuFUYP9eV1FPoEy4N-pi7w"]));
     }
 
     private parseUsersFromRestResponse(users: RestUser[] | undefined): TwitterUser[] {
       return (users ?? [])
         .map((u) => {
-          const id = typeof u.id_str === 'string' ? u.id_str : typeof u.id === 'number' ? String(u.id) : null;
-          const username = typeof u.screen_name === 'string' ? u.screen_name : null;
+          const id =
+            typeof u.id_str === "string"
+              ? u.id_str
+              : typeof u.id === "number"
+                ? String(u.id)
+                : null;
+          const username = typeof u.screen_name === "string" ? u.screen_name : null;
           if (!id || !username) {
             return null;
           }
           return {
             id,
             username,
-            name: typeof u.name === 'string' && u.name.length > 0 ? u.name : username,
-            description: typeof u.description === 'string' ? u.description : undefined,
-            followersCount: typeof u.followers_count === 'number' ? u.followers_count : undefined,
-            followingCount: typeof u.friends_count === 'number' ? u.friends_count : undefined,
-            isBlueVerified: typeof u.verified === 'boolean' ? u.verified : undefined,
-            profileImageUrl: typeof u.profile_image_url_https === 'string' ? u.profile_image_url_https : undefined,
-            createdAt: typeof u.created_at === 'string' ? u.created_at : undefined,
+            name: typeof u.name === "string" && u.name.length > 0 ? u.name : username,
+            description: typeof u.description === "string" ? u.description : undefined,
+            followersCount: typeof u.followers_count === "number" ? u.followers_count : undefined,
+            followingCount: typeof u.friends_count === "number" ? u.friends_count : undefined,
+            isBlueVerified: typeof u.verified === "boolean" ? u.verified : undefined,
+            profileImageUrl:
+              typeof u.profile_image_url_https === "string" ? u.profile_image_url_https : undefined,
+            createdAt: typeof u.created_at === "string" ? u.created_at : undefined,
           };
         })
         .filter((u) => u !== null);
     }
 
-    private async getFollowersViaRest(userId: string, count: number, cursor?: string): Promise<FollowingResult> {
+    private async getFollowersViaRest(
+      userId: string,
+      count: number,
+      cursor?: string,
+    ): Promise<FollowingResult> {
       const params = new URLSearchParams({
         user_id: userId,
         count: String(count),
-        skip_status: 'true',
-        include_user_entities: 'false',
+        skip_status: "true",
+        include_user_entities: "false",
       });
 
       if (cursor) {
-        params.set('cursor', cursor);
+        params.set("cursor", cursor);
       }
 
       const urls = [
@@ -93,7 +101,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
       for (const url of urls) {
         try {
           const response = await this.fetchWithTimeout(url, {
-            method: 'GET',
+            method: "GET",
             headers: this.getHeaders(),
           });
 
@@ -109,7 +117,8 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
           };
 
           const users = this.parseUsersFromRestResponse(data.users);
-          const nextCursor = data.next_cursor_str && data.next_cursor_str !== '0' ? data.next_cursor_str : undefined;
+          const nextCursor =
+            data.next_cursor_str && data.next_cursor_str !== "0" ? data.next_cursor_str : undefined;
 
           return { success: true, users, nextCursor };
         } catch (error) {
@@ -117,19 +126,23 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
         }
       }
 
-      return { success: false, error: lastError ?? 'Unknown error fetching followers' };
+      return { success: false, error: lastError ?? "Unknown error fetching followers" };
     }
 
-    private async getFollowingViaRest(userId: string, count: number, cursor?: string): Promise<FollowingResult> {
+    private async getFollowingViaRest(
+      userId: string,
+      count: number,
+      cursor?: string,
+    ): Promise<FollowingResult> {
       const params = new URLSearchParams({
         user_id: userId,
         count: String(count),
-        skip_status: 'true',
-        include_user_entities: 'false',
+        skip_status: "true",
+        include_user_entities: "false",
       });
 
       if (cursor) {
-        params.set('cursor', cursor);
+        params.set("cursor", cursor);
       }
 
       const urls = [
@@ -142,7 +155,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
       for (const url of urls) {
         try {
           const response = await this.fetchWithTimeout(url, {
-            method: 'GET',
+            method: "GET",
             headers: this.getHeaders(),
           });
 
@@ -158,7 +171,8 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
           };
 
           const users = this.parseUsersFromRestResponse(data.users);
-          const nextCursor = data.next_cursor_str && data.next_cursor_str !== '0' ? data.next_cursor_str : undefined;
+          const nextCursor =
+            data.next_cursor_str && data.next_cursor_str !== "0" ? data.next_cursor_str : undefined;
 
           return { success: true, users, nextCursor };
         } catch (error) {
@@ -166,7 +180,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
         }
       }
 
-      return { success: false, error: lastError ?? 'Unknown error fetching following' };
+      return { success: false, error: lastError ?? "Unknown error fetching following" };
     }
 
     /**
@@ -174,10 +188,10 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
      */
     async getCurrentUser(): Promise<CurrentUserResult> {
       const candidateUrls = [
-        'https://x.com/i/api/account/settings.json',
-        'https://api.twitter.com/1.1/account/settings.json',
-        'https://x.com/i/api/account/verify_credentials.json?skip_status=true&include_entities=false',
-        'https://api.twitter.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false',
+        "https://x.com/i/api/account/settings.json",
+        "https://api.twitter.com/1.1/account/settings.json",
+        "https://x.com/i/api/account/verify_credentials.json?skip_status=true&include_entities=false",
+        "https://api.twitter.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false",
       ];
 
       let lastError: string | undefined;
@@ -185,7 +199,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
       for (const url of candidateUrls) {
         try {
           const response = await this.fetchWithTimeout(url, {
-            method: 'GET',
+            method: "GET",
             headers: this.getHeaders(),
           });
 
@@ -195,7 +209,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             continue;
           }
 
-          // biome-ignore lint/suspicious/noExplicitAny: Twitter API response is dynamic here
+          // Twitter API response is dynamic here
           let data: any;
           try {
             data = await response.json();
@@ -205,27 +219,27 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
           }
 
           const username =
-            typeof data?.screen_name === 'string'
+            typeof data?.screen_name === "string"
               ? data.screen_name
-              : typeof data?.user?.screen_name === 'string'
+              : typeof data?.user?.screen_name === "string"
                 ? data.user.screen_name
                 : null;
 
           const name =
-            typeof data?.name === 'string'
+            typeof data?.name === "string"
               ? data.name
-              : typeof data?.user?.name === 'string'
+              : typeof data?.user?.name === "string"
                 ? data.user.name
-                : (username ?? '');
+                : (username ?? "");
 
           const userId =
-            typeof data?.user_id === 'string'
+            typeof data?.user_id === "string"
               ? data.user_id
-              : typeof data?.user_id_str === 'string'
+              : typeof data?.user_id_str === "string"
                 ? data.user_id_str
-                : typeof data?.user?.id_str === 'string'
+                : typeof data?.user?.id_str === "string"
                   ? data.user.id_str
-                  : typeof data?.user?.id === 'string'
+                  : typeof data?.user?.id === "string"
                     ? data.user.id
                     : null;
 
@@ -241,20 +255,23 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             };
           }
 
-          lastError = 'Could not determine current user from response';
+          lastError = "Could not determine current user from response";
         } catch (error) {
           lastError = error instanceof Error ? error.message : String(error);
         }
       }
 
       // Fallback: scrape the authenticated settings page (HTML) for screen_name/user_id
-      const profilePages = ['https://x.com/settings/account', 'https://twitter.com/settings/account'];
+      const profilePages = [
+        "https://x.com/settings/account",
+        "https://twitter.com/settings/account",
+      ];
       for (const page of profilePages) {
         try {
           const response = await this.fetchWithTimeout(page, {
             headers: {
               cookie: this.cookieHeader,
-              'user-agent': this.userAgent,
+              "user-agent": this.userAgent,
             },
           });
 
@@ -283,7 +300,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             };
           }
 
-          lastError = 'Could not parse settings page for user info';
+          lastError = "Could not parse settings page for user info";
         } catch (error) {
           lastError = error instanceof Error ? error.message : String(error);
         }
@@ -291,7 +308,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
 
       return {
         success: false,
-        error: lastError ?? 'Unknown error fetching current user',
+        error: lastError ?? "Unknown error fetching current user",
       };
     }
 
@@ -299,7 +316,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
      * Get users that a user is following
      */
     async getFollowing(userId: string, count = 20, cursor?: string): Promise<FollowingResult> {
-      return this.withFeatureHeal('following', async () => {
+      return this.withFeatureHeal("following", async () => {
         const variables: Record<string, unknown> = {
           userId,
           count,
@@ -327,7 +344,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
 
             try {
               const response = await this.fetchWithTimeout(url, {
-                method: 'GET',
+                method: "GET",
                 headers: this.getHeaders(),
               });
 
@@ -362,7 +379,11 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
               };
 
               if (data.errors && data.errors.length > 0) {
-                return { success: false as const, error: data.errors.map((e) => e.message).join(', '), had404 };
+                return {
+                  success: false as const,
+                  error: data.errors.map((e) => e.message).join(", "),
+                  had404,
+                };
               }
 
               const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
@@ -377,7 +398,11 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             }
           }
 
-          return { success: false as const, error: lastError ?? 'Unknown error fetching following', had404 };
+          return {
+            success: false as const,
+            error: lastError ?? "Unknown error fetching following",
+            had404,
+          };
         };
 
         const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce);
@@ -402,7 +427,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
      * Get users that follow a user
      */
     async getFollowers(userId: string, count = 20, cursor?: string): Promise<FollowingResult> {
-      return this.withFeatureHeal('following', async () => {
+      return this.withFeatureHeal("following", async () => {
         const variables: Record<string, unknown> = {
           userId,
           count,
@@ -430,7 +455,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
 
             try {
               const response = await this.fetchWithTimeout(url, {
-                method: 'GET',
+                method: "GET",
                 headers: this.getHeaders(),
               });
 
@@ -465,7 +490,11 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
               };
 
               if (data.errors && data.errors.length > 0) {
-                return { success: false as const, error: data.errors.map((e) => e.message).join(', '), had404 };
+                return {
+                  success: false as const,
+                  error: data.errors.map((e) => e.message).join(", "),
+                  had404,
+                };
               }
 
               const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
@@ -480,7 +509,11 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             }
           }
 
-          return { success: false as const, error: lastError ?? 'Unknown error fetching followers', had404 };
+          return {
+            success: false as const,
+            error: lastError ?? "Unknown error fetching followers",
+            had404,
+          };
         };
 
         const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce);

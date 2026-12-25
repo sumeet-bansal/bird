@@ -10,12 +10,12 @@
  *   bird read <tweet-id-or-url>
  */
 
-import { createProgram, KNOWN_COMMANDS } from './cli/program.js';
-import { createCliContext } from './cli/shared.js';
-import { resolveCliInvocation } from './lib/cli-args.js';
+import { createProgram, KNOWN_COMMANDS } from "./cli/program.js";
+import { createCliContext } from "./cli/shared.js";
+import { resolveCliInvocation } from "./lib/cli-args.js";
 
 const rawArgs: string[] = process.argv.slice(2);
-const normalizedArgs: string[] = rawArgs[0] === '--' ? rawArgs.slice(1) : rawArgs;
+const normalizedArgs: string[] = rawArgs[0] === "--" ? rawArgs.slice(1) : rawArgs;
 
 const ctx = createCliContext(normalizedArgs);
 
@@ -31,5 +31,5 @@ if (showHelp) {
 if (argv) {
   program.parse(argv);
 } else {
-  program.parse(['node', 'bird', ...normalizedArgs]);
+  program.parse(["node", "bird", ...normalizedArgs]);
 }

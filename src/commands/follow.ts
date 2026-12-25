@@ -1,7 +1,7 @@
-import type { Command } from 'commander';
-import type { CliContext } from '../cli/shared.js';
-import { normalizeHandle } from '../lib/normalize-handle.js';
-import { TwitterClient } from '../lib/twitter-client.js';
+import type { Command } from "commander";
+import type { CliContext } from "../cli/shared.js";
+import { normalizeHandle } from "../lib/normalize-handle.js";
+import { TwitterClient } from "../lib/twitter-client.js";
 
 const ONLY_DIGITS_REGEX = /^\d+$/;
 
@@ -21,7 +21,9 @@ async function resolveUserId(
       return { userId: lookup.userId, username: lookup.username };
     }
     if (!isNumeric) {
-      console.error(`${ctx.p('err')}Failed to find user @${handle}: ${lookup.error ?? 'Unknown error'}`);
+      console.error(
+        `${ctx.p("err")}Failed to find user @${handle}: ${lookup.error ?? "Unknown error"}`,
+      );
       return null;
     }
   }
@@ -30,15 +32,15 @@ async function resolveUserId(
     return { userId: raw };
   }
 
-  console.error(`${ctx.p('err')}Invalid username: ${usernameOrId}`);
+  console.error(`${ctx.p("err")}Invalid username: ${usernameOrId}`);
   return null;
 }
 
 export function registerFollowCommands(program: Command, ctx: CliContext): void {
   program
-    .command('follow')
-    .description('Follow a user')
-    .argument('<username-or-id>', 'Username (with or without @) or user ID to follow')
+    .command("follow")
+    .description("Follow a user")
+    .argument("<username-or-id>", "Username (with or without @) or user ID to follow")
     .action(async (usernameOrId: string) => {
       const opts = program.opts();
       const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
@@ -46,11 +48,11 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p('warn')}${warning}`);
+        console.error(`${ctx.p("warn")}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p('err')}Missing required credentials`);
+        console.error(`${ctx.p("err")}Missing required credentials`);
         process.exit(1);
       }
 
@@ -67,17 +69,17 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const result = await client.follow(userId);
       if (result.success) {
         const finalName = result.username ? `@${result.username}` : displayName;
-        console.log(`${ctx.p('ok')}Now following ${finalName}`);
+        console.log(`${ctx.p("ok")}Now following ${finalName}`);
       } else {
-        console.error(`${ctx.p('err')}Failed to follow ${displayName}: ${result.error}`);
+        console.error(`${ctx.p("err")}Failed to follow ${displayName}: ${result.error}`);
         process.exit(1);
       }
     });
 
   program
-    .command('unfollow')
-    .description('Unfollow a user')
-    .argument('<username-or-id>', 'Username (with or without @) or user ID to unfollow')
+    .command("unfollow")
+    .description("Unfollow a user")
+    .argument("<username-or-id>", "Username (with or without @) or user ID to unfollow")
     .action(async (usernameOrId: string) => {
       const opts = program.opts();
       const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
@@ -85,11 +87,11 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p('warn')}${warning}`);
+        console.error(`${ctx.p("warn")}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p('err')}Missing required credentials`);
+        console.error(`${ctx.p("err")}Missing required credentials`);
         process.exit(1);
       }
 
@@ -106,9 +108,9 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const result = await client.unfollow(userId);
       if (result.success) {
         const finalName = result.username ? `@${result.username}` : displayName;
-        console.log(`${ctx.p('ok')}Unfollowed ${finalName}`);
+        console.log(`${ctx.p("ok")}Unfollowed ${finalName}`);
       } else {
-        console.error(`${ctx.p('err')}Failed to unfollow ${displayName}: ${result.error}`);
+        console.error(`${ctx.p("err")}Failed to unfollow ${displayName}: ${result.error}`);
         process.exit(1);
       }
     });

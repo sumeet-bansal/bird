@@ -1,6 +1,6 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import type { FollowMutationResult } from './twitter-client-types.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import type { FollowMutationResult } from "./twitter-client-types.js";
 
 export interface TwitterClientFollowMethods {
   follow(userId: string): Promise<FollowMutationResult>;
@@ -11,11 +11,6 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
   Base: TBase,
 ): Mixin<TBase, TwitterClientFollowMethods> {
   abstract class TwitterClientFollow extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     /**
      * Follow a user by their user ID
      */
@@ -23,7 +18,7 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
       await this.ensureClientUserId();
 
       // Try REST API first (more reliable for follow/unfollow)
-      const restResult = await this.followViaRest(userId, 'create');
+      const restResult = await this.followViaRest(userId, "create");
       if (restResult.success) {
         return restResult;
       }
@@ -39,7 +34,7 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
       await this.ensureClientUserId();
 
       // Try REST API first (more reliable for follow/unfollow)
-      const restResult = await this.followViaRest(userId, 'destroy');
+      const restResult = await this.followViaRest(userId, "destroy");
       if (restResult.success) {
         return restResult;
       }
@@ -48,7 +43,10 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
       return this.followViaGraphQL(userId, false);
     }
 
-    private async followViaRest(userId: string, action: 'create' | 'destroy'): Promise<FollowMutationResult> {
+    private async followViaRest(
+      userId: string,
+      action: "create" | "destroy",
+    ): Promise<FollowMutationResult> {
       const urls = [
         `https://x.com/i/api/1.1/friendships/${action}.json`,
         `https://api.twitter.com/1.1/friendships/${action}.json`,
@@ -56,7 +54,7 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
 
       const params = new URLSearchParams({
         user_id: userId,
-        skip_status: 'true',
+        skip_status: "true",
       });
 
       let lastError: string | undefined;
@@ -64,10 +62,10 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
       for (const url of urls) {
         try {
           const response = await this.fetchWithTimeout(url, {
-            method: 'POST',
+            method: "POST",
             headers: {
               ...this.getBaseHeaders(),
-              'content-type': 'application/x-www-form-urlencoded',
+              "content-type": "application/x-www-form-urlencoded",
             },
             body: params.toString(),
           });
@@ -77,7 +75,9 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
 
             // Parse error response
             try {
-              const errorData = JSON.parse(text) as { errors?: Array<{ code: number; message: string }> };
+              const errorData = JSON.parse(text) as {
+                errors?: Array<{ code: number; message: string }>;
+              };
               if (errorData.errors && errorData.errors.length > 0) {
                 const error = errorData.errors[0];
                 // Code 160: Already following / already not following
@@ -86,11 +86,14 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
                 }
                 // Code 162: Blocked from following
                 if (error.code === 162) {
-                  return { success: false, error: 'You have been blocked from following this account' };
+                  return {
+                    success: false,
+                    error: "You have been blocked from following this account",
+                  };
                 }
                 // Code 108: Cannot find specified user
                 if (error.code === 108) {
-                  return { success: false, error: 'User not found' };
+                  return { success: false, error: "User not found" };
                 }
                 lastError = `${error.message} (code ${error.code})`;
                 continue;
@@ -111,7 +114,7 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
           };
 
           if (data.errors && data.errors.length > 0) {
-            lastError = data.errors.map((e) => e.message).join(', ');
+            lastError = data.errors.map((e) => e.message).join(", ");
             continue;
           }
 
@@ -134,7 +137,7 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
     }
 
     private async followViaGraphQL(userId: string, follow: boolean): Promise<FollowMutationResult> {
-      const operationName = follow ? 'CreateFriendship' : 'DestroyFriendship';
+      const operationName = follow ? "CreateFriendship" : "DestroyFriendship";
       const variables = {
         user_id: userId,
       };
@@ -149,14 +152,14 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'POST',
+              method: "POST",
               headers: this.getHeaders(),
               body: JSON.stringify({ variables, queryId }),
             });
 
             if (response.status === 404) {
               had404 = true;
-              lastError = 'HTTP 404';
+              lastError = "HTTP 404";
               continue;
             }
 
@@ -181,7 +184,7 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
             };
 
             if (data.errors && data.errors.length > 0) {
-              lastError = data.errors.map((e) => e.message).join(', ');
+              lastError = data.errors.map((e) => e.message).join(", ");
               continue;
             }
 
@@ -222,10 +225,10 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
     }
 
     private async getFollowQueryIds(follow: boolean): Promise<string[]> {
-      const primary = await this.getQueryId(follow ? 'CreateFriendship' : 'DestroyFriendship');
+      const primary = await this.getQueryId(follow ? "CreateFriendship" : "DestroyFriendship");
       const fallbacks = follow
-        ? ['8h9JVdV8dlSyqyRDJEPCsA', 'OPwKc1HXnBT_bWXfAlo-9g']
-        : ['ppXWuagMNXgvzx6WoXBW0Q', '8h9JVdV8dlSyqyRDJEPCsA'];
+        ? ["8h9JVdV8dlSyqyRDJEPCsA", "OPwKc1HXnBT_bWXfAlo-9g"]
+        : ["ppXWuagMNXgvzx6WoXBW0Q", "8h9JVdV8dlSyqyRDJEPCsA"];
       return Array.from(new Set([primary, ...fallbacks]));
     }
   }

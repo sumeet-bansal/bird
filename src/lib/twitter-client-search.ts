@@ -1,8 +1,11 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import { buildSearchFeatures } from './twitter-client-features.js';
-import type { SearchResult, TweetData } from './twitter-client-types.js';
-import { extractCursorFromInstructions, parseTweetsFromInstructions } from './twitter-client-utils.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildSearchFeatures } from "./twitter-client-features.js";
+import type { SearchResult, TweetData } from "./twitter-client-types.js";
+import {
+  extractCursorFromInstructions,
+  parseTweetsFromInstructions,
+} from "./twitter-client-utils.js";
 
 const RAW_QUERY_MISSING_REGEX = /must be defined/i;
 
@@ -31,10 +34,13 @@ function isQueryIdMismatch(payload: string): boolean {
     };
     return (
       parsed.errors?.some((error) => {
-        if (error?.extensions?.code === 'GRAPHQL_VALIDATION_FAILED') {
+        if (error?.extensions?.code === "GRAPHQL_VALIDATION_FAILED") {
           return true;
         }
-        if (error?.path?.includes('rawQuery') && RAW_QUERY_MISSING_REGEX.test(error.message ?? '')) {
+        if (
+          error?.path?.includes("rawQuery") &&
+          RAW_QUERY_MISSING_REGEX.test(error.message ?? "")
+        ) {
           return true;
         }
         return false;
@@ -49,22 +55,24 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
   Base: TBase,
 ): Mixin<TBase, TwitterClientSearchMethods> {
   abstract class TwitterClientSearch extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     /**
      * Search for tweets matching a query
      */
-    async search(query: string, count = 20, options: SearchFetchOptions = {}): Promise<SearchResult> {
+    async search(
+      query: string,
+      count = 20,
+      options: SearchFetchOptions = {},
+    ): Promise<SearchResult> {
       return this.searchPaged(query, count, options);
     }
 
     /**
      * Get all search results (paged)
      */
-    async getAllSearchResults(query: string, options?: SearchPaginationOptions): Promise<SearchResult> {
+    async getAllSearchResults(
+      query: string,
+      options?: SearchPaginationOptions,
+    ): Promise<SearchResult> {
       return this.searchPaged(query, Number.POSITIVE_INFINITY, options);
     }
 
@@ -91,8 +99,8 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
           const variables = {
             rawQuery: query,
             count: pageCount,
-            querySource: 'typed_query',
-            product: 'Latest',
+            querySource: "typed_query",
+            product: "Latest",
             ...(pageCursor ? { cursor: pageCursor } : {}),
           };
 
@@ -104,7 +112,7 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'POST',
+              method: "POST",
               headers: this.getHeaders(),
               body: JSON.stringify({ features, queryId }),
             });
@@ -171,26 +179,34 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
 
             if (data.errors && data.errors.length > 0) {
               const shouldRefreshQueryIds = data.errors.some(
-                (error) => error?.extensions?.code === 'GRAPHQL_VALIDATION_FAILED',
+                (error) => error?.extensions?.code === "GRAPHQL_VALIDATION_FAILED",
               );
               return {
                 success: false as const,
-                error: data.errors.map((e) => e.message).join(', '),
+                error: data.errors.map((e) => e.message).join(", "),
                 had404: had404 || shouldRefreshQueryIds,
               };
             }
 
-            const instructions = data.data?.search_by_raw_query?.search_timeline?.timeline?.instructions;
-            const pageTweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
-            const nextCursor = extractCursorFromInstructions(instructions);
+            const instructions =
+              data.data?.search_by_raw_query?.search_timeline?.timeline?.instructions;
+            const pageTweets = parseTweetsFromInstructions(instructions, {
+              quoteDepth: this.quoteDepth,
+              includeRaw,
+            });
+            const pageNextCursor = extractCursorFromInstructions(instructions);
 
-            return { success: true as const, tweets: pageTweets, cursor: nextCursor, had404 };
+            return { success: true as const, tweets: pageTweets, cursor: pageNextCursor, had404 };
           } catch (error) {
             lastError = error instanceof Error ? error.message : String(error);
           }
         }
 
-        return { success: false as const, error: lastError ?? 'Unknown error fetching search results', had404 };
+        return {
+          success: false as const,
+          error: lastError ?? "Unknown error fetching search results",
+          had404,
+        };
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {
@@ -210,7 +226,7 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
       };
 
       const unlimited = limit === Number.POSITIVE_INFINITY;
-      while (unlimited || tweets.length < limit) {
+      while (tweets.length < limit) {
         const pageCount = unlimited ? pageSize : Math.min(pageSize, limit - tweets.length);
         const page = await fetchWithRefresh(pageCount, cursor);
         if (!page.success) {

@@ -1,12 +1,12 @@
 const HANDLE_REGEX = /^[A-Za-z0-9_]{1,15}$/;
 
 export function normalizeHandle(input?: string | null): string | null {
-  const raw = (input ?? '').trim();
+  const raw = (input ?? "").trim();
   if (!raw) {
     return null;
   }
 
-  const withoutAt = raw.startsWith('@') ? raw.slice(1) : raw;
+  const withoutAt = raw.startsWith("@") ? raw.slice(1) : raw;
   const handle = withoutAt.trim();
   if (!handle) {
     return null;
@@ -24,7 +24,7 @@ export function mentionsQueryFromUserOption(userOption?: string | null): {
   query: string | null;
   error: string | null;
 } {
-  if (typeof userOption === 'undefined') {
+  if (typeof userOption === "undefined") {
     return { query: null, error: null };
   }
 
@@ -32,7 +32,8 @@ export function mentionsQueryFromUserOption(userOption?: string | null): {
   if (!handle) {
     return {
       query: null,
-      error: 'Invalid --user handle. Expected something like @steipete (letters, digits, underscore; max 15).',
+      error:
+        "Invalid --user handle. Expected something like @steipete (letters, digits, underscore; max 15).",
     };
   }
 

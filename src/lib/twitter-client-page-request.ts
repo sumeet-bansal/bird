@@ -1,15 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import { addFeatureOverrides } from './runtime-features.js';
-import { parseMissingFeatureFlags, truncateErrorBody } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import { buildArticleFieldToggles, buildTweetDetailFeatures } from './twitter-client-features.js';
+import { randomUUID } from "node:crypto";
+import { addFeatureOverrides } from "./runtime-features.js";
+import { parseMissingFeatureFlags, truncateErrorBody } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildArticleFieldToggles, buildTweetDetailFeatures } from "./twitter-client-features.js";
 
 export const CAPTURE_SCHEMA_VERSION = 1;
 export const CONSERVATIVE_RETRY_DELAY_MS = 60_000;
 
-export type CaptureOperation = 'Likes' | 'Bookmarks' | 'TweetDetail';
-export type CaptureHttpMethod = 'GET' | 'POST';
-export type CaptureOutcome = 'ok' | 'paused' | 'error';
+export type CaptureOperation = "Likes" | "Bookmarks" | "TweetDetail";
+export type CaptureHttpMethod = "GET" | "POST";
+export type CaptureOutcome = "ok" | "paused" | "error";
 
 export type CapturedResponse = {
   schemaVersion: 1;
@@ -57,11 +57,13 @@ export type BeforeAttemptInfo = {
 };
 
 export type BeforeAttemptDecision =
-  | { action: 'proceed' }
-  | { action: 'pause'; retryAt?: string; error?: string; errorKind?: string }
-  | { action: 'error'; error: string; errorKind?: string };
+  | { action: "proceed" }
+  | { action: "pause"; retryAt?: string; error?: string; errorKind?: string }
+  | { action: "error"; error: string; errorKind?: string };
 
-export type BeforeAttemptGate = (info: BeforeAttemptInfo) => Promise<BeforeAttemptDecision> | BeforeAttemptDecision;
+export type BeforeAttemptGate = (
+  info: BeforeAttemptInfo,
+) => Promise<BeforeAttemptDecision> | BeforeAttemptDecision;
 export type OnResponse = (response: CapturedResponse) => Promise<void>;
 
 export type RawPageHooks = {
@@ -70,7 +72,7 @@ export type RawPageHooks = {
   onResponse?: OnResponse;
 };
 
-export function pageResultWithoutTransport(result: Omit<PageResult, 'attemptCount'>): PageResult {
+export function pageResultWithoutTransport(result: Omit<PageResult, "attemptCount">): PageResult {
   return { ...result, attemptCount: 0 };
 }
 
@@ -81,23 +83,23 @@ export type GraphqlPageTransport = {
 };
 
 type AttemptHttpResult = {
-  kind: 'http';
+  kind: "http";
   captured: CapturedResponse;
   envelope?: unknown;
 };
 
 type AttemptPausedResult = {
-  kind: 'paused';
+  kind: "paused";
   retryAt?: string;
   error?: string;
   errorKind?: string;
   captured?: CapturedResponse;
 };
 
-type AttemptErrorSource = 'gate' | 'transport' | 'persist';
+type AttemptErrorSource = "gate" | "transport" | "persist";
 
 type AttemptErrorResult = {
-  kind: 'error';
+  kind: "error";
   error: string;
   errorKind: string;
   captured?: CapturedResponse;
@@ -106,14 +108,21 @@ type AttemptErrorResult = {
 
 type AttemptResult = AttemptHttpResult | AttemptPausedResult | AttemptErrorResult;
 
-const LIKES_FALLBACK_QUERY_ID = 'JR2gceKucIKcVNB_9JkhsA';
-const BOOKMARKS_FALLBACK_QUERY_IDS = ['RV1g3b8n_SGOHwkqKYSCFw', 'tmd4ifV8RHltzn8ymGg1aw'] as const;
-const TWEET_DETAIL_FALLBACK_QUERY_IDS = ['97JF30KziU00483E_8elBA', 'aFvUsJm2c-oDkJV75blV6g'] as const;
+const LIKES_FALLBACK_QUERY_ID = "JR2gceKucIKcVNB_9JkhsA";
+const BOOKMARKS_FALLBACK_QUERY_IDS = ["RV1g3b8n_SGOHwkqKYSCFw", "tmd4ifV8RHltzn8ymGg1aw"] as const;
+const TWEET_DETAIL_FALLBACK_QUERY_IDS = [
+  "97JF30KziU00483E_8elBA",
+  "aFvUsJm2c-oDkJV75blV6g",
+] as const;
 const WHOLE_NON_NEGATIVE_INTEGER_PATTERN = /^\d+$/;
 const HTTP_IMF_FIXDATE_PATTERN =
   /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
 
-export function buildLikesPageVariables(userId: string, count: number, cursor?: string): Record<string, unknown> {
+export function buildLikesPageVariables(
+  userId: string,
+  count: number,
+  cursor?: string,
+): Record<string, unknown> {
   return {
     userId,
     count,
@@ -125,7 +134,10 @@ export function buildLikesPageVariables(userId: string, count: number, cursor?: 
   };
 }
 
-export function buildBookmarksPageVariables(count: number, cursor?: string): Record<string, unknown> {
+export function buildBookmarksPageVariables(
+  count: number,
+  cursor?: string,
+): Record<string, unknown> {
   return {
     count,
     includePromotedContent: false,
@@ -136,11 +148,14 @@ export function buildBookmarksPageVariables(count: number, cursor?: string): Rec
   };
 }
 
-export function buildTweetDetailPageVariables(tweetId: string, cursor?: string): Record<string, unknown> {
+export function buildTweetDetailPageVariables(
+  tweetId: string,
+  cursor?: string,
+): Record<string, unknown> {
   return {
     focalTweetId: tweetId,
     with_rux_injections: false,
-    rankingMode: 'Relevance',
+    rankingMode: "Relevance",
     includePromotedContent: true,
     withCommunity: true,
     withQuickPromoteEligibilityTweetFields: true,
@@ -175,34 +190,40 @@ export function buildTweetDetailPageFieldToggles(): Record<string, boolean> {
   };
 }
 
-export async function resolveLikesQueryIds(getQueryId: (name: 'Likes') => Promise<string>): Promise<string[]> {
-  const primary = await getQueryId('Likes');
+export async function resolveLikesQueryIds(
+  getQueryId: (name: "Likes") => Promise<string>,
+): Promise<string[]> {
+  const primary = await getQueryId("Likes");
   return Array.from(new Set([primary, LIKES_FALLBACK_QUERY_ID]));
 }
 
-export async function resolveBookmarksQueryIds(getQueryId: (name: 'Bookmarks') => Promise<string>): Promise<string[]> {
-  const primary = await getQueryId('Bookmarks');
+export async function resolveBookmarksQueryIds(
+  getQueryId: (name: "Bookmarks") => Promise<string>,
+): Promise<string[]> {
+  const primary = await getQueryId("Bookmarks");
   return Array.from(new Set([primary, ...BOOKMARKS_FALLBACK_QUERY_IDS]));
 }
 
 export async function resolveTweetDetailQueryIds(
-  getQueryId: (name: 'TweetDetail') => Promise<string>,
+  getQueryId: (name: "TweetDetail") => Promise<string>,
 ): Promise<string[]> {
-  const primary = await getQueryId('TweetDetail');
+  const primary = await getQueryId("TweetDetail");
   return Array.from(new Set([primary, ...TWEET_DETAIL_QUERY_FALLBACKS]));
 }
 
 const TWEET_DETAIL_QUERY_FALLBACKS = TWEET_DETAIL_FALLBACK_QUERY_IDS;
 
-export function pickCaptureHeaders(headers: Headers | Record<string, string> | undefined): Record<string, string> {
+export function pickCaptureHeaders(
+  headers: Headers | Record<string, string> | undefined,
+): Record<string, string> {
   const selected: Record<string, string> = {};
   for (const [key, value] of headerEntries(headers)) {
     const lower = key.toLowerCase();
     if (
-      lower === 'content-type' ||
-      lower === 'content-length' ||
-      lower === 'retry-after' ||
-      lower.startsWith('x-rate-limit-')
+      lower === "content-type" ||
+      lower === "content-length" ||
+      lower === "retry-after" ||
+      lower.startsWith("x-rate-limit-")
     ) {
       selected[lower] = value;
     }
@@ -236,8 +257,11 @@ export function retryAtIso(date: Date, nowMs = Date.now()): string {
   return date.toISOString();
 }
 
-export function parseRetryAt(headers: Record<string, string>, nowMs = Date.now()): Date | undefined {
-  const retryAfter = headers['retry-after'];
+export function parseRetryAt(
+  headers: Record<string, string>,
+  nowMs = Date.now(),
+): Date | undefined {
+  const retryAfter = headers["retry-after"];
   if (retryAfter) {
     const trimmed = retryAfter.trim();
     const deltaSeconds = parseWholeNonNegativeInteger(trimmed);
@@ -253,7 +277,7 @@ export function parseRetryAt(headers: Record<string, string>, nowMs = Date.now()
     }
   }
 
-  const reset = headers['x-rate-limit-reset'];
+  const reset = headers["x-rate-limit-reset"];
   if (reset) {
     const epoch = parseWholeNonNegativeInteger(reset.trim());
     const resetDate = epoch === undefined ? undefined : representableDate(epoch * 1000);
@@ -270,11 +294,13 @@ export function conservativeRetryAt(nowMs = Date.now()): Date {
   return new Date(nowMs + CONSERVATIVE_RETRY_DELAY_MS);
 }
 
-function headerEntries(headers: Headers | Record<string, string> | undefined): Array<[string, string]> {
+function headerEntries(
+  headers: Headers | Record<string, string> | undefined,
+): Array<[string, string]> {
   if (!headers) {
     return [];
   }
-  if (typeof (headers as Headers).entries === 'function') {
+  if (typeof (headers as Headers).entries === "function") {
     return Array.from((headers as Headers).entries());
   }
   return Object.entries(headers as Record<string, string>);
@@ -289,18 +315,18 @@ function parseEnvelope(body: string): unknown {
 }
 
 function graphqlErrorMessage(envelope: unknown): string | undefined {
-  if (!envelope || typeof envelope !== 'object') {
+  if (!envelope || typeof envelope !== "object") {
     return undefined;
   }
   const errors = (envelope as { errors?: Array<{ message?: string }> }).errors;
   if (!Array.isArray(errors) || errors.length === 0) {
     return undefined;
   }
-  return errors.map((entry) => entry.message ?? '').join(', ');
+  return errors.map((entry) => entry.message ?? "").join(", ");
 }
 
 export function getLikesInstructions(envelope: unknown): unknown[] | undefined {
-  if (!envelope || typeof envelope !== 'object') {
+  if (!envelope || typeof envelope !== "object") {
     return undefined;
   }
   const instructions = (
@@ -312,7 +338,7 @@ export function getLikesInstructions(envelope: unknown): unknown[] | undefined {
 }
 
 export function getBookmarksInstructions(envelope: unknown): unknown[] | undefined {
-  if (!envelope || typeof envelope !== 'object') {
+  if (!envelope || typeof envelope !== "object") {
     return undefined;
   }
   const instructions = (
@@ -327,39 +353,38 @@ export function getTweetDetailData(envelope: unknown): {
   tweetResult?: { result?: unknown };
   threaded_conversation_with_injections_v2?: { instructions?: unknown[] };
 } {
-  if (!envelope || typeof envelope !== 'object') {
+  if (!envelope || typeof envelope !== "object") {
     return {};
   }
   const data = (envelope as { data?: Record<string, unknown> }).data;
-  if (!data || typeof data !== 'object') {
+  if (!data || typeof data !== "object") {
     return {};
   }
-  return data as {
-    tweetResult?: { result?: unknown };
-    threaded_conversation_with_injections_v2?: { instructions?: unknown[] };
-  };
+  return data;
 }
 
 export function hasUsablePageData(operation: CaptureOperation, envelope: unknown): boolean {
-  if (operation === 'Likes') {
+  if (operation === "Likes") {
     return getLikesInstructions(envelope) !== undefined;
   }
-  if (operation === 'Bookmarks') {
+  if (operation === "Bookmarks") {
     return getBookmarksInstructions(envelope) !== undefined;
   }
   const data = getTweetDetailData(envelope);
-  return Boolean(data.tweetResult?.result || data.threaded_conversation_with_injections_v2?.instructions?.length);
+  return Boolean(
+    data.tweetResult?.result || data.threaded_conversation_with_injections_v2?.instructions?.length,
+  );
 }
 
 function featureHealSource(captured: CapturedResponse, envelope?: unknown): string {
   if (captured.status !== 200) {
     return `HTTP ${captured.status}: ${truncateErrorBody(captured.body)}`;
   }
-  return graphqlErrorMessage(envelope) ?? '';
+  return graphqlErrorMessage(envelope) ?? "";
 }
 
 export async function executeGraphqlAttempt(
-  transport: Pick<GraphqlPageTransport, 'fetchWithTimeout' | 'getHeaders'>,
+  transport: Pick<GraphqlPageTransport, "fetchWithTimeout" | "getHeaders">,
   spec: {
     operation: CaptureOperation;
     queryId: string;
@@ -388,27 +413,27 @@ export async function executeGraphqlAttempt(
       });
     } catch (error) {
       return {
-        kind: 'error',
+        kind: "error",
         error: error instanceof Error ? error.message : String(error),
-        errorKind: 'gate_error',
-        source: 'gate',
+        errorKind: "gate_error",
+        source: "gate",
       };
     }
 
-    if (decision.action === 'pause') {
+    if (decision.action === "pause") {
       return {
-        kind: 'paused',
+        kind: "paused",
         retryAt: decision.retryAt,
         error: decision.error,
         errorKind: decision.errorKind,
       };
     }
-    if (decision.action === 'error') {
+    if (decision.action === "error") {
       return {
-        kind: 'error',
+        kind: "error",
         error: decision.error,
-        errorKind: decision.errorKind ?? 'gate_error',
-        source: 'gate',
+        errorKind: decision.errorKind ?? "gate_error",
+        source: "gate",
       };
     }
   }
@@ -419,12 +444,12 @@ export async function executeGraphqlAttempt(
     ...(spec.fieldToggles ? { fieldToggles: JSON.stringify(spec.fieldToggles) } : {}),
   });
   const endpointPath = `${TWITTER_API_BASE}/${spec.queryId}/${spec.operation}`;
-  const url = spec.method === 'GET' ? `${endpointPath}?${params.toString()}` : endpointPath;
+  const url = spec.method === "GET" ? `${endpointPath}?${params.toString()}` : endpointPath;
   const init: RequestInit =
-    spec.method === 'GET'
-      ? { method: 'GET', headers: transport.getHeaders() }
+    spec.method === "GET"
+      ? { method: "GET", headers: transport.getHeaders() }
       : {
-          method: 'POST',
+          method: "POST",
           headers: transport.getHeaders(),
           body: JSON.stringify({
             variables: spec.variables,
@@ -440,10 +465,10 @@ export async function executeGraphqlAttempt(
     response = await transport.fetchWithTimeout(url, init);
   } catch (error) {
     return {
-      kind: 'error',
+      kind: "error",
       error: error instanceof Error ? error.message : String(error),
-      errorKind: 'network_error',
-      source: 'transport',
+      errorKind: "network_error",
+      source: "transport",
     };
   }
 
@@ -453,18 +478,18 @@ export async function executeGraphqlAttempt(
   } catch (error) {
     if (response.status !== 429) {
       return {
-        kind: 'error',
+        kind: "error",
         error: error instanceof Error ? error.message : String(error),
-        errorKind: 'network_error',
-        source: 'transport',
+        errorKind: "network_error",
+        source: "transport",
       };
     }
-    const headers = pickCaptureHeaders(response.headers as Headers | Record<string, string> | undefined);
+    const headers = pickCaptureHeaders(response.headers);
     return {
-      kind: 'paused',
+      kind: "paused",
       retryAt: retryAtIso(parseRetryAt(headers) ?? conservativeRetryAt()),
-      error: 'HTTP 429',
-      errorKind: 'rate_limited',
+      error: "HTTP 429",
+      errorKind: "rate_limited",
     };
   }
 
@@ -478,7 +503,7 @@ export async function executeGraphqlAttempt(
     variables: spec.variables,
     fetchedAt: new Date().toISOString(),
     status: response.status,
-    headers: pickCaptureHeaders(response.headers as Headers | Record<string, string> | undefined),
+    headers: pickCaptureHeaders(response.headers),
     body,
   };
 
@@ -487,17 +512,17 @@ export async function executeGraphqlAttempt(
       await hooks.onResponse(captured);
     } catch (error) {
       return {
-        kind: 'error',
+        kind: "error",
         error: error instanceof Error ? error.message : String(error),
-        errorKind: 'persistence_failed',
+        errorKind: "persistence_failed",
         captured,
-        source: 'persist',
+        source: "persist",
       };
     }
   }
 
   return {
-    kind: 'http',
+    kind: "http",
     captured,
     envelope: parseEnvelope(body),
   };
@@ -528,7 +553,7 @@ export async function captureGraphqlPage(options: {
   let attemptIndex = 0;
   let attemptCount = 0;
 
-  const withCount = (result: Omit<PageResult, 'attemptCount'>): PageResult => ({
+  const withCount = (result: Omit<PageResult, "attemptCount">): PageResult => ({
     ...result,
     attemptCount,
   });
@@ -559,7 +584,7 @@ export async function captureGraphqlPage(options: {
 
   const toPaused = (result: AttemptPausedResult): PageResult =>
     withCount({
-      outcome: 'paused',
+      outcome: "paused",
       retryAt: result.retryAt,
       response: result.captured ?? lastCaptured,
       envelope: lastEnvelope,
@@ -569,26 +594,28 @@ export async function captureGraphqlPage(options: {
 
   const toError = (result: AttemptErrorResult): PageResult =>
     withCount({
-      outcome: 'error',
+      outcome: "error",
       response: result.captured ?? lastCaptured,
       envelope: lastEnvelope,
       error: result.error,
       errorKind: result.errorKind,
     });
 
-  const finalizeHttp = (result: AttemptHttpResult): PageResult | { continue: true; retryAfterHeal: boolean } => {
+  const finalizeHttp = (
+    result: AttemptHttpResult,
+  ): PageResult | { continue: true; retryAfterHeal: boolean } => {
     lastCaptured = result.captured;
     lastEnvelope = result.envelope;
 
     if (result.captured.status === 429) {
       const retryAt = retryAtIso(parseRetryAt(result.captured.headers) ?? conservativeRetryAt());
       return withCount({
-        outcome: 'paused',
+        outcome: "paused",
         retryAt,
         response: result.captured,
         envelope: result.envelope,
         error: `HTTP 429`,
-        errorKind: 'rate_limited',
+        errorKind: "rate_limited",
       });
     }
 
@@ -596,7 +623,7 @@ export async function captureGraphqlPage(options: {
       const usable = hasUsablePageData(options.operation, result.envelope);
       if (usable) {
         return withCount({
-          outcome: 'ok',
+          outcome: "ok",
           response: result.captured,
           envelope: result.envelope,
         });
@@ -612,39 +639,39 @@ export async function captureGraphqlPage(options: {
       }
 
       const graphqlMessage = graphqlErrorMessage(result.envelope);
-      if (graphqlMessage?.includes('Query: Unspecified')) {
+      if (graphqlMessage?.includes("Query: Unspecified")) {
         sawUnspecifiedQuery = true;
         lastError = graphqlMessage;
-        lastErrorKind = 'graphql_error';
+        lastErrorKind = "graphql_error";
         return { continue: true, retryAfterHeal: false };
       }
 
       if (result.envelope === undefined) {
-        lastError = 'Malformed JSON response';
-        lastErrorKind = 'parse_error';
+        lastError = "Malformed JSON response";
+        lastErrorKind = "parse_error";
         return withCount({
-          outcome: 'error',
+          outcome: "error",
           response: result.captured,
           envelope: result.envelope,
           error: lastError,
-          errorKind: 'parse_error',
+          errorKind: "parse_error",
         });
       }
 
       if (graphqlMessage) {
         lastError = graphqlMessage;
-        lastErrorKind = 'graphql_error';
+        lastErrorKind = "graphql_error";
         return withCount({
-          outcome: 'error',
+          outcome: "error",
           response: result.captured,
           envelope: result.envelope,
           error: lastError,
-          errorKind: 'graphql_error',
+          errorKind: "graphql_error",
         });
       }
 
       return withCount({
-        outcome: 'ok',
+        outcome: "ok",
         response: result.captured,
         envelope: result.envelope,
       });
@@ -652,8 +679,8 @@ export async function captureGraphqlPage(options: {
 
     if (result.captured.status === 404) {
       had404 = true;
-      lastError = 'HTTP 404';
-      lastErrorKind = 'http_error';
+      lastError = "HTTP 404";
+      lastErrorKind = "http_error";
       return { continue: true, retryAfterHeal: false };
     }
 
@@ -667,19 +694,19 @@ export async function captureGraphqlPage(options: {
     }
 
     const graphqlMessage = graphqlErrorMessage(result.envelope);
-    if (graphqlMessage?.includes('Query: Unspecified')) {
+    if (graphqlMessage?.includes("Query: Unspecified")) {
       sawUnspecifiedQuery = true;
       lastError = graphqlMessage;
-      lastErrorKind = 'graphql_error';
+      lastErrorKind = "graphql_error";
       return { continue: true, retryAfterHeal: false };
     }
 
     lastError = result.captured.status
       ? `HTTP ${result.captured.status}: ${truncateErrorBody(result.captured.body)}`
-      : (graphqlMessage ?? 'Unknown error');
-    lastErrorKind = 'http_error';
+      : (graphqlMessage ?? "Unknown error");
+    lastErrorKind = "http_error";
     return withCount({
-      outcome: 'error',
+      outcome: "error",
       response: result.captured,
       envelope: result.envelope,
       error: lastError,
@@ -712,21 +739,21 @@ export async function captureGraphqlPage(options: {
 
   const tryQueryIds = async (queryIds: string[]): Promise<PageResult | undefined> => {
     for (const queryId of queryIds) {
-      const getResult = await runAttempt(queryId, 'GET');
-      if (getResult.kind === 'paused') {
+      const getResult = await runAttempt(queryId, "GET");
+      if (getResult.kind === "paused") {
         return toPaused(getResult);
       }
-      if (getResult.kind === 'error') {
-        if (getResult.source === 'gate' || getResult.source === 'persist') {
+      if (getResult.kind === "error") {
+        if (getResult.source === "gate" || getResult.source === "persist") {
           return toError(getResult);
         }
-        if (getResult.errorKind === 'persistence_failed' || getResult.errorKind === 'gate_error') {
+        if (getResult.errorKind === "persistence_failed" || getResult.errorKind === "gate_error") {
           return toError(getResult);
         }
         if (
-          (options.operation === 'Likes' || options.operation === 'Bookmarks') &&
-          getResult.source === 'transport' &&
-          getResult.errorKind === 'network_error'
+          (options.operation === "Likes" || options.operation === "Bookmarks") &&
+          getResult.source === "transport" &&
+          getResult.errorKind === "network_error"
         ) {
           lastError = getResult.error;
           lastErrorKind = getResult.errorKind;
@@ -736,10 +763,10 @@ export async function captureGraphqlPage(options: {
       }
 
       const classified = finalizeHttp(getResult);
-      if (!('continue' in classified)) {
+      if (!("continue" in classified)) {
         if (
-          classified.outcome === 'error' &&
-          classified.errorKind === 'http_error' &&
+          classified.outcome === "error" &&
+          classified.errorKind === "http_error" &&
           (had404 || sawUnspecifiedQuery)
         ) {
           lastError = classified.error;
@@ -758,29 +785,29 @@ export async function captureGraphqlPage(options: {
           }
         } else {
           return withCount({
-            outcome: 'error',
+            outcome: "error",
             response: getResult.captured,
             envelope: getResult.envelope,
             error: `HTTP ${getResult.captured.status}: ${truncateErrorBody(getResult.captured.body)}`,
-            errorKind: 'http_error',
+            errorKind: "http_error",
           });
         }
         continue;
       }
 
       if (getResult.captured.status === 404 && options.allowPostFallback) {
-        const postResult = await runAttempt(queryId, 'POST');
-        if (postResult.kind === 'paused') {
+        const postResult = await runAttempt(queryId, "POST");
+        if (postResult.kind === "paused") {
           return toPaused(postResult);
         }
-        if (postResult.kind === 'error') {
+        if (postResult.kind === "error") {
           return toError(postResult);
         }
         const postClassified = finalizeHttp(postResult);
-        if (!('continue' in postClassified)) {
+        if (!("continue" in postClassified)) {
           if (
-            postClassified.outcome === 'error' &&
-            postClassified.errorKind === 'http_error' &&
+            postClassified.outcome === "error" &&
+            postClassified.errorKind === "http_error" &&
             (had404 || sawUnspecifiedQuery)
           ) {
             lastError = postClassified.error;
@@ -790,7 +817,9 @@ export async function captureGraphqlPage(options: {
           return postClassified;
         }
         if (postClassified.retryAfterHeal) {
-          const healed = await applyHeal(featureHealSource(postResult.captured, postResult.envelope));
+          const healed = await applyHeal(
+            featureHealSource(postResult.captured, postResult.envelope),
+          );
           if (healed) {
             const healedResult = await tryQueryIds(queryIds);
             if (healedResult) {
@@ -820,10 +849,10 @@ export async function captureGraphqlPage(options: {
   }
 
   return withCount({
-    outcome: 'error',
+    outcome: "error",
     response: lastCaptured,
     envelope: lastEnvelope,
-    error: lastError ?? 'Unknown error fetching page',
-    errorKind: lastErrorKind ?? 'http_error',
+    error: lastError ?? "Unknown error fetching page",
+    errorKind: lastErrorKind ?? "http_error",
   });
 }

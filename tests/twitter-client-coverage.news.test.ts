@@ -1,11 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
+import { afterEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
 
 const validCookies = {
-  authToken: 'test_auth_token',
-  ct0: 'test_ct0_token',
-  cookieHeader: 'auth_token=test_auth_token; ct0=test_ct0_token',
-  source: 'test',
+  authToken: "test_auth_token",
+  ct0: "test_ct0_token",
+  cookieHeader: "auth_token=test_auth_token; ct0=test_ct0_token",
+  source: "test",
 };
 
 type ResponseLike = {
@@ -19,7 +19,7 @@ const makeResponse = (overrides: Partial<ResponseLike> = {}): ResponseLike => ({
   ok: true,
   status: 200,
   json: async (): Promise<unknown> => ({}),
-  text: async (): Promise<string> => '',
+  text: async (): Promise<string> => "",
   ...overrides,
 });
 
@@ -30,7 +30,7 @@ const makeTimelineResponse = (items: unknown[]) => ({
       timeline: {
         instructions: [
           {
-            type: 'TimelineAddEntries',
+            type: "TimelineAddEntries",
             entries: items.map((item, index) => ({
               entryId: `test-entry-${index}`,
               content: {
@@ -65,7 +65,7 @@ const makeTimelineResponseWithInstruction = (type: string, entries: unknown[]) =
   },
 });
 
-describe('TwitterClient news API coverage', () => {
+describe("TwitterClient news API coverage", () => {
   const originalFetch = global.fetch;
 
   afterEach(() => {
@@ -73,8 +73,8 @@ describe('TwitterClient news API coverage', () => {
     vi.restoreAllMocks();
   });
 
-  describe('getNews', () => {
-    it('returns news items from timeline tabs', async () => {
+  describe("getNews", () => {
+    it("returns news items from timeline tabs", async () => {
       // Mock multiple tab requests (forYou, news, sports, entertainment)
       const mockFetch = vi
         .fn()
@@ -84,12 +84,12 @@ describe('TwitterClient news API coverage', () => {
               makeTimelineResponse([
                 {
                   is_ai_trend: true,
-                  name: 'AI Breakthrough in Machine Learning',
+                  name: "AI Breakthrough in Machine Learning",
                   social_context: {
-                    text: 'AI · 2h ago · 15.5K posts',
+                    text: "AI · 2h ago · 15.5K posts",
                   },
                   trend_url: {
-                    url: 'https://x.com/hashtag/AI',
+                    url: "https://x.com/hashtag/AI",
                   },
                 },
               ]),
@@ -105,22 +105,24 @@ describe('TwitterClient news API coverage', () => {
       expect(result.success).toBe(true);
       expect(result.items).toBeDefined();
       expect(result.items?.length).toBe(1);
-      expect(result.items?.[0].headline).toBe('AI Breakthrough in Machine Learning');
-      expect(result.items?.[0].category).toBe('AI · AI');
-      expect(result.items?.[0].timeAgo).toBe('2h ago');
+      expect(result.items?.[0].headline).toBe("AI Breakthrough in Machine Learning");
+      expect(result.items?.[0].category).toBe("AI · AI");
+      expect(result.items?.[0].timeAgo).toBe("2h ago");
       expect(result.items?.[0].postCount).toBe(15500);
-      expect(result.items?.[0].url).toBe('https://x.com/hashtag/AI');
+      expect(result.items?.[0].url).toBe("https://x.com/hashtag/AI");
     });
 
-    it('includes raw item content when includeRaw is true', async () => {
+    it("includes raw item content when includeRaw is true", async () => {
       const itemContent = {
         is_ai_trend: true,
-        name: 'AI News',
-        social_context: { text: 'AI · 1h ago · 1.2K posts' },
+        name: "AI News",
+        social_context: { text: "AI · 1h ago · 1.2K posts" },
       };
       const mockFetch = vi
         .fn()
-        .mockResolvedValueOnce(makeResponse({ json: async () => makeTimelineResponse([itemContent]) }))
+        .mockResolvedValueOnce(
+          makeResponse({ json: async () => makeTimelineResponse([itemContent]) }),
+        )
         .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
       global.fetch = mockFetch as unknown as typeof fetch;
@@ -132,7 +134,7 @@ describe('TwitterClient news API coverage', () => {
       expect(result.items?.[0]._raw).toEqual(itemContent);
     });
 
-    it('filters to AI-only items when aiOnly is true', async () => {
+    it("filters to AI-only items when aiOnly is true", async () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(
@@ -141,11 +143,11 @@ describe('TwitterClient news API coverage', () => {
               makeTimelineResponse([
                 {
                   is_ai_trend: true,
-                  name: 'AI News',
+                  name: "AI News",
                 },
                 {
                   is_ai_trend: false,
-                  name: 'Regular News',
+                  name: "Regular News",
                 },
               ]),
           }),
@@ -159,10 +161,10 @@ describe('TwitterClient news API coverage', () => {
 
       expect(result.success).toBe(true);
       expect(result.items?.length).toBe(1);
-      expect(result.items?.[0].headline).toBe('AI News');
+      expect(result.items?.[0].headline).toBe("AI News");
     });
 
-    it('fetches only selected tabs', async () => {
+    it("fetches only selected tabs", async () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(
@@ -171,7 +173,7 @@ describe('TwitterClient news API coverage', () => {
               makeTimelineResponse([
                 {
                   is_ai_trend: true,
-                  name: 'News 1',
+                  name: "News 1",
                 },
               ]),
           }),
@@ -181,17 +183,19 @@ describe('TwitterClient news API coverage', () => {
       global.fetch = mockFetch as unknown as typeof fetch;
 
       const client = new TwitterClient({ cookies: validCookies });
-      const result = await client.getNews(1, { tabs: ['news'] });
+      const result = await client.getNews(1, { tabs: ["news"] });
 
       expect(result.success).toBe(true);
       expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
-    it('returns error for non-ok responses', async () => {
+    it("returns error for non-ok responses", async () => {
       // Mock all 4 default tabs (forYou, news, sports, entertainment) to return HTTP 500
       const mockFetch = vi
         .fn()
-        .mockResolvedValue(makeResponse({ ok: false, status: 500, text: async () => 'Server error' }));
+        .mockResolvedValue(
+          makeResponse({ ok: false, status: 500, text: async () => "Server error" }),
+        );
 
       global.fetch = mockFetch as unknown as typeof fetch;
 
@@ -199,15 +203,15 @@ describe('TwitterClient news API coverage', () => {
       const result = await client.getNews(10);
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('No news items found');
+      expect(result.error).toContain("No news items found");
     });
 
-    it('returns error when API returns errors', async () => {
+    it("returns error when API returns errors", async () => {
       // Mock all 4 default tabs to return API errors
       const mockFetch = vi.fn().mockResolvedValue(
         makeResponse({
           json: async () => ({
-            errors: [{ message: 'Rate limited' }, { message: 'Too many requests' }],
+            errors: [{ message: "Rate limited" }, { message: "Too many requests" }],
           }),
         }),
       );
@@ -218,11 +222,13 @@ describe('TwitterClient news API coverage', () => {
       const result = await client.getNews(10);
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('No news items found');
+      expect(result.error).toContain("No news items found");
     });
 
-    it('returns error when no news items found', async () => {
-      const mockFetch = vi.fn().mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
+    it("returns error when no news items found", async () => {
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
 
       global.fetch = mockFetch as unknown as typeof fetch;
 
@@ -230,10 +236,10 @@ describe('TwitterClient news API coverage', () => {
       const result = await client.getNews(10);
 
       expect(result.success).toBe(false);
-      expect(result.error).toContain('No news items found');
+      expect(result.error).toContain("No news items found");
     });
 
-    it('deduplicates headlines across tabs', async () => {
+    it("deduplicates headlines across tabs", async () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(
@@ -242,7 +248,7 @@ describe('TwitterClient news API coverage', () => {
               makeTimelineResponse([
                 {
                   is_ai_trend: true,
-                  name: 'Duplicate Headline',
+                  name: "Duplicate Headline",
                 },
               ]),
           }),
@@ -253,7 +259,7 @@ describe('TwitterClient news API coverage', () => {
               makeTimelineResponse([
                 {
                   is_ai_trend: true,
-                  name: 'Duplicate Headline',
+                  name: "Duplicate Headline",
                 },
               ]),
           }),
@@ -267,10 +273,10 @@ describe('TwitterClient news API coverage', () => {
 
       expect(result.success).toBe(true);
       expect(result.items?.length).toBe(1);
-      expect(result.items?.[0].headline).toBe('Duplicate Headline');
+      expect(result.items?.[0].headline).toBe("Duplicate Headline");
     });
 
-    it('respects count parameter', async () => {
+    it("respects count parameter", async () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(
@@ -279,15 +285,15 @@ describe('TwitterClient news API coverage', () => {
               makeTimelineResponse([
                 {
                   is_ai_trend: true,
-                  name: 'News 1',
+                  name: "News 1",
                 },
                 {
                   is_ai_trend: true,
-                  name: 'News 2',
+                  name: "News 2",
                 },
                 {
                   is_ai_trend: true,
-                  name: 'News 3',
+                  name: "News 3",
                 },
               ]),
           }),
@@ -303,19 +309,19 @@ describe('TwitterClient news API coverage', () => {
       expect(result.items?.length).toBe(2);
     });
 
-    it('parses entries from non-TimelineAddEntries instructions', async () => {
+    it("parses entries from non-TimelineAddEntries instructions", async () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(
           makeResponse({
             json: async () =>
-              makeTimelineResponseWithInstruction('TimelineReplaceEntry', [
+              makeTimelineResponseWithInstruction("TimelineReplaceEntry", [
                 {
-                  entryId: 'replace-entry-1',
+                  entryId: "replace-entry-1",
                   content: {
                     itemContent: {
                       is_ai_trend: true,
-                      name: 'Replacement headline',
+                      name: "Replacement headline",
                     },
                   },
                 },
@@ -330,25 +336,25 @@ describe('TwitterClient news API coverage', () => {
       const result = await client.getNews(1);
 
       expect(result.success).toBe(true);
-      expect(result.items?.[0].headline).toBe('Replacement headline');
+      expect(result.items?.[0].headline).toBe("Replacement headline");
     });
 
-    it('assigns unique ids for module entries', async () => {
+    it("assigns unique ids for module entries", async () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(
           makeResponse({
             json: async () =>
-              makeTimelineResponseWithInstruction('TimelineAddEntries', [
+              makeTimelineResponseWithInstruction("TimelineAddEntries", [
                 {
-                  entryId: 'module-entry',
+                  entryId: "module-entry",
                   content: {
                     items: [
                       {
-                        item: { itemContent: { is_ai_trend: true, name: 'Headline A' } },
+                        item: { itemContent: { is_ai_trend: true, name: "Headline A" } },
                       },
                       {
-                        item: { itemContent: { is_ai_trend: true, name: 'Headline B' } },
+                        item: { itemContent: { is_ai_trend: true, name: "Headline B" } },
                       },
                     ],
                   },
@@ -368,7 +374,7 @@ describe('TwitterClient news API coverage', () => {
       expect(new Set(ids).size).toBe(ids.length);
     });
 
-    it('uses trend urls as ids when available', async () => {
+    it("uses trend urls as ids when available", async () => {
       const mockFetch = vi
         .fn()
         .mockResolvedValueOnce(
@@ -377,8 +383,8 @@ describe('TwitterClient news API coverage', () => {
               makeTimelineResponse([
                 {
                   is_ai_trend: true,
-                  name: 'Headline A',
-                  trend_url: { url: 'https://x.com/hashtag/A' },
+                  name: "Headline A",
+                  trend_url: { url: "https://x.com/hashtag/A" },
                 },
               ]),
           }),
@@ -391,7 +397,7 @@ describe('TwitterClient news API coverage', () => {
       const result = await client.getNews(1);
 
       expect(result.success).toBe(true);
-      expect(result.items?.[0].id).toBe('https://x.com/hashtag/A');
+      expect(result.items?.[0].id).toBe("https://x.com/hashtag/A");
     });
   });
 });

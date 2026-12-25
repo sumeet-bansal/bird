@@ -1,11 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import type { Command } from 'commander';
-import JSON5 from 'json5';
-import kleur from 'kleur';
-import { type CookieSource, resolveCredentials } from '../lib/cookies.js';
-import { extractTweetId } from '../lib/extract-tweet-id.js';
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import type { Command } from "commander";
+import JSON5 from "json5";
+import kleur from "kleur";
+import { type CookieSource, resolveCredentials } from "../lib/cookies.js";
+import { extractTweetId } from "../lib/extract-tweet-id.js";
 import {
   hyperlink,
   labelPrefix,
@@ -13,8 +13,8 @@ import {
   resolveOutputConfigFromArgv,
   resolveOutputConfigFromCommander,
   statusPrefix,
-} from '../lib/output.js';
-import type { TweetData } from '../lib/twitter-client.js';
+} from "../lib/output.js";
+import type { TweetData } from "../lib/twitter-client.js";
 
 export type BirdConfig = {
   chromeProfile?: string;
@@ -51,7 +51,10 @@ export type CliContext = {
   resolveQuoteDepthFromOptions: (options: { quoteDepth?: string | number }) => number | undefined;
   resolveCredentialsFromOptions: (opts: CredentialsOptions) => ReturnType<CredentialResolver>;
   loadMedia: (opts: { media: string[]; alts: string[] }) => MediaSpec[];
-  printTweets: (tweets: TweetData[], opts?: { json?: boolean; emptyMessage?: string; showSeparator?: boolean }) => void;
+  printTweets: (
+    tweets: TweetData[],
+    opts?: { json?: boolean; emptyMessage?: string; showSeparator?: boolean },
+  ) => void;
   printTweetsResult: (
     result: {
       tweets?: TweetData[];
@@ -66,29 +69,32 @@ export type CliContext = {
   extractTweetId: (tweetIdOrUrl: string) => string;
 };
 
-const COOKIE_SOURCES: CookieSource[] = ['safari', 'chrome', 'firefox'];
+const COOKIE_SOURCES: CookieSource[] = ["safari", "chrome", "firefox"];
 
 function parseCookieSource(value: string): CookieSource {
   const normalized = value.trim().toLowerCase();
-  if (normalized === 'safari' || normalized === 'chrome' || normalized === 'firefox') {
+  if (normalized === "safari" || normalized === "chrome" || normalized === "firefox") {
     return normalized;
   }
   throw new Error(`Invalid --cookie-source "${value}". Allowed: safari, chrome, firefox.`);
 }
 
-export const collectCookieSource = (value: string, previous: CookieSource[] = []): CookieSource[] => {
+export const collectCookieSource = (
+  value: string,
+  previous: CookieSource[] = [],
+): CookieSource[] => {
   previous.push(parseCookieSource(value));
   return previous;
 };
 
 function resolveCookieSourceOrder(input: unknown): CookieSource[] | undefined {
-  if (typeof input === 'string') {
+  if (typeof input === "string") {
     return [parseCookieSource(input)];
   }
   if (Array.isArray(input)) {
     const result: CookieSource[] = [];
     for (const entry of input) {
-      if (typeof entry !== 'string') {
+      if (typeof entry !== "string") {
         continue;
       }
       result.push(parseCookieSource(entry));
@@ -98,12 +104,14 @@ function resolveCookieSourceOrder(input: unknown): CookieSource[] | undefined {
   return undefined;
 }
 
-function resolveTimeoutMs(...values: Array<string | number | undefined | null>): number | undefined {
+function resolveTimeoutMs(
+  ...values: Array<string | number | undefined | null>
+): number | undefined {
   for (const value of values) {
-    if (value === undefined || value === null || value === '') {
+    if (value === undefined || value === null || value === "") {
       continue;
     }
-    const parsed = typeof value === 'number' ? value : Number(value);
+    const parsed = typeof value === "number" ? value : Number(value);
     if (Number.isFinite(parsed) && parsed > 0) {
       return parsed;
     }
@@ -111,12 +119,14 @@ function resolveTimeoutMs(...values: Array<string | number | undefined | null>):
   return undefined;
 }
 
-function resolveQuoteDepth(...values: Array<string | number | undefined | null>): number | undefined {
+function resolveQuoteDepth(
+  ...values: Array<string | number | undefined | null>
+): number | undefined {
   for (const value of values) {
-    if (value === undefined || value === null || value === '') {
+    if (value === undefined || value === null || value === "") {
       continue;
     }
-    const parsed = typeof value === 'number' ? value : Number.parseInt(value, 10);
+    const parsed = typeof value === "number" ? value : Number.parseInt(value, 10);
     if (Number.isFinite(parsed) && parsed >= 0) {
       return Math.floor(parsed);
     }
@@ -126,23 +136,23 @@ function resolveQuoteDepth(...values: Array<string | number | undefined | null>)
 
 function detectMime(path: string): string | null {
   const ext = path.toLowerCase();
-  if (ext.endsWith('.jpg') || ext.endsWith('.jpeg')) {
-    return 'image/jpeg';
+  if (ext.endsWith(".jpg") || ext.endsWith(".jpeg")) {
+    return "image/jpeg";
   }
-  if (ext.endsWith('.png')) {
-    return 'image/png';
+  if (ext.endsWith(".png")) {
+    return "image/png";
   }
-  if (ext.endsWith('.webp')) {
-    return 'image/webp';
+  if (ext.endsWith(".webp")) {
+    return "image/webp";
   }
-  if (ext.endsWith('.gif')) {
-    return 'image/gif';
+  if (ext.endsWith(".gif")) {
+    return "image/gif";
   }
-  if (ext.endsWith('.mp4') || ext.endsWith('.m4v')) {
-    return 'video/mp4';
+  if (ext.endsWith(".mp4") || ext.endsWith(".m4v")) {
+    return "video/mp4";
   }
-  if (ext.endsWith('.mov')) {
-    return 'video/quicktime';
+  if (ext.endsWith(".mov")) {
+    return "video/quicktime";
   }
   return null;
 }
@@ -152,18 +162,20 @@ function readConfigFile(path: string, warn: (message: string) => void): Partial<
     return {};
   }
   try {
-    const raw = readFileSync(path, 'utf8');
-    const parsed = JSON5.parse(raw) as Partial<BirdConfig>;
+    const raw = readFileSync(path, "utf8");
+    const parsed = JSON5.parse<Partial<BirdConfig>>(raw);
     return parsed ?? {};
   } catch (error) {
-    warn(`Failed to parse config at ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    warn(
+      `Failed to parse config at ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return {};
   }
 }
 
 function loadConfig(home: string, warn: (message: string) => void): BirdConfig {
-  const globalPath = join(home, '.config', 'bird', 'config.json5');
-  const localPath = join(process.cwd(), '.birdrc.json5');
+  const globalPath = join(home, ".config", "bird", "config.json5");
+  const localPath = join(process.cwd(), ".birdrc.json5");
 
   return {
     ...readConfigFile(globalPath, warn),
@@ -215,16 +227,16 @@ export function createCliContext(
     if (output.plain || !output.color) {
       return prefix;
     }
-    if (kind === 'ok') {
+    if (kind === "ok") {
       return kleur.green(prefix);
     }
-    if (kind === 'warn') {
+    if (kind === "warn") {
       return kleur.yellow(prefix);
     }
-    if (kind === 'err') {
+    if (kind === "err") {
       return kleur.red(prefix);
     }
-    if (kind === 'info') {
+    if (kind === "info") {
       return kleur.cyan(prefix);
     }
     return kleur.gray(prefix);
@@ -235,39 +247,39 @@ export function createCliContext(
     if (output.plain || !output.color) {
       return prefix;
     }
-    if (kind === 'url') {
+    if (kind === "url") {
       return kleur.cyan(prefix);
     }
-    if (kind === 'date') {
+    if (kind === "date") {
       return kleur.magenta(prefix);
     }
-    if (kind === 'source') {
+    if (kind === "source") {
       return kleur.gray(prefix);
     }
-    if (kind === 'engine') {
+    if (kind === "engine") {
       return kleur.blue(prefix);
     }
-    if (kind === 'credentials') {
+    if (kind === "credentials") {
       return kleur.yellow(prefix);
     }
-    if (kind === 'user') {
+    if (kind === "user") {
       return kleur.cyan(prefix);
     }
-    if (kind === 'userId') {
+    if (kind === "userId") {
       return kleur.magenta(prefix);
     }
-    if (kind === 'email') {
+    if (kind === "email") {
       return kleur.green(prefix);
     }
     return kleur.gray(prefix);
   };
 
   const config = loadConfig(env.HOME || homedir(), (message) => {
-    console.error(colors.muted(`${p('warn')}${message}`));
+    console.error(colors.muted(`${p("warn")}${message}`));
   });
 
   function applyOutputFromCommand(command: Command): void {
-    const opts = command.optsWithGlobals() as { plain?: boolean; emoji?: boolean; color?: boolean };
+    const opts = command.optsWithGlobals<{ plain?: boolean; emoji?: boolean; color?: boolean }>();
     output = resolveOutputConfigFromCommander(opts, env, isTty);
     kleur.enabled = output.color;
   }
@@ -276,11 +288,19 @@ export function createCliContext(
     return resolveTimeoutMs(options.timeout, config.timeoutMs, env.BIRD_TIMEOUT_MS);
   }
 
-  function resolveCookieTimeoutFromOptions(options: { cookieTimeout?: string | number }): number | undefined {
-    return resolveTimeoutMs(options.cookieTimeout, config.cookieTimeoutMs, env.BIRD_COOKIE_TIMEOUT_MS);
+  function resolveCookieTimeoutFromOptions(options: {
+    cookieTimeout?: string | number;
+  }): number | undefined {
+    return resolveTimeoutMs(
+      options.cookieTimeout,
+      config.cookieTimeoutMs,
+      env.BIRD_COOKIE_TIMEOUT_MS,
+    );
   }
 
-  function resolveQuoteDepthFromOptions(options: { quoteDepth?: string | number }): number | undefined {
+  function resolveQuoteDepthFromOptions(options: {
+    quoteDepth?: string | number;
+  }): number | undefined {
     return resolveQuoteDepth(options.quoteDepth, config.quoteDepth, env.BIRD_QUOTE_DEPTH);
   }
 
@@ -289,7 +309,10 @@ export function createCliContext(
       ? opts.cookieSource
       : (resolveCookieSourceOrder(config.cookieSource) ?? COOKIE_SOURCES);
     const chromeProfile =
-      opts.chromeProfileDir || opts.chromeProfile || config.chromeProfileDir || config.chromeProfile;
+      opts.chromeProfileDir ||
+      opts.chromeProfile ||
+      config.chromeProfileDir ||
+      config.chromeProfile;
     return credentialResolver({
       authToken: opts.authToken,
       ct0: opts.ct0,
@@ -308,21 +331,23 @@ export function createCliContext(
     for (const [index, path] of opts.media.entries()) {
       const mime = detectMime(path);
       if (!mime) {
-        throw new Error(`Unsupported media type for ${path}. Supported: jpg, jpeg, png, webp, gif, mp4, mov`);
+        throw new Error(
+          `Unsupported media type for ${path}. Supported: jpg, jpeg, png, webp, gif, mp4, mov`,
+        );
       }
       const buffer = readFileSync(path);
       specs.push({ path, mime, buffer, alt: opts.alts[index] });
     }
 
-    const videoCount = specs.filter((m) => m.mime.startsWith('video/')).length;
+    const videoCount = specs.filter((m) => m.mime.startsWith("video/")).length;
     if (videoCount > 1) {
-      throw new Error('Only one video can be attached');
+      throw new Error("Only one video can be attached");
     }
     if (videoCount === 1 && specs.length > 1) {
-      throw new Error('Video cannot be combined with other media');
+      throw new Error("Video cannot be combined with other media");
     }
     if (specs.length > 4) {
-      throw new Error('Maximum 4 media attachments');
+      throw new Error("Maximum 4 media attachments");
     }
     return specs;
   }
@@ -336,18 +361,20 @@ export function createCliContext(
       return;
     }
     if (tweets.length === 0) {
-      console.log(opts.emptyMessage ?? 'No tweets found.');
+      console.log(opts.emptyMessage ?? "No tweets found.");
       return;
     }
     const useEmoji = output.emoji && !output.plain;
-    const articleLabel = useEmoji ? '📰' : 'Article:';
-    const mediaLabel = (type: 'photo' | 'video' | 'animated_gif'): string => {
+    const articleLabel = useEmoji ? "📰" : "Article:";
+    const mediaLabel = (type: "photo" | "video" | "animated_gif"): string => {
       if (useEmoji) {
-        return type === 'video' ? '🎬' : type === 'animated_gif' ? '🔄' : '🖼️';
+        return type === "video" ? "🎬" : type === "animated_gif" ? "🔄" : "🖼️";
       }
-      return type === 'video' ? 'VIDEO:' : type === 'animated_gif' ? 'GIF:' : 'PHOTO:';
+      return type === "video" ? "VIDEO:" : type === "animated_gif" ? "GIF:" : "PHOTO:";
     };
-    const quotePrefix = useEmoji ? { top: '┌─', mid: '│ ', bot: '└─' } : { top: '> ', mid: '> ', bot: '> ' };
+    const quotePrefix = useEmoji
+      ? { top: "┌─", mid: "│ ", bot: "└─" }
+      : { top: "> ", mid: "> ", bot: "> " };
 
     for (const tweet of tweets) {
       console.log(`\n@${tweet.author.username} (${tweet.author.name}):`);
@@ -385,7 +412,7 @@ export function createCliContext(
         // Indent and truncate quoted tweet text
         const maxLen = 280;
         const truncated = qtText.length > maxLen ? `${qtText.slice(0, maxLen)}...` : qtText;
-        for (const line of truncated.split('\n').slice(0, 4)) {
+        for (const line of truncated.split("\n").slice(0, 4)) {
           console.log(`${quotePrefix.mid}${line}`);
         }
         // Display quoted tweet media
@@ -400,12 +427,12 @@ export function createCliContext(
       }
 
       if (tweet.createdAt) {
-        console.log(`${l('date')}${tweet.createdAt}`);
+        console.log(`${l("date")}${tweet.createdAt}`);
       }
       const tweetUrl = `https://x.com/${tweet.author.username}/status/${tweet.id}`;
-      console.log(`${l('url')}${hyperlink(tweetUrl, tweetUrl, output)}`);
+      console.log(`${l("url")}${hyperlink(tweetUrl, tweetUrl, output)}`);
       if (opts.showSeparator ?? true) {
-        console.log('─'.repeat(50));
+        console.log("─".repeat(50));
       }
     }
   }

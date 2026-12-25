@@ -1,28 +1,31 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import path from 'node:path';
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
 
-const DEFAULT_CACHE_FILENAME = 'query-ids-cache.json';
+const DEFAULT_CACHE_FILENAME = "query-ids-cache.json";
 const DEFAULT_TTL_MS: number = 24 * 60 * 60 * 1000;
 
 const DISCOVERY_PAGES: string[] = [
-  'https://x.com/?lang=en',
-  'https://x.com/explore',
-  'https://x.com/notifications',
-  'https://x.com/settings/profile',
+  "https://x.com/?lang=en",
+  "https://x.com/explore",
+  "https://x.com/notifications",
+  "https://x.com/settings/profile",
 ];
 
-const BUNDLE_URL_REGEX = /https:\/\/abs\.twimg\.com\/responsive-web\/client-web(?:-legacy)?\/[A-Za-z0-9.-]+\.js/g;
+const BUNDLE_URL_REGEX =
+  /https:\/\/abs\.twimg\.com\/responsive-web\/client-web(?:-legacy)?\/[A-Za-z0-9.-]+\.js/g;
 const QUERY_ID_REGEX = /^[a-zA-Z0-9_-]+$/;
 
 const OPERATION_PATTERNS = [
   {
-    regex: /e\.exports=\{queryId\s*:\s*["']([^"']+)["']\s*,\s*operationName\s*:\s*["']([^"']+)["']/gs,
+    regex:
+      /e\.exports=\{queryId\s*:\s*["']([^"']+)["']\s*,\s*operationName\s*:\s*["']([^"']+)["']/gs,
     operationGroup: 2,
     queryIdGroup: 1,
   },
   {
-    regex: /e\.exports=\{operationName\s*:\s*["']([^"']+)["']\s*,\s*queryId\s*:\s*["']([^"']+)["']/gs,
+    regex:
+      /e\.exports=\{operationName\s*:\s*["']([^"']+)["']\s*,\s*queryId\s*:\s*["']([^"']+)["']/gs,
     operationGroup: 1,
     queryIdGroup: 2,
   },
@@ -39,10 +42,10 @@ const OPERATION_PATTERNS = [
 ] as const;
 
 const HEADERS = {
-  'User-Agent':
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36',
-  Accept: 'text/html,application/json;q=0.9,*/*;q=0.8',
-  'Accept-Language': 'en-US,en;q=0.9',
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36",
+  Accept: "text/html,application/json;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
 };
 
 export type RuntimeQueryIdSnapshot = {
@@ -73,14 +76,17 @@ export type RuntimeQueryIdStore = {
   ttlMs: number;
   getSnapshotInfo: () => Promise<RuntimeQueryIdSnapshotInfo | null>;
   getQueryId: (operationName: string) => Promise<string | null>;
-  refresh: (operationNames: string[], opts?: { force?: boolean }) => Promise<RuntimeQueryIdSnapshotInfo | null>;
+  refresh: (
+    operationNames: string[],
+    opts?: { force?: boolean },
+  ) => Promise<RuntimeQueryIdSnapshotInfo | null>;
   clearMemory: () => void;
 };
 
 async function fetchText(fetchImpl: typeof fetch, url: string): Promise<string> {
   const response = await fetchImpl(url, { headers: HEADERS });
   if (!response.ok) {
-    const body = await response.text().catch(() => '');
+    const body = await response.text().catch(() => "");
     throw new Error(`HTTP ${response.status} for ${url}: ${body.slice(0, 120)}`);
   }
   return response.text();
@@ -91,19 +97,23 @@ function resolveDefaultCachePath(): string {
   if (override && override.trim().length > 0) {
     return path.resolve(override.trim());
   }
-  return path.join(homedir(), '.config', 'bird', DEFAULT_CACHE_FILENAME);
+  return path.join(homedir(), ".config", "bird", DEFAULT_CACHE_FILENAME);
 }
 
 function parseSnapshot(raw: unknown): RuntimeQueryIdSnapshot | null {
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== "object") {
     return null;
   }
   const record = raw as Record<string, unknown>;
-  const fetchedAt = typeof record.fetchedAt === 'string' ? record.fetchedAt : null;
-  const ttlMs = typeof record.ttlMs === 'number' && Number.isFinite(record.ttlMs) ? record.ttlMs : null;
-  const ids = record.ids && typeof record.ids === 'object' ? (record.ids as Record<string, unknown>) : null;
+  const fetchedAt = typeof record.fetchedAt === "string" ? record.fetchedAt : null;
+  const ttlMs =
+    typeof record.ttlMs === "number" && Number.isFinite(record.ttlMs) ? record.ttlMs : null;
+  const ids =
+    record.ids && typeof record.ids === "object" ? (record.ids as Record<string, unknown>) : null;
   const discovery =
-    record.discovery && typeof record.discovery === 'object' ? (record.discovery as Record<string, unknown>) : null;
+    record.discovery && typeof record.discovery === "object"
+      ? (record.discovery as Record<string, unknown>)
+      : null;
 
   if (!fetchedAt || !ttlMs || !ids || !discovery) {
     return null;
@@ -116,7 +126,7 @@ function parseSnapshot(raw: unknown): RuntimeQueryIdSnapshot | null {
 
   const normalizedIds: Record<string, string> = {};
   for (const [key, value] of Object.entries(ids)) {
-    if (typeof value === 'string' && value.trim().length > 0) {
+    if (typeof value === "string" && value.trim().length > 0) {
       normalizedIds[key] = value.trim();
     }
   }
@@ -126,24 +136,27 @@ function parseSnapshot(raw: unknown): RuntimeQueryIdSnapshot | null {
     ttlMs,
     ids: normalizedIds,
     discovery: {
-      pages: pages.filter((p) => typeof p === 'string') as string[],
-      bundles: bundles.filter((b) => typeof b === 'string') as string[],
+      pages: pages.filter((p): p is string => typeof p === "string"),
+      bundles: bundles.filter((b): b is string => typeof b === "string"),
     },
   };
 }
 
 async function readSnapshotFromDisk(cachePath: string): Promise<RuntimeQueryIdSnapshot | null> {
   try {
-    const raw = await readFile(cachePath, 'utf8');
+    const raw = await readFile(cachePath, "utf8");
     return parseSnapshot(JSON.parse(raw));
   } catch {
     return null;
   }
 }
 
-async function writeSnapshotToDisk(cachePath: string, snapshot: RuntimeQueryIdSnapshot): Promise<void> {
+async function writeSnapshotToDisk(
+  cachePath: string,
+  snapshot: RuntimeQueryIdSnapshot,
+): Promise<void> {
   await mkdir(path.dirname(cachePath), { recursive: true });
-  await writeFile(cachePath, `${JSON.stringify(snapshot, null, 2)}\n`, 'utf8');
+  await writeFile(cachePath, `${JSON.stringify(snapshot, null, 2)}\n`, "utf8");
 }
 
 async function discoverBundles(fetchImpl: typeof fetch): Promise<string[]> {
@@ -160,7 +173,7 @@ async function discoverBundles(fetchImpl: typeof fetch): Promise<string[]> {
   }
   const discovered = [...bundles];
   if (discovered.length === 0) {
-    throw new Error('No client bundles discovered; x.com layout may have changed.');
+    throw new Error("No client bundles discovered; x.com layout may have changed.");
   }
   return discovered;
 }
@@ -215,7 +228,7 @@ async function fetchAndExtract(
         if (discovered.size === targets.size) {
           return;
         }
-        const label = url.split('/').at(-1) ?? url;
+        const label = url.split("/").at(-1) ?? url;
         try {
           const js = await fetchText(fetchImpl, url);
           extractOperations(js, label, targets, discovered);
@@ -232,7 +245,9 @@ async function fetchAndExtract(
   return discovered;
 }
 
-export function createRuntimeQueryIdStore(options: RuntimeQueryIdsOptions = {}): RuntimeQueryIdStore {
+export function createRuntimeQueryIdStore(
+  options: RuntimeQueryIdsOptions = {},
+): RuntimeQueryIdStore {
   const fetchImpl = options.fetchImpl ?? fetch;
   const ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
   const cachePath = options.cachePath ? path.resolve(options.cachePath) : resolveDefaultCachePath();
@@ -261,7 +276,9 @@ export function createRuntimeQueryIdStore(options: RuntimeQueryIdsOptions = {}):
       return null;
     }
     const fetchedAtMs = new Date(snapshot.fetchedAt).getTime();
-    const ageMs = Number.isFinite(fetchedAtMs) ? Math.max(0, Date.now() - fetchedAtMs) : Number.POSITIVE_INFINITY;
+    const ageMs = Number.isFinite(fetchedAtMs)
+      ? Math.max(0, Date.now() - fetchedAtMs)
+      : Number.POSITIVE_INFINITY;
     const effectiveTtl = Number.isFinite(snapshot.ttlMs) ? snapshot.ttlMs : ttlMs;
     const isFresh = ageMs <= effectiveTtl;
     return { snapshot, cachePath, ageMs, isFresh };
@@ -310,7 +327,7 @@ export function createRuntimeQueryIdStore(options: RuntimeQueryIdsOptions = {}):
         ids,
         discovery: {
           pages: [...DISCOVERY_PAGES],
-          bundles: bundleUrls.map((url) => url.split('/').at(-1) ?? url),
+          bundles: bundleUrls.map((url) => url.split("/").at(-1) ?? url),
         },
       };
 

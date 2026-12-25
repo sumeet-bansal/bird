@@ -1,23 +1,23 @@
-import { describe, expect, it } from 'bun:test';
-import type { GraphqlTweetResult } from '../src/lib/twitter-client-types.js';
-import { extractArticleMetadata } from '../src/lib/twitter-client-utils.js';
+import { describe, expect, it } from "bun:test";
+import type { GraphqlTweetResult } from "../src/lib/twitter-client-types.js";
+import { extractArticleMetadata } from "../src/lib/twitter-client-utils.js";
 
-describe('extractArticleMetadata', () => {
-  it('returns undefined when no result', () => {
+describe("extractArticleMetadata", () => {
+  it("returns undefined when no result", () => {
     expect(extractArticleMetadata(undefined)).toBeUndefined();
   });
 
-  it('returns undefined when no article field', () => {
+  it("returns undefined when no article field", () => {
     const result: GraphqlTweetResult = {
-      rest_id: '123',
-      legacy: { full_text: 'Hello world' },
+      rest_id: "123",
+      legacy: { full_text: "Hello world" },
     };
     expect(extractArticleMetadata(result)).toBeUndefined();
   });
 
-  it('returns undefined when article has no title', () => {
+  it("returns undefined when article has no title", () => {
     const result: GraphqlTweetResult = {
-      rest_id: '123',
+      rest_id: "123",
       article: {
         article_results: {
           result: {},
@@ -27,13 +27,13 @@ describe('extractArticleMetadata', () => {
     expect(extractArticleMetadata(result)).toBeUndefined();
   });
 
-  it('extracts title from article_results.result', () => {
+  it("extracts title from article_results.result", () => {
     const result: GraphqlTweetResult = {
-      rest_id: '123',
+      rest_id: "123",
       article: {
         article_results: {
           result: {
-            title: 'Building Context Graphs for GTM',
+            title: "Building Context Graphs for GTM",
           },
         },
       },
@@ -41,20 +41,20 @@ describe('extractArticleMetadata', () => {
 
     const metadata = extractArticleMetadata(result);
     expect(metadata).toEqual({
-      title: 'Building Context Graphs for GTM',
+      title: "Building Context Graphs for GTM",
       previewText: undefined,
     });
   });
 
-  it('extracts title and preview_text from article_results.result', () => {
+  it("extracts title and preview_text from article_results.result", () => {
     const result: GraphqlTweetResult = {
-      rest_id: '123',
+      rest_id: "123",
       article: {
         article_results: {
           result: {
-            title: 'Building Context Graphs for GTM',
+            title: "Building Context Graphs for GTM",
             preview_text:
-              'Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.',
+              "Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.",
           },
         },
       },
@@ -62,17 +62,17 @@ describe('extractArticleMetadata', () => {
 
     const metadata = extractArticleMetadata(result);
     expect(metadata).toEqual({
-      title: 'Building Context Graphs for GTM',
+      title: "Building Context Graphs for GTM",
       previewText:
-        'Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.',
+        "Foundation Capital recently argued that one of the next trillion-dollar opportunities in AI will come from context graphs.",
     });
   });
 
-  it('falls back to article.title when article_results.result.title missing', () => {
+  it("falls back to article.title when article_results.result.title missing", () => {
     const result: GraphqlTweetResult = {
-      rest_id: '123',
+      rest_id: "123",
       article: {
-        title: 'Fallback Title',
+        title: "Fallback Title",
         article_results: {
           result: {},
         },
@@ -81,7 +81,7 @@ describe('extractArticleMetadata', () => {
 
     const metadata = extractArticleMetadata(result);
     expect(metadata).toEqual({
-      title: 'Fallback Title',
+      title: "Fallback Title",
       previewText: undefined,
     });
   });

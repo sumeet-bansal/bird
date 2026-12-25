@@ -1,10 +1,10 @@
-import type { TwitterClient } from '../src/lib/twitter-client.js';
+import type { TwitterClient } from "../src/lib/twitter-client.js";
 
 export const validCookies = {
-  authToken: 'test_auth_token',
-  ct0: 'test_ct0_token',
-  cookieHeader: 'auth_token=test_auth_token; ct0=test_ct0_token',
-  source: 'test',
+  authToken: "test_auth_token",
+  ct0: "test_ct0_token",
+  cookieHeader: "auth_token=test_auth_token; ct0=test_ct0_token",
+  source: "test",
 };
 
 /** Standard Response-like GraphQL fixture: always has numeric status and text(). */

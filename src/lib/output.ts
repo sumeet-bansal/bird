@@ -5,35 +5,47 @@ export type OutputConfig = {
   hyperlinks: boolean;
 };
 
-export type StatusKind = 'ok' | 'warn' | 'err' | 'info' | 'hint';
-export type LabelKind = 'url' | 'date' | 'source' | 'engine' | 'credentials' | 'user' | 'userId' | 'email';
+export type StatusKind = "ok" | "warn" | "err" | "info" | "hint";
+export type LabelKind =
+  | "url"
+  | "date"
+  | "source"
+  | "engine"
+  | "credentials"
+  | "user"
+  | "userId"
+  | "email";
 
 const STATUS: Record<StatusKind, { emoji: string; text: string; plain: string }> = {
-  ok: { emoji: '✅', text: 'OK:', plain: '[ok]' },
-  warn: { emoji: '⚠️', text: 'Warning:', plain: '[warn]' },
-  err: { emoji: '❌', text: 'Error:', plain: '[err]' },
-  info: { emoji: 'ℹ️', text: 'Info:', plain: '[info]' },
-  hint: { emoji: 'ℹ️', text: 'Hint:', plain: '[hint]' },
+  ok: { emoji: "✅", text: "OK:", plain: "[ok]" },
+  warn: { emoji: "⚠️", text: "Warning:", plain: "[warn]" },
+  err: { emoji: "❌", text: "Error:", plain: "[err]" },
+  info: { emoji: "ℹ️", text: "Info:", plain: "[info]" },
+  hint: { emoji: "ℹ️", text: "Hint:", plain: "[hint]" },
 };
 
 const LABELS: Record<LabelKind, { emoji: string; text: string; plain: string }> = {
-  url: { emoji: '🔗', text: 'URL:', plain: 'url:' },
-  date: { emoji: '📅', text: 'Date:', plain: 'date:' },
-  source: { emoji: '📍', text: 'Source:', plain: 'source:' },
-  engine: { emoji: '⚙️', text: 'Engine:', plain: 'engine:' },
-  credentials: { emoji: '🔑', text: 'Credentials:', plain: 'credentials:' },
-  user: { emoji: '🙋', text: 'User:', plain: 'user:' },
-  userId: { emoji: '🪪', text: 'User ID:', plain: 'user_id:' },
-  email: { emoji: '📧', text: 'Email:', plain: 'email:' },
+  url: { emoji: "🔗", text: "URL:", plain: "url:" },
+  date: { emoji: "📅", text: "Date:", plain: "date:" },
+  source: { emoji: "📍", text: "Source:", plain: "source:" },
+  engine: { emoji: "⚙️", text: "Engine:", plain: "engine:" },
+  credentials: { emoji: "🔑", text: "Credentials:", plain: "credentials:" },
+  user: { emoji: "🙋", text: "User:", plain: "user:" },
+  userId: { emoji: "🪪", text: "User ID:", plain: "user_id:" },
+  email: { emoji: "📧", text: "Email:", plain: "email:" },
 };
 
-export function resolveOutputConfigFromArgv(argv: string[], env: NodeJS.ProcessEnv, isTty: boolean): OutputConfig {
-  const hasNoColorEnv = Object.hasOwn(env, 'NO_COLOR') || env.TERM === 'dumb';
+export function resolveOutputConfigFromArgv(
+  argv: string[],
+  env: NodeJS.ProcessEnv,
+  isTty: boolean,
+): OutputConfig {
+  const hasNoColorEnv = Object.hasOwn(env, "NO_COLOR") || env.TERM === "dumb";
   const defaultColor = isTty && !hasNoColorEnv;
 
-  const plain = argv.includes('--plain');
-  const emoji = !plain && !argv.includes('--no-emoji');
-  const color = !plain && !argv.includes('--no-color') && defaultColor;
+  const plain = argv.includes("--plain");
+  const emoji = !plain && !argv.includes("--no-emoji");
+  const color = !plain && !argv.includes("--no-color") && defaultColor;
   const hyperlinks = !plain && isTty;
 
   return { plain, emoji, color, hyperlinks };
@@ -44,7 +56,7 @@ export function resolveOutputConfigFromCommander(
   env: NodeJS.ProcessEnv,
   isTty: boolean,
 ): OutputConfig {
-  const hasNoColorEnv = Object.hasOwn(env, 'NO_COLOR') || env.TERM === 'dumb';
+  const hasNoColorEnv = Object.hasOwn(env, "NO_COLOR") || env.TERM === "dumb";
   const defaultColor = isTty && !hasNoColorEnv;
 
   const plain = Boolean(opts.plain);
@@ -106,13 +118,13 @@ export function hyperlink(url: string, text?: string, cfg?: OutputConfig): strin
   if (!cfg?.hyperlinks) {
     return displayText;
   }
-  const safeUrl = url.replaceAll('\x1b', '').replaceAll('\x07', '');
-  const safeText = displayText.replaceAll('\x1b', '').replaceAll('\x07', '');
+  const safeUrl = url.replaceAll("\x1b", "").replaceAll("\x07", "");
+  const safeText = displayText.replaceAll("\x1b", "").replaceAll("\x07", "");
   // OSC 8 hyperlink: \x1b]8;;URL\x07TEXT\x1b]8;;\x07
   return `\x1b]8;;${safeUrl}\x07${safeText}\x1b]8;;\x07`;
 }
 
 export function formatTweetUrlLine(tweetId: string, cfg: OutputConfig): string {
   const url = formatTweetUrl(tweetId);
-  return `${labelPrefix('url', cfg)}${hyperlink(url, url, cfg)}`;
+  return `${labelPrefix("url", cfg)}${hyperlink(url, url, cfg)}`;
 }

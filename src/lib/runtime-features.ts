@@ -1,10 +1,9 @@
-import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { copyFile, mkdir, rename, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import path from 'node:path';
-// biome-ignore lint/correctness/useImportExtensions: JSON module import doesn't use .js extension.
-import defaultOverrides from './features.json' with { type: 'json' };
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { copyFile, mkdir, rename, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import path from "node:path";
+import defaultOverrides from "./features.json" with { type: "json" };
 
 export type FeatureOverrides = {
   global?: Record<string, boolean>;
@@ -21,16 +20,16 @@ export type FeatureOverridesSnapshot = {
   overrides: FeatureOverrides;
 };
 
-const DEFAULT_CACHE_FILENAME = 'features.json';
+const DEFAULT_CACHE_FILENAME = "features.json";
 let cachedOverrides: NormalizedFeatureOverrides | null = null;
 
 function normalizeFeatureMap(value: unknown): Record<string, boolean> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return {};
   }
   const result: Record<string, boolean> = {};
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    if (typeof entry === 'boolean') {
+    if (typeof entry === "boolean") {
       result[key] = entry;
     }
   }
@@ -38,14 +37,14 @@ function normalizeFeatureMap(value: unknown): Record<string, boolean> {
 }
 
 function normalizeOverrides(value: unknown): NormalizedFeatureOverrides {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { global: {}, sets: {} };
   }
   const record = value as Record<string, unknown>;
   const global = normalizeFeatureMap(record.global);
   const sets: Record<string, Record<string, boolean>> = {};
   const rawSets =
-    record.sets && typeof record.sets === 'object' && !Array.isArray(record.sets)
+    record.sets && typeof record.sets === "object" && !Array.isArray(record.sets)
       ? (record.sets as Record<string, unknown>)
       : {};
   for (const [setName, setValue] of Object.entries(rawSets)) {
@@ -77,7 +76,9 @@ function toFeatureOverrides(overrides: NormalizedFeatureOverrides): FeatureOverr
   if (Object.keys(overrides.global).length > 0) {
     result.global = overrides.global;
   }
-  const setEntries = Object.entries(overrides.sets).filter(([, value]) => Object.keys(value).length > 0);
+  const setEntries = Object.entries(overrides.sets).filter(
+    ([, value]) => Object.keys(value).length > 0,
+  );
   if (setEntries.length > 0) {
     result.sets = Object.fromEntries(setEntries);
   }
@@ -89,7 +90,7 @@ function resolveFeaturesCachePath(): string {
   if (override && override.trim().length > 0) {
     return path.resolve(override.trim());
   }
-  return path.join(homedir(), '.config', 'bird', DEFAULT_CACHE_FILENAME);
+  return path.join(homedir(), ".config", "bird", DEFAULT_CACHE_FILENAME);
 }
 
 function readOverridesFromFile(cachePath: string): NormalizedFeatureOverrides | null {
@@ -97,7 +98,7 @@ function readOverridesFromFile(cachePath: string): NormalizedFeatureOverrides | 
     return null;
   }
   try {
-    const raw = readFileSync(cachePath, 'utf8');
+    const raw = readFileSync(cachePath, "utf8");
     return normalizeOverrides(JSON.parse(raw));
   } catch {
     return null;
@@ -116,16 +117,19 @@ function readOverridesFromEnv(): NormalizedFeatureOverrides | null {
   }
 }
 
-async function writeOverridesToDisk(cachePath: string, overrides: NormalizedFeatureOverrides): Promise<void> {
+async function writeOverridesToDisk(
+  cachePath: string,
+  overrides: NormalizedFeatureOverrides,
+): Promise<void> {
   const payload = toFeatureOverrides(overrides);
   // Per-call random suffix prevents tmp-FILE collisions between concurrent
   // bird processes (each write lands intact). It does NOT serialize the
   // read-modify-write cycle: two processes healing simultaneously still race,
   // and the last rename wins with a payload derived from stale state. Accepted
   // for a single-user CLI; a lock/retry loop isn't worth the plumbing here.
-  const tmpPath = `${cachePath}.tmp.${randomBytes(6).toString('hex')}`;
+  const tmpPath = `${cachePath}.tmp.${randomBytes(6).toString("hex")}`;
   await mkdir(path.dirname(cachePath), { recursive: true });
-  await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
+  await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
   await rename(tmpPath, cachePath);
 }
 
@@ -155,11 +159,17 @@ export function getFeatureOverridesSnapshot(): FeatureOverridesSnapshot {
   };
 }
 
-export function applyFeatureOverrides(setName: string, base: Record<string, boolean>): Record<string, boolean> {
+export function applyFeatureOverrides(
+  setName: string,
+  base: Record<string, boolean>,
+): Record<string, boolean> {
   const overrides = loadFeatureOverrides();
   const globalOverrides = overrides.global;
   const setOverrides = overrides.sets[setName];
-  if (Object.keys(globalOverrides).length === 0 && (!setOverrides || Object.keys(setOverrides).length === 0)) {
+  if (
+    Object.keys(globalOverrides).length === 0 &&
+    (!setOverrides || Object.keys(setOverrides).length === 0)
+  ) {
     return base;
   }
   if (setOverrides) {
@@ -202,7 +212,9 @@ export async function addFeatureOverrides(
   const base = fromFile ?? { global: {}, sets: {} };
   const normalizedFlags = normalizeFeatureMap(flags);
   const addition: NormalizedFeatureOverrides =
-    setName === 'global' ? { global: normalizedFlags, sets: {} } : { global: {}, sets: { [setName]: normalizedFlags } };
+    setName === "global"
+      ? { global: normalizedFlags, sets: {} }
+      : { global: {}, sets: { [setName]: normalizedFlags } };
   const fileMerged = mergeOverrides(base, addition);
   await writeOverridesToDisk(cachePath, fileMerged);
   cachedOverrides = null;

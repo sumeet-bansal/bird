@@ -1,13 +1,19 @@
-import { randomUUID } from 'node:crypto';
-import * as nodeFs from 'node:fs';
-import { mkdir } from 'node:fs/promises';
-import path from 'node:path';
-import type { CapturedResponse } from './twitter-client-page-request.js';
+import { randomUUID } from "node:crypto";
+import * as nodeFs from "node:fs";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import type { CapturedResponse } from "./twitter-client-page-request.js";
 
 /** The synchronous filesystem operations a publish performs; tests pass a recording wrapper. */
 export type PersistFs = Pick<
   typeof nodeFs,
-  'closeSync' | 'existsSync' | 'fsyncSync' | 'linkSync' | 'openSync' | 'unlinkSync' | 'writeFileSync'
+  | "closeSync"
+  | "existsSync"
+  | "fsyncSync"
+  | "linkSync"
+  | "openSync"
+  | "unlinkSync"
+  | "writeFileSync"
 >;
 
 const defaultPersistFs: PersistFs = {
@@ -21,7 +27,7 @@ const defaultPersistFs: PersistFs = {
 };
 
 function fsyncDirectory(fs: PersistFs, dirPath: string): void {
-  const fd = fs.openSync(dirPath, 'r');
+  const fd = fs.openSync(dirPath, "r");
   try {
     fs.fsyncSync(fd);
   } finally {
@@ -55,7 +61,10 @@ export function captureFilename(attemptId: string): string {
 
 function isAlreadyExists(error: unknown): boolean {
   return Boolean(
-    error && typeof error === 'object' && 'code' in error && (error as { code: string }).code === 'EEXIST',
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    (error as { code: string }).code === "EEXIST",
   );
 }
 
@@ -75,7 +84,7 @@ export async function persistCapturedResponse(
 
   try {
     fs.writeFileSync(tmp, body);
-    const fd = fs.openSync(tmp, 'r+');
+    const fd = fs.openSync(tmp, "r+");
     try {
       fs.fsyncSync(fd);
     } finally {
@@ -85,7 +94,7 @@ export async function persistCapturedResponse(
       fs.linkSync(tmp, dest);
     } catch (error) {
       if (isAlreadyExists(error)) {
-        throw new Error(`Capture file already exists: ${filename}`);
+        throw new Error(`Capture file already exists: ${filename}`, { cause: error });
       }
       throw error;
     }

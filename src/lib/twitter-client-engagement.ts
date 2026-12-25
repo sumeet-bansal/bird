@@ -1,6 +1,10 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { type OperationName, TWITTER_API_BASE, TWITTER_GRAPHQL_POST_URL } from './twitter-client-constants.js';
-import type { BookmarkMutationResult } from './twitter-client-types.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import {
+  type OperationName,
+  TWITTER_API_BASE,
+  TWITTER_GRAPHQL_POST_URL,
+} from "./twitter-client-constants.js";
+import type { BookmarkMutationResult } from "./twitter-client-types.js";
 
 export interface TwitterClientEngagementMethods {
   /** Like a tweet. */
@@ -19,23 +23,23 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
   Base: TBase,
 ): Mixin<TBase, TwitterClientEngagementMethods> {
   abstract class TwitterClientEngagement extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     private async performEngagementMutation(
       operationName: OperationName,
       tweetId: string,
     ): Promise<BookmarkMutationResult> {
       await this.ensureClientUserId();
       const variables =
-        operationName === 'DeleteRetweet' ? { tweet_id: tweetId, source_tweet_id: tweetId } : { tweet_id: tweetId };
+        operationName === "DeleteRetweet"
+          ? { tweet_id: tweetId, source_tweet_id: tweetId }
+          : { tweet_id: tweetId };
       let queryId = await this.getQueryId(operationName);
       let urlWithOperation = `${TWITTER_API_BASE}/${queryId}/${operationName}`;
 
       const buildBody = () => JSON.stringify({ variables, queryId });
-      const buildHeaders = () => ({ ...this.getHeaders(), referer: `https://x.com/i/status/${tweetId}` });
+      const buildHeaders = () => ({
+        ...this.getHeaders(),
+        referer: `https://x.com/i/status/${tweetId}`,
+      });
       let body = buildBody();
 
       const parseResponse = async (response: Response): Promise<BookmarkMutationResult> => {
@@ -46,7 +50,7 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
 
         const data = (await response.json()) as { errors?: Array<{ message: string }> };
         if (data.errors && data.errors.length > 0) {
-          return { success: false, error: data.errors.map((e) => e.message).join(', ') };
+          return { success: false, error: data.errors.map((e) => e.message).join(", ") };
         }
 
         return { success: true };
@@ -54,7 +58,7 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
 
       try {
         let response = await this.fetchWithTimeout(urlWithOperation, {
-          method: 'POST',
+          method: "POST",
           headers: buildHeaders(),
           body,
         });
@@ -66,14 +70,14 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
           body = buildBody();
 
           response = await this.fetchWithTimeout(urlWithOperation, {
-            method: 'POST',
+            method: "POST",
             headers: buildHeaders(),
             body,
           });
 
           if (response.status === 404) {
             const retry = await this.fetchWithTimeout(TWITTER_GRAPHQL_POST_URL, {
-              method: 'POST',
+              method: "POST",
               headers: buildHeaders(),
               body,
             });
@@ -90,27 +94,27 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
 
     /** Like a tweet. */
     async like(tweetId: string): Promise<BookmarkMutationResult> {
-      return this.performEngagementMutation('FavoriteTweet', tweetId);
+      return this.performEngagementMutation("FavoriteTweet", tweetId);
     }
 
     /** Remove a like from a tweet. */
     async unlike(tweetId: string): Promise<BookmarkMutationResult> {
-      return this.performEngagementMutation('UnfavoriteTweet', tweetId);
+      return this.performEngagementMutation("UnfavoriteTweet", tweetId);
     }
 
     /** Retweet a tweet. */
     async retweet(tweetId: string): Promise<BookmarkMutationResult> {
-      return this.performEngagementMutation('CreateRetweet', tweetId);
+      return this.performEngagementMutation("CreateRetweet", tweetId);
     }
 
     /** Remove a retweet. */
     async unretweet(tweetId: string): Promise<BookmarkMutationResult> {
-      return this.performEngagementMutation('DeleteRetweet', tweetId);
+      return this.performEngagementMutation("DeleteRetweet", tweetId);
     }
 
     /** Bookmark a tweet. */
     async bookmark(tweetId: string): Promise<BookmarkMutationResult> {
-      return this.performEngagementMutation('CreateBookmark', tweetId);
+      return this.performEngagementMutation("CreateBookmark", tweetId);
     }
   }
 

@@ -1,7 +1,11 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE, TWITTER_GRAPHQL_POST_URL, TWITTER_STATUS_UPDATE_URL } from './twitter-client-constants.js';
-import { buildTweetCreateFeatures } from './twitter-client-features.js';
-import type { CreateTweetResponse, TweetResult } from './twitter-client-types.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import {
+  TWITTER_API_BASE,
+  TWITTER_GRAPHQL_POST_URL,
+  TWITTER_STATUS_UPDATE_URL,
+} from "./twitter-client-constants.js";
+import { buildTweetCreateFeatures } from "./twitter-client-features.js";
+import type { CreateTweetResponse, TweetResult } from "./twitter-client-types.js";
 
 export interface TwitterClientPostingMethods {
   tweet(text: string, mediaIds?: string[]): Promise<TweetResult>;
@@ -12,11 +16,6 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
   Base: TBase,
 ): Mixin<TBase, TwitterClientPostingMethods> {
   abstract class TwitterClientPosting extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     /**
      * Post a new tweet
      */
@@ -64,16 +63,16 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
       features: Record<string, boolean>,
     ): Promise<TweetResult> {
       await this.ensureClientUserId();
-      let queryId = await this.getQueryId('CreateTweet');
+      let queryId = await this.getQueryId("CreateTweet");
       let urlWithOperation = `${TWITTER_API_BASE}/${queryId}/CreateTweet`;
 
       const buildBody = () => JSON.stringify({ variables, features, queryId });
       let body = buildBody();
 
       try {
-        const headers = { ...this.getHeaders(), referer: 'https://x.com/compose/post' };
+        const headers = { ...this.getHeaders(), referer: "https://x.com/compose/post" };
         let response = await this.fetchWithTimeout(urlWithOperation, {
-          method: 'POST',
+          method: "POST",
           headers,
           body,
         });
@@ -82,20 +81,20 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
         // If the operation URL 404s, retry the generic endpoint.
         if (response.status === 404) {
           await this.refreshQueryIds();
-          queryId = await this.getQueryId('CreateTweet');
+          queryId = await this.getQueryId("CreateTweet");
           urlWithOperation = `${TWITTER_API_BASE}/${queryId}/CreateTweet`;
           body = buildBody();
 
           response = await this.fetchWithTimeout(urlWithOperation, {
-            method: 'POST',
-            headers: { ...this.getHeaders(), referer: 'https://x.com/compose/post' },
+            method: "POST",
+            headers: { ...this.getHeaders(), referer: "https://x.com/compose/post" },
             body,
           });
 
           if (response.status === 404) {
             const retry = await this.fetchWithTimeout(TWITTER_GRAPHQL_POST_URL, {
-              method: 'POST',
-              headers: { ...this.getHeaders(), referer: 'https://x.com/compose/post' },
+              method: "POST",
+              headers: { ...this.getHeaders(), referer: "https://x.com/compose/post" },
               body,
             });
 
@@ -119,7 +118,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
               return { success: true, tweetId };
             }
 
-            return { success: false, error: 'Tweet created but no ID returned' };
+            return { success: false, error: "Tweet created but no ID returned" };
           }
         }
 
@@ -154,7 +153,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
 
         return {
           success: false,
-          error: 'Tweet created but no ID returned',
+          error: "Tweet created but no ID returned",
         };
       } catch (error) {
         return {
@@ -166,8 +165,10 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
 
     private formatErrors(errors: Array<{ message: string; code?: number }>): string {
       return errors
-        .map((error) => (typeof error.code === 'number' ? `${error.message} (${error.code})` : error.message))
-        .join(', ');
+        .map((error) =>
+          typeof error.code === "number" ? `${error.message} (${error.code})` : error.message,
+        )
+        .join(", ");
     }
 
     private statusUpdateInputFromCreateTweetVariables(variables: Record<string, unknown>): {
@@ -175,7 +176,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
       inReplyToTweetId?: string;
       mediaIds?: string[];
     } | null {
-      const text = typeof variables.tweet_text === 'string' ? variables.tweet_text : null;
+      const text = typeof variables.tweet_text === "string" ? variables.tweet_text : null;
       if (!text) {
         return null;
       }
@@ -183,27 +184,38 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
       const reply = variables.reply;
       const inReplyToTweetId =
         reply &&
-        typeof reply === 'object' &&
-        typeof (reply as { in_reply_to_tweet_id?: unknown }).in_reply_to_tweet_id === 'string'
+        typeof reply === "object" &&
+        typeof (reply as { in_reply_to_tweet_id?: unknown }).in_reply_to_tweet_id === "string"
           ? (reply as { in_reply_to_tweet_id: string }).in_reply_to_tweet_id
           : undefined;
 
       const media = variables.media;
       const mediaEntities =
-        media && typeof media === 'object' ? (media as { media_entities?: unknown }).media_entities : undefined;
+        media && typeof media === "object"
+          ? (media as { media_entities?: unknown }).media_entities
+          : undefined;
 
       const mediaIds = Array.isArray(mediaEntities)
         ? mediaEntities
             .map((entity) =>
-              entity && typeof entity === 'object' && 'media_id' in (entity as Record<string, unknown>)
+              entity &&
+              typeof entity === "object" &&
+              "media_id" in (entity as Record<string, unknown>)
                 ? (entity as { media_id?: unknown }).media_id
                 : undefined,
             )
-            .filter((value): value is string | number => typeof value === 'string' || typeof value === 'number')
+            .filter(
+              (value): value is string | number =>
+                typeof value === "string" || typeof value === "number",
+            )
             .map((value) => String(value))
         : undefined;
 
-      return { text, inReplyToTweetId, mediaIds: mediaIds && mediaIds.length > 0 ? mediaIds : undefined };
+      return {
+        text,
+        inReplyToTweetId,
+        mediaIds: mediaIds && mediaIds.length > 0 ? mediaIds : undefined,
+      };
     }
 
     private async postStatusUpdate(input: {
@@ -212,22 +224,22 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
       mediaIds?: string[];
     }): Promise<TweetResult> {
       const params = new URLSearchParams();
-      params.set('status', input.text);
+      params.set("status", input.text);
       if (input.inReplyToTweetId) {
-        params.set('in_reply_to_status_id', input.inReplyToTweetId);
-        params.set('auto_populate_reply_metadata', 'true');
+        params.set("in_reply_to_status_id", input.inReplyToTweetId);
+        params.set("auto_populate_reply_metadata", "true");
       }
       if (input.mediaIds && input.mediaIds.length > 0) {
-        params.set('media_ids', input.mediaIds.join(','));
+        params.set("media_ids", input.mediaIds.join(","));
       }
 
       try {
         const response = await this.fetchWithTimeout(TWITTER_STATUS_UPDATE_URL, {
-          method: 'POST',
+          method: "POST",
           headers: {
             ...this.getBaseHeaders(),
-            'content-type': 'application/x-www-form-urlencoded',
-            referer: 'https://x.com/compose/post',
+            "content-type": "application/x-www-form-urlencoded",
+            referer: "https://x.com/compose/post",
           },
           body: params.toString(),
         });
@@ -248,12 +260,16 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
         }
 
         const tweetId =
-          typeof data.id_str === 'string' ? data.id_str : data.id !== undefined ? String(data.id) : undefined;
+          typeof data.id_str === "string"
+            ? data.id_str
+            : data.id !== undefined
+              ? String(data.id)
+              : undefined;
 
         if (tweetId) {
           return { success: true, tweetId };
         }
-        return { success: false, error: 'Tweet created but no ID returned' };
+        return { success: false, error: "Tweet created but no ID returned" };
       } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : String(error) };
       }
@@ -278,7 +294,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
 
       return {
         success: false,
-        error: `${this.formatErrors(errors)} | fallback: ${fallback.error ?? 'Unknown error'}`,
+        error: `${this.formatErrors(errors)} | fallback: ${fallback.error ?? "Unknown error"}`,
       };
     }
   }

@@ -1,0 +1,44 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import", "promise", "unicorn"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "env": {
+    "builtin": true,
+    "es2022": true
+  },
+  "ignorePatterns": ["node_modules/**", "**/.claude/**"],
+  "overrides": [
+    {
+      "files": ["tests/**/*.ts"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off",
+        "typescript/no-floating-promises": "off",
+        "typescript/no-unnecessary-type-assertion": "off",
+        "typescript/no-redundant-type-constituents": "off",
+        "typescript/no-unnecessary-type-conversion": "warn",
+        "typescript/no-unnecessary-type-parameters": "warn"
+      }
+    }
+  ],
+  "rules": {
+    "eslint/no-await-in-loop": "off",
+    "unicorn/no-array-sort": "off",
+    "promise/always-return": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "typescript/no-unsafe-type-assertion": "warn",
+    "typescript/consistent-return": "off",
+    "typescript/switch-exhaustiveness-check": [
+      "error",
+      {
+        "allowDefaultCaseForExhaustiveSwitch": false,
+        "considerDefaultExhaustiveForUnions": false
+      }
+    ],
+    "eslint/no-underscore-dangle": ["error", { "allow": ["_raw", "__typename", "__dirname"] }],
+    "import/extensions": ["error", "always", { "ignorePackages": true }]
+  }
+}

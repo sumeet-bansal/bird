@@ -1,8 +1,11 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import { buildUserTweetsFeatures } from './twitter-client-features.js';
-import type { GraphqlTweetResult, SearchResult, TweetData } from './twitter-client-types.js';
-import { extractCursorFromInstructions, parseTweetsFromInstructions } from './twitter-client-utils.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildUserTweetsFeatures } from "./twitter-client-features.js";
+import type { GraphqlTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
+import {
+  extractCursorFromInstructions,
+  parseTweetsFromInstructions,
+} from "./twitter-client-utils.js";
 
 /** Options for user tweets fetch methods */
 export interface UserTweetsFetchOptions {
@@ -21,29 +24,36 @@ export interface UserTweetsPaginationOptions extends UserTweetsFetchOptions {
 }
 
 export interface TwitterClientUserTweetsMethods {
-  getUserTweets(userId: string, count?: number, options?: UserTweetsFetchOptions): Promise<SearchResult>;
-  getUserTweetsPaged(userId: string, limit: number, options?: UserTweetsPaginationOptions): Promise<SearchResult>;
+  getUserTweets(
+    userId: string,
+    count?: number,
+    options?: UserTweetsFetchOptions,
+  ): Promise<SearchResult>;
+  getUserTweetsPaged(
+    userId: string,
+    limit: number,
+    options?: UserTweetsPaginationOptions,
+  ): Promise<SearchResult>;
 }
 
 export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBase>>(
   Base: TBase,
 ): Mixin<TBase, TwitterClientUserTweetsMethods> {
   abstract class TwitterClientUserTweets extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     private async getUserTweetsQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('UserTweets');
+      const primary = await this.getQueryId("UserTweets");
       // Fallback query ID observed from web client
-      return Array.from(new Set([primary, 'Wms1GvIiHXAPBaCr9KblaA']));
+      return Array.from(new Set([primary, "Wms1GvIiHXAPBaCr9KblaA"]));
     }
 
     /**
      * Get tweets from a user's profile timeline (single page).
      */
-    async getUserTweets(userId: string, count = 20, options: UserTweetsFetchOptions = {}): Promise<SearchResult> {
+    async getUserTweets(
+      userId: string,
+      count = 20,
+      options: UserTweetsFetchOptions = {},
+    ): Promise<SearchResult> {
       return this.getUserTweetsPaged(userId, count, options);
     }
 
@@ -100,7 +110,7 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'GET',
+              method: "GET",
               headers: this.getHeaders(),
             });
 
@@ -112,7 +122,11 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
 
             if (!response.ok) {
               const text = await response.text();
-              return { success: false as const, error: `HTTP ${response.status}: ${text.slice(0, 200)}`, had404 };
+              return {
+                success: false as const,
+                error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+                had404,
+              };
             }
 
             const data = (await response.json()) as {
@@ -173,8 +187,11 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
 
             if (data.errors && data.errors.length > 0) {
               // Check for common errors
-              const errorMsg = data.errors.map((e) => e.message).join(', ');
-              if (errorMsg.includes('User has been suspended') || errorMsg.includes('User not found')) {
+              const errorMsg = data.errors.map((e) => e.message).join(", ");
+              if (
+                errorMsg.includes("User has been suspended") ||
+                errorMsg.includes("User not found")
+              ) {
                 return { success: false as const, error: errorMsg, had404 };
               }
               // Some errors are non-fatal if we got data
@@ -184,7 +201,10 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
             }
 
             const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
-            const pageTweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
+            const pageTweets = parseTweetsFromInstructions(instructions, {
+              quoteDepth: this.quoteDepth,
+              includeRaw,
+            });
             const pageCursorValue = extractCursorFromInstructions(instructions);
 
             return { success: true as const, tweets: pageTweets, cursor: pageCursorValue, had404 };
@@ -193,7 +213,11 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
           }
         }
 
-        return { success: false as const, error: lastError ?? 'Unknown error fetching user tweets', had404 };
+        return {
+          success: false as const,
+          error: lastError ?? "Unknown error fetching user tweets",
+          had404,
+        };
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {

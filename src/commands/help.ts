@@ -1,10 +1,10 @@
-import type { Command } from 'commander';
-import type { CliContext } from '../cli/shared.js';
+import type { Command } from "commander";
+import type { CliContext } from "../cli/shared.js";
 
 export function registerHelpCommand(program: Command, ctx: CliContext): void {
   program
-    .command('help [command]')
-    .description('Show help for a command')
+    .command("help [command]")
+    .description("Show help for a command")
     .action((commandName?: string) => {
       if (!commandName) {
         program.outputHelp();
@@ -13,7 +13,7 @@ export function registerHelpCommand(program: Command, ctx: CliContext): void {
 
       const cmd = program.commands.find((c) => c.name() === commandName);
       if (!cmd) {
-        console.error(`${ctx.p('err')}Unknown command: ${commandName}`);
+        console.error(`${ctx.p("err")}Unknown command: ${commandName}`);
         process.exitCode = 2;
         return;
       }

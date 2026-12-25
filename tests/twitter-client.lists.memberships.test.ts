@@ -1,8 +1,8 @@
 // ABOUTME: Tests for TwitterClient list methods.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { type TwitterClientPrivate, validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { type TwitterClientPrivate, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -11,7 +11,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient lists memberships', () => {
+describe("TwitterClient lists memberships", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -19,8 +19,8 @@ describe('TwitterClient lists memberships', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  describe('getListMemberships', () => {
-    it('fetches list memberships and parses list results', async () => {
+  describe("getListMemberships", () => {
+    it("fetches list memberships and parses list results", async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -37,13 +37,13 @@ describe('TwitterClient lists memberships', () => {
                             content: {
                               itemContent: {
                                 list: {
-                                  id_str: '5555',
-                                  name: 'Member List',
+                                  id_str: "5555",
+                                  name: "Member List",
                                   member_count: 100,
                                   user_results: {
                                     result: {
-                                      rest_id: '99999',
-                                      legacy: { screen_name: 'otheruser', name: 'Other User' },
+                                      rest_id: "99999",
+                                      legacy: { screen_name: "otheruser", name: "Other User" },
                                     },
                                   },
                                 },
@@ -65,24 +65,24 @@ describe('TwitterClient lists memberships', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListMembershipsQueryIds = async () => ['test'];
+      clientPrivate.getListMembershipsQueryIds = async () => ["test"];
 
       const result = await client.getListMemberships(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].id).toBe('5555');
-      expect(result.lists?.[0].name).toBe('Member List');
-      expect(result.lists?.[0].owner?.username).toBe('otheruser');
+      expect(result.lists?.[0].id).toBe("5555");
+      expect(result.lists?.[0].name).toBe("Member List");
+      expect(result.lists?.[0].owner?.username).toBe("otheruser");
     });
 
-    it('retries on 404 error after refreshing query IDs', async () => {
+    it("retries on 404 error after refreshing query IDs", async () => {
       mockFetch
         .mockResolvedValueOnce({
           ok: false,
           status: 404,
-          text: async () => 'Not Found',
+          text: async () => "Not Found",
         })
         .mockResolvedValueOnce({
           ok: true,
@@ -100,9 +100,9 @@ describe('TwitterClient lists memberships', () => {
                               content: {
                                 itemContent: {
                                   list: {
-                                    id_str: '6666',
-                                    name: 'Retry Membership List',
-                                    mode: 'Public',
+                                    id_str: "6666",
+                                    name: "Retry Membership List",
+                                    mode: "Public",
                                   },
                                 },
                               },
@@ -122,15 +122,15 @@ describe('TwitterClient lists memberships', () => {
       const clientPrivate = client as unknown as TwitterClientPrivate;
       clientPrivate.getCurrentUser = async () => ({
         success: true,
-        user: { id: '12345', username: 'testuser', name: 'Test User' },
+        user: { id: "12345", username: "testuser", name: "Test User" },
       });
-      clientPrivate.getListMembershipsQueryIds = async () => ['test'];
+      clientPrivate.getListMembershipsQueryIds = async () => ["test"];
       clientPrivate.refreshQueryIds = async () => {};
 
       const result = await client.getListMemberships(100);
 
       expect(result.success).toBe(true);
-      expect(result.lists?.[0].id).toBe('6666');
+      expect(result.lists?.[0].id).toBe("6666");
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
   });

@@ -1,7 +1,7 @@
-import { applyFeatureOverrides } from './runtime-features.js';
+import { applyFeatureOverrides } from "./runtime-features.js";
 
 export function buildArticleFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('article', {
+  return applyFeatureOverrides("article", {
     rweb_video_screen_enabled: true,
     profile_label_improvements_pcf_label_in_post_enabled: true,
     responsive_web_profile_redirect_enabled: true,
@@ -43,7 +43,7 @@ export function buildArticleFeatures(): Record<string, boolean> {
 }
 
 export function buildTweetDetailFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('tweetDetail', {
+  return applyFeatureOverrides("tweetDetail", {
     ...buildArticleFeatures(),
     responsive_web_graphql_exclude_directive_enabled: true,
     communities_web_enable_tweet_community_results_fetch: true,
@@ -71,7 +71,7 @@ export function buildArticleFieldToggles(): Record<string, boolean> {
 }
 
 export function buildSearchFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('search', {
+  return applyFeatureOverrides("search", {
     rweb_video_screen_enabled: true,
     profile_label_improvements_pcf_label_in_post_enabled: true,
     responsive_web_profile_redirect_enabled: true,
@@ -114,7 +114,7 @@ export function buildSearchFeatures(): Record<string, boolean> {
 }
 
 export function buildTweetCreateFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('tweetCreate', {
+  return applyFeatureOverrides("tweetCreate", {
     rweb_video_screen_enabled: true,
     creator_subscriptions_tweet_preview_api_enabled: true,
     premium_content_api_read_enabled: false,
@@ -155,7 +155,7 @@ export function buildTweetCreateFeatures(): Record<string, boolean> {
 }
 
 export function buildTimelineFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('timeline', {
+  return applyFeatureOverrides("timeline", {
     ...buildSearchFeatures(),
     blue_business_profile_image_shape_enabled: true,
     responsive_web_text_conversations_enabled: false,
@@ -169,18 +169,18 @@ export function buildTimelineFeatures(): Record<string, boolean> {
 }
 
 export function buildBookmarksFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('bookmarks', {
+  return applyFeatureOverrides("bookmarks", {
     ...buildTimelineFeatures(),
     graphql_timeline_v2_bookmark_timeline: true,
   });
 }
 
 export function buildLikesFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('likes', buildTimelineFeatures());
+  return applyFeatureOverrides("likes", buildTimelineFeatures());
 }
 
 export function buildListsFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('lists', {
+  return applyFeatureOverrides("lists", {
     rweb_video_screen_enabled: true,
     profile_label_improvements_pcf_label_in_post_enabled: true,
     responsive_web_profile_redirect_enabled: true,
@@ -227,13 +227,13 @@ export function buildListsFeatures(): Record<string, boolean> {
 }
 
 export function buildHomeTimelineFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('homeTimeline', {
+  return applyFeatureOverrides("homeTimeline", {
     ...buildTimelineFeatures(),
   });
 }
 
 export function buildUserTweetsFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('userTweets', {
+  return applyFeatureOverrides("userTweets", {
     rweb_video_screen_enabled: false,
     profile_label_improvements_pcf_label_in_post_enabled: true,
     responsive_web_profile_redirect_enabled: false,
@@ -274,7 +274,7 @@ export function buildUserTweetsFeatures(): Record<string, boolean> {
 }
 
 export function buildUserProfileFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('userProfile', {
+  return applyFeatureOverrides("userProfile", {
     hidden_profile_subscriptions_enabled: true,
     hidden_profile_likes_enabled: true,
     rweb_tipjar_consumption_enabled: true,
@@ -293,7 +293,7 @@ export function buildUserProfileFeatures(): Record<string, boolean> {
 }
 
 export function buildFollowingFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('following', {
+  return applyFeatureOverrides("following", {
     rweb_video_screen_enabled: true,
     profile_label_improvements_pcf_label_in_post_enabled: false,
     responsive_web_profile_redirect_enabled: true,
@@ -334,7 +334,7 @@ export function buildFollowingFeatures(): Record<string, boolean> {
 }
 
 export function buildExploreFeatures(): Record<string, boolean> {
-  return applyFeatureOverrides('explore', {
+  return applyFeatureOverrides("explore", {
     rweb_video_screen_enabled: true,
     profile_label_improvements_pcf_label_in_post_enabled: true,
     responsive_web_profile_redirect_enabled: true,

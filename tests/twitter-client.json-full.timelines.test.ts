@@ -1,6 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { asGraphqlResponse, type TwitterClientPrivate, validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import {
+  asGraphqlResponse,
+  type TwitterClientPrivate,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -9,7 +13,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient timelines includeRaw', () => {
+describe("TwitterClient timelines includeRaw", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -17,7 +21,7 @@ describe('TwitterClient timelines includeRaw', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  it('includes _raw for bookmarks when includeRaw is true', async () => {
+  it("includes _raw for bookmarks when includeRaw is true", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -33,18 +37,18 @@ describe('TwitterClient timelines includeRaw', () => {
                         itemContent: {
                           tweet_results: {
                             result: {
-                              rest_id: '1',
+                              rest_id: "1",
                               legacy: {
-                                full_text: 'saved',
-                                created_at: '2024-01-01T00:00:00Z',
+                                full_text: "saved",
+                                created_at: "2024-01-01T00:00:00Z",
                               },
                               core: {
                                 user_results: {
-                                  result: { legacy: { screen_name: 'root', name: 'Root' } },
+                                  result: { legacy: { screen_name: "root", name: "Root" } },
                                 },
                               },
                               entities: {
-                                hashtags: [{ text: 'bookmark' }],
+                                hashtags: [{ text: "bookmark" }],
                               },
                             },
                           },
@@ -66,10 +70,10 @@ describe('TwitterClient timelines includeRaw', () => {
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe('bookmark');
+    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe("bookmark");
   });
 
-  it('includes _raw for bookmark folder timelines when includeRaw is true', async () => {
+  it("includes _raw for bookmark folder timelines when includeRaw is true", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -85,18 +89,20 @@ describe('TwitterClient timelines includeRaw', () => {
                         itemContent: {
                           tweet_results: {
                             result: {
-                              rest_id: '9',
+                              rest_id: "9",
                               legacy: {
-                                full_text: 'saved in folder',
-                                created_at: '2024-01-01T00:00:00Z',
+                                full_text: "saved in folder",
+                                created_at: "2024-01-01T00:00:00Z",
                               },
                               core: {
                                 user_results: {
-                                  result: { legacy: { screen_name: 'folder', name: 'Folder' } },
+                                  result: { legacy: { screen_name: "folder", name: "Folder" } },
                                 },
                               },
                               entities: {
-                                urls: [{ url: 'https://t.co/abc', expanded_url: 'https://example.com' }],
+                                urls: [
+                                  { url: "https://t.co/abc", expanded_url: "https://example.com" },
+                                ],
                               },
                             },
                           },
@@ -113,15 +119,15 @@ describe('TwitterClient timelines includeRaw', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getBookmarkFolderTimeline('123', 1, { includeRaw: true });
+    const result = await client.getBookmarkFolderTimeline("123", 1, { includeRaw: true });
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.urls?.[0].expanded_url).toBe('https://example.com');
+    expect(result.tweets?.[0]._raw?.entities?.urls?.[0].expanded_url).toBe("https://example.com");
   });
 
-  it('includes _raw for likes when includeRaw is true', async () => {
+  it("includes _raw for likes when includeRaw is true", async () => {
     mockFetch.mockResolvedValueOnce(
       asGraphqlResponse({
         ok: true,
@@ -140,18 +146,18 @@ describe('TwitterClient timelines includeRaw', () => {
                               itemContent: {
                                 tweet_results: {
                                   result: {
-                                    rest_id: '2',
+                                    rest_id: "2",
                                     legacy: {
-                                      full_text: 'liked',
-                                      created_at: '2024-01-01T00:00:00Z',
+                                      full_text: "liked",
+                                      created_at: "2024-01-01T00:00:00Z",
                                     },
                                     core: {
                                       user_results: {
-                                        result: { legacy: { screen_name: 'root', name: 'Root' } },
+                                        result: { legacy: { screen_name: "root", name: "Root" } },
                                       },
                                     },
                                     entities: {
-                                      hashtags: [{ text: 'like' }],
+                                      hashtags: [{ text: "like" }],
                                     },
                                   },
                                 },
@@ -174,19 +180,19 @@ describe('TwitterClient timelines includeRaw', () => {
     const clientPrivate = client as unknown as TwitterClientPrivate;
     clientPrivate.getCurrentUser = async () => ({
       success: true,
-      user: { id: '42', username: 'tester', name: 'Tester' },
+      user: { id: "42", username: "tester", name: "Tester" },
     });
-    clientPrivate.getLikesQueryIds = async () => ['test'];
+    clientPrivate.getLikesQueryIds = async () => ["test"];
 
     const result = await client.getLikes(1, { includeRaw: true });
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe('like');
+    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe("like");
   });
 
-  it('includes _raw for list timeline when includeRaw is true', async () => {
+  it("includes _raw for list timeline when includeRaw is true", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -203,18 +209,20 @@ describe('TwitterClient timelines includeRaw', () => {
                           itemContent: {
                             tweet_results: {
                               result: {
-                                rest_id: '777',
+                                rest_id: "777",
                                 legacy: {
-                                  full_text: 'from list',
-                                  created_at: '2024-01-01T00:00:00Z',
+                                  full_text: "from list",
+                                  created_at: "2024-01-01T00:00:00Z",
                                 },
                                 core: {
                                   user_results: {
-                                    result: { legacy: { screen_name: 'listmember', name: 'List Member' } },
+                                    result: {
+                                      legacy: { screen_name: "listmember", name: "List Member" },
+                                    },
                                   },
                                 },
                                 entities: {
-                                  hashtags: [{ text: 'listtweet' }],
+                                  hashtags: [{ text: "listtweet" }],
                                 },
                               },
                             },
@@ -233,13 +241,13 @@ describe('TwitterClient timelines includeRaw', () => {
 
     const client = new TwitterClient({ cookies: validCookies });
     const clientPrivate = client as unknown as TwitterClientPrivate;
-    clientPrivate.getListTimelineQueryIds = async () => ['test'];
+    clientPrivate.getListTimelineQueryIds = async () => ["test"];
 
-    const result = await client.getListTimeline('12345', 1, { includeRaw: true });
+    const result = await client.getListTimeline("12345", 1, { includeRaw: true });
 
     expect(result.success).toBe(true);
     expect(result.tweets).toHaveLength(1);
     expect(result.tweets?.[0]._raw).toBeDefined();
-    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe('listtweet');
+    expect(result.tweets?.[0]._raw?.entities?.hashtags?.[0].text).toBe("listtweet");
   });
 });

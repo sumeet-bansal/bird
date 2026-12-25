@@ -1,17 +1,33 @@
 // ABOUTME: Mixin for Twitter Lists GraphQL operations.
 // ABOUTME: Provides methods to fetch user's owned lists, memberships, and list timelines.
 
-import type { AbstractConstructor, Mixin, TwitterClientBase } from './twitter-client-base.js';
-import { TWITTER_API_BASE } from './twitter-client-constants.js';
-import { buildListsFeatures } from './twitter-client-features.js';
-import type { TimelineFetchOptions, TimelinePaginationOptions } from './twitter-client-timelines.js';
-import type { GraphqlTweetResult, ListsResult, SearchResult, TweetData, TwitterList } from './twitter-client-types.js';
-import { extractCursorFromInstructions, parseTweetsFromInstructions } from './twitter-client-utils.js';
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildListsFeatures } from "./twitter-client-features.js";
+import type {
+  TimelineFetchOptions,
+  TimelinePaginationOptions,
+} from "./twitter-client-timelines.js";
+import type {
+  GraphqlTweetResult,
+  ListsResult,
+  SearchResult,
+  TweetData,
+  TwitterList,
+} from "./twitter-client-types.js";
+import {
+  extractCursorFromInstructions,
+  parseTweetsFromInstructions,
+} from "./twitter-client-utils.js";
 
 export interface TwitterClientListMethods {
   getOwnedLists(count?: number): Promise<ListsResult>;
   getListMemberships(count?: number): Promise<ListsResult>;
-  getListTimeline(listId: string, count?: number, options?: TimelineFetchOptions): Promise<SearchResult>;
+  getListTimeline(
+    listId: string,
+    count?: number,
+    options?: TimelineFetchOptions,
+  ): Promise<SearchResult>;
   getAllListTimeline(listId: string, options?: TimelinePaginationOptions): Promise<SearchResult>;
 }
 
@@ -46,13 +62,13 @@ function parseList(listResult: GraphqlListResult): TwitterList | null {
     description: listResult.description,
     memberCount: listResult.member_count,
     subscriberCount: listResult.subscriber_count,
-    isPrivate: listResult.mode?.toLowerCase() === 'private',
+    isPrivate: listResult.mode?.toLowerCase() === "private",
     createdAt: listResult.created_at,
     owner: owner
       ? {
-          id: owner.rest_id ?? '',
-          username: owner.legacy?.screen_name ?? '',
-          name: owner.legacy?.name ?? '',
+          id: owner.rest_id ?? "",
+          username: owner.legacy?.screen_name ?? "",
+          name: owner.legacy?.name ?? "",
         }
       : undefined,
   };
@@ -98,24 +114,19 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
   Base: TBase,
 ): Mixin<TBase, TwitterClientListMethods> {
   abstract class TwitterClientLists extends Base {
-    // biome-ignore lint/complexity/noUselessConstructor lint/suspicious/noExplicitAny: TS mixin constructor requirement.
-    constructor(...args: any[]) {
-      super(...args);
-    }
-
     private async getListOwnershipsQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('ListOwnerships');
-      return Array.from(new Set([primary, 'wQcOSjSQ8NtgxIwvYl1lMg']));
+      const primary = await this.getQueryId("ListOwnerships");
+      return Array.from(new Set([primary, "wQcOSjSQ8NtgxIwvYl1lMg"]));
     }
 
     private async getListMembershipsQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('ListMemberships');
-      return Array.from(new Set([primary, 'BlEXXdARdSeL_0KyKHHvvg']));
+      const primary = await this.getQueryId("ListMemberships");
+      return Array.from(new Set([primary, "BlEXXdARdSeL_0KyKHHvvg"]));
     }
 
     private async getListTimelineQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId('ListLatestTweetsTimeline');
-      return Array.from(new Set([primary, '2TemLyqrMpTeAmysdbnVqw']));
+      const primary = await this.getQueryId("ListLatestTweetsTimeline");
+      return Array.from(new Set([primary, "2TemLyqrMpTeAmysdbnVqw"]));
     }
 
     /**
@@ -124,7 +135,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
     async getOwnedLists(count = 100): Promise<ListsResult> {
       const userResult = await this.getCurrentUser();
       if (!userResult.success || !userResult.user) {
-        return { success: false, error: userResult.error ?? 'Could not determine current user' };
+        return { success: false, error: userResult.error ?? "Could not determine current user" };
       }
 
       const variables = {
@@ -151,7 +162,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'GET',
+              method: "GET",
               headers: this.getHeaders(),
             });
 
@@ -163,7 +174,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
 
             if (!response.ok) {
               const text = await response.text();
-              return { success: false as const, error: `HTTP ${response.status}: ${text.slice(0, 200)}`, had404 };
+              return {
+                success: false as const,
+                error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+                had404,
+              };
             }
 
             const data = (await response.json()) as {
@@ -190,7 +205,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
             };
 
             if (data.errors && data.errors.length > 0) {
-              return { success: false as const, error: data.errors.map((e) => e.message).join(', '), had404 };
+              return {
+                success: false as const,
+                error: data.errors.map((e) => e.message).join(", "),
+                had404,
+              };
             }
 
             const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
@@ -202,7 +221,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
           }
         }
 
-        return { success: false as const, error: lastError ?? 'Unknown error fetching owned lists', had404 };
+        return {
+          success: false as const,
+          error: lastError ?? "Unknown error fetching owned lists",
+          had404,
+        };
       };
 
       const firstAttempt = await tryOnce();
@@ -228,7 +251,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
     async getListMemberships(count = 100): Promise<ListsResult> {
       const userResult = await this.getCurrentUser();
       if (!userResult.success || !userResult.user) {
-        return { success: false, error: userResult.error ?? 'Could not determine current user' };
+        return { success: false, error: userResult.error ?? "Could not determine current user" };
       }
 
       const variables = {
@@ -255,7 +278,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'GET',
+              method: "GET",
               headers: this.getHeaders(),
             });
 
@@ -267,7 +290,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
 
             if (!response.ok) {
               const text = await response.text();
-              return { success: false as const, error: `HTTP ${response.status}: ${text.slice(0, 200)}`, had404 };
+              return {
+                success: false as const,
+                error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+                had404,
+              };
             }
 
             const data = (await response.json()) as {
@@ -294,7 +321,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
             };
 
             if (data.errors && data.errors.length > 0) {
-              return { success: false as const, error: data.errors.map((e) => e.message).join(', '), had404 };
+              return {
+                success: false as const,
+                error: data.errors.map((e) => e.message).join(", "),
+                had404,
+              };
             }
 
             const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
@@ -306,7 +337,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
           }
         }
 
-        return { success: false as const, error: lastError ?? 'Unknown error fetching list memberships', had404 };
+        return {
+          success: false as const,
+          error: lastError ?? "Unknown error fetching list memberships",
+          had404,
+        };
       };
 
       const firstAttempt = await tryOnce();
@@ -329,14 +364,21 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
     /**
      * Get tweets from a list timeline
      */
-    async getListTimeline(listId: string, count = 20, options: TimelineFetchOptions = {}): Promise<SearchResult> {
+    async getListTimeline(
+      listId: string,
+      count = 20,
+      options: TimelineFetchOptions = {},
+    ): Promise<SearchResult> {
       return this.getListTimelinePaged(listId, count, options);
     }
 
     /**
      * Get all tweets from a list timeline (paginated)
      */
-    async getAllListTimeline(listId: string, options?: TimelinePaginationOptions): Promise<SearchResult> {
+    async getAllListTimeline(
+      listId: string,
+      options?: TimelinePaginationOptions,
+    ): Promise<SearchResult> {
       return this.getListTimelinePaged(listId, Number.POSITIVE_INFINITY, options);
     }
 
@@ -378,7 +420,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
 
           try {
             const response = await this.fetchWithTimeout(url, {
-              method: 'GET',
+              method: "GET",
               headers: this.getHeaders(),
             });
 
@@ -390,7 +432,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
 
             if (!response.ok) {
               const text = await response.text();
-              return { success: false as const, error: `HTTP ${response.status}: ${text.slice(0, 200)}`, had404 };
+              return {
+                success: false as const,
+                error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+                had404,
+              };
             }
 
             const data = (await response.json()) as {
@@ -417,20 +463,31 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
             };
 
             if (data.errors && data.errors.length > 0) {
-              return { success: false as const, error: data.errors.map((e) => e.message).join(', '), had404 };
+              return {
+                success: false as const,
+                error: data.errors.map((e) => e.message).join(", "),
+                had404,
+              };
             }
 
             const instructions = data.data?.list?.tweets_timeline?.timeline?.instructions;
-            const pageTweets = parseTweetsFromInstructions(instructions, { quoteDepth: this.quoteDepth, includeRaw });
-            const nextCursor = extractCursorFromInstructions(instructions);
+            const pageTweets = parseTweetsFromInstructions(instructions, {
+              quoteDepth: this.quoteDepth,
+              includeRaw,
+            });
+            const pageNextCursor = extractCursorFromInstructions(instructions);
 
-            return { success: true as const, tweets: pageTweets, cursor: nextCursor, had404 };
+            return { success: true as const, tweets: pageTweets, cursor: pageNextCursor, had404 };
           } catch (error) {
             lastError = error instanceof Error ? error.message : String(error);
           }
         }
 
-        return { success: false as const, error: lastError ?? 'Unknown error fetching list timeline', had404 };
+        return {
+          success: false as const,
+          error: lastError ?? "Unknown error fetching list timeline",
+          had404,
+        };
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {
@@ -450,7 +507,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
       };
 
       const unlimited = limit === Number.POSITIVE_INFINITY;
-      while (unlimited || tweets.length < limit) {
+      while (tweets.length < limit) {
         const pageCount = unlimited ? pageSize : Math.min(pageSize, limit - tweets.length);
         const page = await fetchWithRefresh(pageCount, cursor);
         if (!page.success) {

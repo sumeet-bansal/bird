@@ -25,8 +25,8 @@ export function resolveCliInvocation(rawArgs: string[], knownCommands: Set<strin
     const tweetArgIndex = rawArgs.findIndex(looksLikeTweetInput);
     if (tweetArgIndex >= 0) {
       const rewrittenArgs = [...rawArgs];
-      rewrittenArgs.splice(tweetArgIndex, 0, 'read');
-      return { argv: ['node', 'bird', ...rewrittenArgs], showHelp: false };
+      rewrittenArgs.splice(tweetArgIndex, 0, "read");
+      return { argv: ["node", "bird", ...rewrittenArgs], showHelp: false };
     }
   }
 

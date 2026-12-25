@@ -1,19 +1,19 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 declare const __dirname: string | undefined;
 
-export const FALLBACK_VERSION = 'unknown';
+export const FALLBACK_VERSION = "unknown";
 const REF_PREFIX_REGEX = /^ref:\s*/i;
 const LINE_SPLIT_REGEX = /\r?\n/;
 const GITDIR_REGEX = /gitdir:\s*(.+)\s*$/i;
 
 function readPackageVersionFromJsonFile(candidate: string): string | null {
   try {
-    const raw = fs.readFileSync(candidate, 'utf8');
+    const raw = fs.readFileSync(candidate, "utf8");
     const json = JSON.parse(raw) as { version?: unknown } | null;
-    if (json && typeof json.version === 'string' && json.version.trim().length > 0) {
+    if (json && typeof json.version === "string" && json.version.trim().length > 0) {
       return json.version.trim();
     }
     return null;
@@ -24,7 +24,7 @@ function readPackageVersionFromJsonFile(candidate: string): string | null {
 
 function readVersionFromTextFile(candidate: string): string | null {
   try {
-    const raw = fs.readFileSync(candidate, 'utf8').trim();
+    const raw = fs.readFileSync(candidate, "utf8").trim();
     return raw.length > 0 ? raw : null;
   } catch {
     return null;
@@ -32,7 +32,7 @@ function readVersionFromTextFile(candidate: string): string | null {
 }
 
 function resolveStartDir(importMetaUrl?: string): string {
-  if (typeof importMetaUrl === 'string' && importMetaUrl.trim().length > 0) {
+  if (typeof importMetaUrl === "string" && importMetaUrl.trim().length > 0) {
     try {
       return path.dirname(fileURLToPath(importMetaUrl));
     } catch {
@@ -40,7 +40,7 @@ function resolveStartDir(importMetaUrl?: string): string {
     }
   }
 
-  if (typeof __dirname === 'string' && __dirname.length > 0) {
+  if (typeof __dirname === "string" && __dirname.length > 0) {
     return __dirname;
   }
 
@@ -49,9 +49,9 @@ function resolveStartDir(importMetaUrl?: string): string {
 
 export function resolvePackageVersion(importMetaUrl?: string): string {
   const injected =
-    typeof process !== 'undefined' && typeof process.env.BIRD_VERSION === 'string'
+    typeof process !== "undefined" && typeof process.env.BIRD_VERSION === "string"
       ? process.env.BIRD_VERSION.trim()
-      : '';
+      : "";
   if (injected.length > 0) {
     return injected;
   }
@@ -59,8 +59,8 @@ export function resolvePackageVersion(importMetaUrl?: string): string {
   let dir = resolveStartDir(importMetaUrl);
   for (let i = 0; i < 10; i += 1) {
     const version =
-      readPackageVersionFromJsonFile(path.join(dir, 'package.json')) ??
-      readVersionFromTextFile(path.join(dir, 'VERSION'));
+      readPackageVersionFromJsonFile(path.join(dir, "package.json")) ??
+      readVersionFromTextFile(path.join(dir, "VERSION"));
     if (version) {
       return version;
     }
@@ -78,7 +78,7 @@ export function resolvePackageVersion(importMetaUrl?: string): string {
 function truncateSha(sha: string, length: number = 8): string {
   const trimmed = sha.trim();
   if (!trimmed) {
-    return '';
+    return "";
   }
   if (trimmed.length <= length) {
     return trimmed;
@@ -87,10 +87,10 @@ function truncateSha(sha: string, length: number = 8): string {
 }
 
 function resolveGitShaFromGitDir(gitDir: string): string | null {
-  const headPath = path.join(gitDir, 'HEAD');
-  let head = '';
+  const headPath = path.join(gitDir, "HEAD");
+  let head = "";
   try {
-    head = fs.readFileSync(headPath, 'utf8').trim();
+    head = fs.readFileSync(headPath, "utf8").trim();
   } catch {
     return null;
   }
@@ -98,35 +98,35 @@ function resolveGitShaFromGitDir(gitDir: string): string | null {
   if (!head) {
     return null;
   }
-  if (!head.startsWith('ref:')) {
+  if (!head.startsWith("ref:")) {
     const sha = truncateSha(head);
     return sha.length > 0 ? sha : null;
   }
 
-  const ref = head.replace(REF_PREFIX_REGEX, '').trim();
+  const ref = head.replace(REF_PREFIX_REGEX, "").trim();
   if (!ref) {
     return null;
   }
 
   const refPath = path.join(gitDir, ref);
   try {
-    const sha = truncateSha(fs.readFileSync(refPath, 'utf8'));
+    const sha = truncateSha(fs.readFileSync(refPath, "utf8"));
     return sha.length > 0 ? sha : null;
   } catch {
     // fall through to packed-refs
   }
 
-  const packedRefsPath = path.join(gitDir, 'packed-refs');
+  const packedRefsPath = path.join(gitDir, "packed-refs");
   try {
-    const packed = fs.readFileSync(packedRefsPath, 'utf8');
+    const packed = fs.readFileSync(packedRefsPath, "utf8");
     const lines = packed.split(LINE_SPLIT_REGEX);
     for (const line of lines) {
-      if (!line || line.startsWith('#') || line.startsWith('^')) {
+      if (!line || line.startsWith("#") || line.startsWith("^")) {
         continue;
       }
-      const [shaRaw, refName] = line.split(' ');
+      const [shaRaw, refName] = line.split(" ");
       if (refName?.trim() === ref) {
-        const sha = truncateSha(shaRaw ?? '');
+        const sha = truncateSha(shaRaw ?? "");
         return sha.length > 0 ? sha : null;
       }
     }
@@ -139,16 +139,16 @@ function resolveGitShaFromGitDir(gitDir: string): string | null {
 
 export function resolveGitSha(importMetaUrl?: string): string | null {
   const injected =
-    typeof process !== 'undefined' && typeof process.env.BIRD_GIT_SHA === 'string'
+    typeof process !== "undefined" && typeof process.env.BIRD_GIT_SHA === "string"
       ? process.env.BIRD_GIT_SHA.trim()
-      : '';
+      : "";
   if (injected.length > 0) {
     return truncateSha(injected);
   }
 
   let dir = resolveStartDir(importMetaUrl);
   for (let i = 0; i < 10; i += 1) {
-    const dotGit = path.join(dir, '.git');
+    const dotGit = path.join(dir, ".git");
     try {
       const stat = fs.statSync(dotGit);
       if (stat.isDirectory()) {
@@ -157,7 +157,7 @@ export function resolveGitSha(importMetaUrl?: string): string | null {
           return sha;
         }
       } else if (stat.isFile()) {
-        const txt = fs.readFileSync(dotGit, 'utf8');
+        const txt = fs.readFileSync(dotGit, "utf8");
         const match = GITDIR_REGEX.exec(txt);
         const gitDir = match?.[1]?.trim();
         if (gitDir) {

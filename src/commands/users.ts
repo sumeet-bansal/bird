@@ -1,11 +1,11 @@
-import type { Command } from 'commander';
-import type { CliContext } from '../cli/shared.js';
-import { normalizeHandle } from '../lib/normalize-handle.js';
-import { TwitterClient } from '../lib/twitter-client.js';
-import type { AboutAccountProfile, TwitterUser } from '../lib/twitter-client-types.js';
+import type { Command } from "commander";
+import type { CliContext } from "../cli/shared.js";
+import { normalizeHandle } from "../lib/normalize-handle.js";
+import { TwitterClient } from "../lib/twitter-client.js";
+import type { AboutAccountProfile, TwitterUser } from "../lib/twitter-client-types.js";
 
 function formatUserProfile(user: TwitterUser, ctx: CliContext): string[] {
-  const verified = user.isBlueVerified ? ' ✓' : '';
+  const verified = user.isBlueVerified ? " ✓" : "";
   const lines: string[] = [`@${user.username} (${user.name})${verified}`];
   if (user.description) {
     lines.push(`  ${user.description}`);
@@ -30,25 +30,29 @@ function formatUserProfile(user: TwitterUser, ctx: CliContext): string[] {
     counts.push(`${user.tweetsCount.toLocaleString()} tweets`);
   }
   if (counts.length > 0) {
-    lines.push(`${ctx.p('info')}${counts.join(' · ')}`);
+    lines.push(`${ctx.p("info")}${counts.join(" · ")}`);
   }
   lines.push(`🔗 https://x.com/${user.username}`);
   return lines;
 }
 
-function formatAboutProfile(profile: AboutAccountProfile, ctx: CliContext, handle: string): string[] {
-  const lines: string[] = [`${ctx.p('info')}Account information for @${handle}:`];
+function formatAboutProfile(
+  profile: AboutAccountProfile,
+  ctx: CliContext,
+  handle: string,
+): string[] {
+  const lines: string[] = [`${ctx.p("info")}Account information for @${handle}:`];
   if (profile.accountBasedIn) {
     lines.push(`  Account based in: ${profile.accountBasedIn}`);
   }
   if (profile.createdCountryAccurate !== undefined) {
-    lines.push(`  Creation country accurate: ${profile.createdCountryAccurate ? 'Yes' : 'No'}`);
+    lines.push(`  Creation country accurate: ${profile.createdCountryAccurate ? "Yes" : "No"}`);
   }
   if (profile.locationAccurate !== undefined) {
-    lines.push(`  Location accurate: ${profile.locationAccurate ? 'Yes' : 'No'}`);
+    lines.push(`  Location accurate: ${profile.locationAccurate ? "Yes" : "No"}`);
   }
   if (profile.source) {
-    lines.push(`${ctx.l('source')}${profile.source}`);
+    lines.push(`${ctx.l("source")}${profile.source}`);
   }
   if (profile.learnMoreUrl) {
     lines.push(`  Learn more: ${profile.learnMoreUrl}`);
@@ -73,7 +77,7 @@ type UserListCommandOpts = {
 };
 
 type UserListCommandSpec = {
-  name: 'following' | 'followers';
+  name: "following" | "followers";
   description: string;
   fetch: (
     client: TwitterClient,
@@ -87,12 +91,14 @@ function printUsers(users: TwitterUser[], ctx: CliContext): void {
   for (const user of users) {
     console.log(`@${user.username} (${user.name})`);
     if (user.description) {
-      console.log(`  ${user.description.slice(0, 100)}${user.description.length > 100 ? '...' : ''}`);
+      console.log(
+        `  ${user.description.slice(0, 100)}${user.description.length > 100 ? "..." : ""}`,
+      );
     }
     if (user.followersCount !== undefined) {
-      console.log(`  ${ctx.p('info')}${user.followersCount.toLocaleString()} followers`);
+      console.log(`  ${ctx.p("info")}${user.followersCount.toLocaleString()} followers`);
     }
-    console.log('──────────────────────────────────────────────────');
+    console.log("──────────────────────────────────────────────────");
   }
 }
 
@@ -107,7 +113,9 @@ async function resolveUserIdOrExit(
 
   const currentUser = await client.getCurrentUser();
   if (!currentUser.success || !currentUser.user?.id) {
-    console.error(`${ctx.p('err')}Failed to get current user: ${currentUser.error || 'Unknown error'}`);
+    console.error(
+      `${ctx.p("err")}Failed to get current user: ${currentUser.error || "Unknown error"}`,
+    );
     process.exit(1);
   }
 
@@ -122,27 +130,27 @@ async function runUserListCommand(
 ) {
   const opts = program.opts();
   const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
-  const count = Number.parseInt(cmdOpts.count || '20', 10);
+  const count = Number.parseInt(cmdOpts.count || "20", 10);
   const maxPages = cmdOpts.maxPages ? Number.parseInt(cmdOpts.maxPages, 10) : undefined;
 
   const usePagination = cmdOpts.all || cmdOpts.cursor;
   if (maxPages !== undefined && !cmdOpts.all) {
-    console.error(`${ctx.p('err')}--max-pages requires --all.`);
+    console.error(`${ctx.p("err")}--max-pages requires --all.`);
     process.exit(1);
   }
   if (maxPages !== undefined && (!Number.isFinite(maxPages) || maxPages <= 0)) {
-    console.error(`${ctx.p('err')}Invalid --max-pages. Expected a positive integer.`);
+    console.error(`${ctx.p("err")}Invalid --max-pages. Expected a positive integer.`);
     process.exit(1);
   }
 
   const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
   for (const warning of warnings) {
-    console.error(`${ctx.p('warn')}${warning}`);
+    console.error(`${ctx.p("warn")}${warning}`);
   }
 
   if (!cookies.authToken || !cookies.ct0) {
-    console.error(`${ctx.p('err')}Missing required credentials`);
+    console.error(`${ctx.p("err")}Missing required credentials`);
     process.exit(1);
   }
 
@@ -159,13 +167,13 @@ async function runUserListCommand(
     while (true) {
       pageNum += 1;
       if (!cmdOpts.json) {
-        console.error(`${ctx.p('info')}Fetching page ${pageNum}...`);
+        console.error(`${ctx.p("info")}Fetching page ${pageNum}...`);
       }
 
       const result = await spec.fetch(client, userId, count, cursor);
 
       if (!result.success || !result.users) {
-        console.error(`${ctx.p('err')}Failed to fetch ${spec.name}: ${result.error}`);
+        console.error(`${ctx.p("err")}Failed to fetch ${spec.name}: ${result.error}`);
         process.exit(1);
       }
 
@@ -196,10 +204,10 @@ async function runUserListCommand(
     if (cmdOpts.json) {
       console.log(JSON.stringify({ users: allUsers, nextCursor: nextCursor ?? null }, null, 2));
     } else {
-      console.error(`${ctx.p('info')}Total: ${allUsers.length} users`);
+      console.error(`${ctx.p("info")}Total: ${allUsers.length} users`);
       if (nextCursor) {
-        console.error(`${ctx.p('info')}Stopped at --max-pages. Use --cursor to continue.`);
-        console.error(`${ctx.p('info')}Next cursor: ${nextCursor}`);
+        console.error(`${ctx.p("info")}Stopped at --max-pages. Use --cursor to continue.`);
+        console.error(`${ctx.p("info")}Next cursor: ${nextCursor}`);
       }
       printUsers(allUsers, ctx);
     }
@@ -211,22 +219,24 @@ async function runUserListCommand(
   if (result.success && result.users) {
     if (cmdOpts.json) {
       if (usePagination) {
-        console.log(JSON.stringify({ users: result.users, nextCursor: result.nextCursor ?? null }, null, 2));
+        console.log(
+          JSON.stringify({ users: result.users, nextCursor: result.nextCursor ?? null }, null, 2),
+        );
       } else {
         console.log(JSON.stringify(result.users, null, 2));
       }
     } else {
       if (result.users.length === 0) {
-        console.log('No users found.');
+        console.log("No users found.");
       } else {
         printUsers(result.users, ctx);
         if (result.nextCursor) {
-          console.error(`${ctx.p('info')}Next cursor: ${result.nextCursor}`);
+          console.error(`${ctx.p("info")}Next cursor: ${result.nextCursor}`);
         }
       }
     }
   } else {
-    console.error(`${ctx.p('err')}Failed to fetch ${spec.name}: ${result.error}`);
+    console.error(`${ctx.p("err")}Failed to fetch ${spec.name}: ${result.error}`);
     process.exit(1);
   }
 }
@@ -236,36 +246,38 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
     program
       .command(spec.name)
       .description(spec.description)
-      .option('--user <userId>', `User ID to get ${spec.name} for (defaults to current user)`)
-      .option('-n, --count <number>', 'Number of users to fetch per page', '20')
-      .option('--cursor <cursor>', 'Cursor for pagination (from previous response)')
-      .option('--all', 'Fetch all users (paginate automatically)')
-      .option('--max-pages <number>', 'Stop after N pages when using --all')
-      .option('--json', 'Output as JSON')
-      .action(async (cmdOpts: UserListCommandOpts) => runUserListCommand(program, ctx, spec, cmdOpts));
+      .option("--user <userId>", `User ID to get ${spec.name} for (defaults to current user)`)
+      .option("-n, --count <number>", "Number of users to fetch per page", "20")
+      .option("--cursor <cursor>", "Cursor for pagination (from previous response)")
+      .option("--all", "Fetch all users (paginate automatically)")
+      .option("--max-pages <number>", "Stop after N pages when using --all")
+      .option("--json", "Output as JSON")
+      .action(async (cmdOpts: UserListCommandOpts) =>
+        runUserListCommand(program, ctx, spec, cmdOpts),
+      );
   };
 
   registerUserListCommand({
-    name: 'following',
-    description: 'Get users that you (or another user) follow',
+    name: "following",
+    description: "Get users that you (or another user) follow",
     fetch: (client, userId, count, cursor) => client.getFollowing(userId, count, cursor),
   });
 
   registerUserListCommand({
-    name: 'followers',
-    description: 'Get users that follow you (or another user)',
+    name: "followers",
+    description: "Get users that follow you (or another user)",
     fetch: (client, userId, count, cursor) => client.getFollowers(userId, count, cursor),
   });
 
   program
-    .command('likes')
-    .description('Get your liked tweets')
-    .option('-n, --count <number>', 'Number of likes to fetch', '20')
-    .option('--all', 'Fetch all likes (paged)')
-    .option('--max-pages <number>', 'Stop after N pages when using --all')
-    .option('--cursor <string>', 'Resume pagination from a cursor')
-    .option('--json', 'Output as JSON')
-    .option('--json-full', 'Output as JSON with full raw API response in _raw field')
+    .command("likes")
+    .description("Get your liked tweets")
+    .option("-n, --count <number>", "Number of likes to fetch", "20")
+    .option("--all", "Fetch all likes (paged)")
+    .option("--max-pages <number>", "Stop after N pages when using --all")
+    .option("--cursor <string>", "Resume pagination from a cursor")
+    .option("--json", "Output as JSON")
+    .option("--json-full", "Output as JSON with full raw API response in _raw field")
     .action(
       async (cmdOpts: {
         count?: string;
@@ -278,31 +290,31 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
         const opts = program.opts();
         const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
         const quoteDepth = ctx.resolveQuoteDepthFromOptions(opts);
-        const count = Number.parseInt(cmdOpts.count || '20', 10);
+        const count = Number.parseInt(cmdOpts.count || "20", 10);
         const maxPages = cmdOpts.maxPages ? Number.parseInt(cmdOpts.maxPages, 10) : undefined;
 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p('warn')}${warning}`);
+          console.error(`${ctx.p("warn")}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p('err')}Missing required credentials`);
+          console.error(`${ctx.p("err")}Missing required credentials`);
           process.exit(1);
         }
 
         const usePagination = cmdOpts.all || cmdOpts.cursor;
         if (maxPages !== undefined && !usePagination) {
-          console.error(`${ctx.p('err')}--max-pages requires --all or --cursor.`);
+          console.error(`${ctx.p("err")}--max-pages requires --all or --cursor.`);
           process.exit(1);
         }
         if (!usePagination && (!Number.isFinite(count) || count <= 0)) {
-          console.error(`${ctx.p('err')}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
           process.exit(1);
         }
         if (maxPages !== undefined && (!Number.isFinite(maxPages) || maxPages <= 0)) {
-          console.error(`${ctx.p('err')}Invalid --max-pages. Expected a positive integer.`);
+          console.error(`${ctx.p("err")}Invalid --max-pages. Expected a positive integer.`);
           process.exit(1);
         }
 
@@ -319,18 +331,18 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
           ctx.printTweetsResult(result, {
             json: isJson,
             usePagination: Boolean(usePagination),
-            emptyMessage: 'No liked tweets found.',
+            emptyMessage: "No liked tweets found.",
           });
         } else {
-          console.error(`${ctx.p('err')}Failed to fetch likes: ${result.error}`);
+          console.error(`${ctx.p("err")}Failed to fetch likes: ${result.error}`);
           process.exit(1);
         }
       },
     );
 
   program
-    .command('whoami')
-    .description('Show which Twitter account the current credentials belong to')
+    .command("whoami")
+    .description("Show which Twitter account the current credentials belong to")
     .action(async () => {
       const opts = program.opts();
       const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
@@ -339,57 +351,59 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p('warn')}${warning}`);
+        console.error(`${ctx.p("warn")}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p('err')}Missing required credentials`);
+        console.error(`${ctx.p("err")}Missing required credentials`);
         process.exit(1);
       }
 
       if (cookies.source) {
-        console.error(`${ctx.l('source')}${cookies.source}`);
+        console.error(`${ctx.l("source")}${cookies.source}`);
       }
 
       const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
       const result = await client.getCurrentUser();
 
-      const credentialSource = cookies.source ?? 'env/auto-detected cookies';
+      const credentialSource = cookies.source ?? "env/auto-detected cookies";
 
       if (result.success && result.user) {
-        console.log(`${ctx.l('user')}@${result.user.username} (${result.user.name})`);
-        console.log(`${ctx.l('userId')}${result.user.id}`);
-        console.log(`${ctx.l('engine')}graphql`);
-        console.log(`${ctx.l('credentials')}${credentialSource}`);
+        console.log(`${ctx.l("user")}@${result.user.username} (${result.user.name})`);
+        console.log(`${ctx.l("userId")}${result.user.id}`);
+        console.log(`${ctx.l("engine")}graphql`);
+        console.log(`${ctx.l("credentials")}${credentialSource}`);
       } else {
-        console.error(`${ctx.p('err')}Failed to determine current user: ${result.error ?? 'Unknown error'}`);
+        console.error(
+          `${ctx.p("err")}Failed to determine current user: ${result.error ?? "Unknown error"}`,
+        );
         process.exit(1);
       }
     });
 
   program
-    .command('profile')
-    .description('Show a user profile (bio, counts, location, website, join date)')
-    .argument('<username>', 'Twitter username (with or without @)')
-    .option('--json', 'Output as JSON')
+    .command("profile")
+    .description("Show a user profile (bio, counts, location, website, join date)")
+    .argument("<username>", "Twitter username (with or without @)")
+    .option("--json", "Output as JSON")
     .action(async (username: string, cmdOpts: { json?: boolean }) => {
       const opts = program.opts();
       const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
       const normalizedHandle = normalizeHandle(username);
 
       if (!normalizedHandle) {
-        console.error(`${ctx.p('err')}Invalid username: ${username}`);
+        console.error(`${ctx.p("err")}Invalid username: ${username}`);
         process.exit(1);
       }
 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p('warn')}${warning}`);
+        console.error(`${ctx.p("warn")}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p('err')}Missing required credentials`);
+        console.error(`${ctx.p("err")}Missing required credentials`);
         process.exit(1);
       }
 
@@ -405,34 +419,34 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
           }
         }
       } else {
-        console.error(`${ctx.p('err')}Failed to fetch profile: ${result.error ?? 'Unknown error'}`);
+        console.error(`${ctx.p("err")}Failed to fetch profile: ${result.error ?? "Unknown error"}`);
         process.exit(1);
       }
     });
 
   program
-    .command('about')
-    .description('Get account origin and location information for a user')
-    .argument('<username>', 'Twitter username (with or without @)')
-    .option('--json', 'Output as JSON')
+    .command("about")
+    .description("Get account origin and location information for a user")
+    .argument("<username>", "Twitter username (with or without @)")
+    .option("--json", "Output as JSON")
     .action(async (username: string, cmdOpts: { json?: boolean }) => {
       const opts = program.opts();
       const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
       const normalizedHandle = normalizeHandle(username);
 
       if (!normalizedHandle) {
-        console.error(`${ctx.p('err')}Invalid username: ${username}`);
+        console.error(`${ctx.p("err")}Invalid username: ${username}`);
         process.exit(1);
       }
 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p('warn')}${warning}`);
+        console.error(`${ctx.p("warn")}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p('err')}Missing required credentials`);
+        console.error(`${ctx.p("err")}Missing required credentials`);
         process.exit(1);
       }
 
@@ -448,7 +462,9 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
           }
         }
       } else {
-        console.error(`${ctx.p('err')}Failed to fetch account information: ${result.error ?? 'Unknown error'}`);
+        console.error(
+          `${ctx.p("err")}Failed to fetch account information: ${result.error ?? "Unknown error"}`,
+        );
         process.exit(1);
       }
     });

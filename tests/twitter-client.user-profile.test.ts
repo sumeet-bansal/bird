@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
-import { TwitterClient } from '../src/lib/twitter-client.js';
-import { validCookies } from './twitter-client-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -9,7 +9,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TwitterClient getUserProfile', () => {
+describe("TwitterClient getUserProfile", () => {
   let mockFetch: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -17,7 +17,7 @@ describe('TwitterClient getUserProfile', () => {
     global.fetch = mockFetch as unknown as typeof fetch;
   });
 
-  it('returns a fully mapped profile for a valid user', async () => {
+  it("returns a fully mapped profile for a valid user", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -25,23 +25,23 @@ describe('TwitterClient getUserProfile', () => {
         data: {
           user: {
             result: {
-              __typename: 'User',
-              rest_id: '12345',
+              __typename: "User",
+              rest_id: "12345",
               is_blue_verified: true,
               legacy: {
-                screen_name: 'testuser',
-                name: 'Test User',
-                description: 'Building things.',
+                screen_name: "testuser",
+                name: "Test User",
+                description: "Building things.",
                 followers_count: 1234,
                 friends_count: 567,
                 statuses_count: 8901,
-                created_at: 'Tue Mar 21 20:50:14 +0000 2006',
-                location: 'Vienna, Austria',
-                url: 'https://t.co/abc',
-                profile_image_url_https: 'https://pbs.twimg.com/profile_images/x.jpg',
+                created_at: "Tue Mar 21 20:50:14 +0000 2006",
+                location: "Vienna, Austria",
+                url: "https://t.co/abc",
+                profile_image_url_https: "https://pbs.twimg.com/profile_images/x.jpg",
                 entities: {
                   url: {
-                    urls: [{ url: 'https://t.co/abc', expanded_url: 'https://example.com' }],
+                    urls: [{ url: "https://t.co/abc", expanded_url: "https://example.com" }],
                   },
                 },
               },
@@ -52,26 +52,26 @@ describe('TwitterClient getUserProfile', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserProfile('@testuser');
+    const result = await client.getUserProfile("@testuser");
 
     expect(result.success).toBe(true);
     expect(result.user).toEqual({
-      id: '12345',
-      username: 'testuser',
-      name: 'Test User',
-      description: 'Building things.',
+      id: "12345",
+      username: "testuser",
+      name: "Test User",
+      description: "Building things.",
       followersCount: 1234,
       followingCount: 567,
       tweetsCount: 8901,
-      location: 'Vienna, Austria',
-      websiteUrl: 'https://example.com',
+      location: "Vienna, Austria",
+      websiteUrl: "https://example.com",
       isBlueVerified: true,
-      profileImageUrl: 'https://pbs.twimg.com/profile_images/x.jpg',
-      createdAt: 'Tue Mar 21 20:50:14 +0000 2006',
+      profileImageUrl: "https://pbs.twimg.com/profile_images/x.jpg",
+      createdAt: "Tue Mar 21 20:50:14 +0000 2006",
     });
   });
 
-  it('falls back to core fields when legacy name/screen_name are missing', async () => {
+  it("falls back to core fields when legacy name/screen_name are missing", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -79,15 +79,15 @@ describe('TwitterClient getUserProfile', () => {
         data: {
           user: {
             result: {
-              __typename: 'User',
-              rest_id: '67890',
+              __typename: "User",
+              rest_id: "67890",
               core: {
-                screen_name: 'coreuser',
-                name: 'Core User',
-                created_at: 'Wed Jan 01 00:00:00 +0000 2020',
+                screen_name: "coreuser",
+                name: "Core User",
+                created_at: "Wed Jan 01 00:00:00 +0000 2020",
               },
-              location: { location: 'Berlin' },
-              avatar: { image_url: 'https://pbs.twimg.com/profile_images/core.jpg' },
+              location: { location: "Berlin" },
+              avatar: { image_url: "https://pbs.twimg.com/profile_images/core.jpg" },
             },
           },
         },
@@ -95,18 +95,18 @@ describe('TwitterClient getUserProfile', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserProfile('coreuser');
+    const result = await client.getUserProfile("coreuser");
 
     expect(result.success).toBe(true);
-    expect(result.user?.id).toBe('67890');
-    expect(result.user?.username).toBe('coreuser');
-    expect(result.user?.name).toBe('Core User');
-    expect(result.user?.location).toBe('Berlin');
-    expect(result.user?.profileImageUrl).toBe('https://pbs.twimg.com/profile_images/core.jpg');
-    expect(result.user?.createdAt).toBe('Wed Jan 01 00:00:00 +0000 2020');
+    expect(result.user?.id).toBe("67890");
+    expect(result.user?.username).toBe("coreuser");
+    expect(result.user?.name).toBe("Core User");
+    expect(result.user?.location).toBe("Berlin");
+    expect(result.user?.profileImageUrl).toBe("https://pbs.twimg.com/profile_images/core.jpg");
+    expect(result.user?.createdAt).toBe("Wed Jan 01 00:00:00 +0000 2020");
   });
 
-  it('returns an error for an unavailable user', async () => {
+  it("returns an error for an unavailable user", async () => {
     mockFetch.mockResolvedValueOnce({
       ok: true,
       status: 200,
@@ -114,7 +114,7 @@ describe('TwitterClient getUserProfile', () => {
         data: {
           user: {
             result: {
-              __typename: 'UserUnavailable',
+              __typename: "UserUnavailable",
             },
           },
         },
@@ -122,32 +122,32 @@ describe('TwitterClient getUserProfile', () => {
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserProfile('suspended_user');
+    const result = await client.getUserProfile("suspended_user");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('not found or unavailable');
+    expect(result.error).toContain("not found or unavailable");
   });
 
-  it('returns an error for non-ok responses', async () => {
+  it("returns an error for non-ok responses", async () => {
     mockFetch.mockResolvedValue({
       ok: false,
       status: 500,
-      text: async () => 'Internal Server Error',
+      text: async () => "Internal Server Error",
     });
 
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserProfile('testuser');
+    const result = await client.getUserProfile("testuser");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('HTTP 500');
+    expect(result.error).toContain("HTTP 500");
   });
 
-  it('rejects an invalid username without fetching', async () => {
+  it("rejects an invalid username without fetching", async () => {
     const client = new TwitterClient({ cookies: validCookies });
-    const result = await client.getUserProfile('!!!');
+    const result = await client.getUserProfile("!!!");
 
     expect(result.success).toBe(false);
-    expect(result.error).toContain('Invalid username');
+    expect(result.error).toContain("Invalid username");
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
