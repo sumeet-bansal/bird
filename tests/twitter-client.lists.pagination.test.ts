@@ -2,7 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -22,36 +27,38 @@ describe("TwitterClient lists pagination", () => {
   describe("getAllListTimeline", () => {
     it("fetches multiple pages and returns all tweets", async () => {
       mockFetch
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              list: {
-                tweets_timeline: {
-                  timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                tweet_results: {
-                                  result: {
-                                    rest_id: "tweet1",
-                                    legacy: {
-                                      full_text: "First tweet",
-                                      created_at: "2024-01-01T00:00:00Z",
-                                      reply_count: 0,
-                                      retweet_count: 0,
-                                      favorite_count: 0,
-                                      conversation_id_str: "tweet1",
-                                    },
-                                    core: {
-                                      user_results: {
-                                        result: {
-                                          rest_id: "u1",
-                                          legacy: { screen_name: "user1", name: "User 1" },
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                list: {
+                  tweets_timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  tweet_results: {
+                                    result: {
+                                      rest_id: "tweet1",
+                                      legacy: {
+                                        full_text: "First tweet",
+                                        created_at: "2024-01-01T00:00:00Z",
+                                        reply_count: 0,
+                                        retweet_count: 0,
+                                        favorite_count: 0,
+                                        conversation_id_str: "tweet1",
+                                      },
+                                      core: {
+                                        user_results: {
+                                          result: {
+                                            rest_id: "u1",
+                                            legacy: { screen_name: "user1", name: "User 1" },
+                                          },
                                         },
                                       },
                                     },
@@ -59,52 +66,54 @@ describe("TwitterClient lists pagination", () => {
                                 },
                               },
                             },
-                          },
-                          {
-                            content: {
-                              cursorType: "Bottom",
-                              value: "cursor-page-2",
+                            {
+                              content: {
+                                cursorType: "Bottom",
+                                value: "cursor-page-2",
+                              },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
-            },
+            }),
           }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              list: {
-                tweets_timeline: {
-                  timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                tweet_results: {
-                                  result: {
-                                    rest_id: "tweet2",
-                                    legacy: {
-                                      full_text: "Second tweet",
-                                      created_at: "2024-01-02T00:00:00Z",
-                                      reply_count: 0,
-                                      retweet_count: 0,
-                                      favorite_count: 0,
-                                      conversation_id_str: "tweet2",
-                                    },
-                                    core: {
-                                      user_results: {
-                                        result: {
-                                          rest_id: "u2",
-                                          legacy: { screen_name: "user2", name: "User 2" },
+        )
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                list: {
+                  tweets_timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  tweet_results: {
+                                    result: {
+                                      rest_id: "tweet2",
+                                      legacy: {
+                                        full_text: "Second tweet",
+                                        created_at: "2024-01-02T00:00:00Z",
+                                        reply_count: 0,
+                                        retweet_count: 0,
+                                        favorite_count: 0,
+                                        conversation_id_str: "tweet2",
+                                      },
+                                      core: {
+                                        user_results: {
+                                          result: {
+                                            rest_id: "u2",
+                                            legacy: { screen_name: "user2", name: "User 2" },
+                                          },
                                         },
                                       },
                                     },
@@ -112,16 +121,16 @@ describe("TwitterClient lists pagination", () => {
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
-            },
+            }),
           }),
-        });
+        );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -143,36 +152,38 @@ describe("TwitterClient lists pagination", () => {
 
     it("stops at maxPages limit and returns nextCursor", async () => {
       mockFetch
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              list: {
-                tweets_timeline: {
-                  timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                tweet_results: {
-                                  result: {
-                                    rest_id: "tweet1",
-                                    legacy: {
-                                      full_text: "Page 1",
-                                      created_at: "2024-01-01T00:00:00Z",
-                                      reply_count: 0,
-                                      retweet_count: 0,
-                                      favorite_count: 0,
-                                      conversation_id_str: "tweet1",
-                                    },
-                                    core: {
-                                      user_results: {
-                                        result: {
-                                          rest_id: "u1",
-                                          legacy: { screen_name: "user1", name: "User 1" },
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                list: {
+                  tweets_timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  tweet_results: {
+                                    result: {
+                                      rest_id: "tweet1",
+                                      legacy: {
+                                        full_text: "Page 1",
+                                        created_at: "2024-01-01T00:00:00Z",
+                                        reply_count: 0,
+                                        retweet_count: 0,
+                                        favorite_count: 0,
+                                        conversation_id_str: "tweet1",
+                                      },
+                                      core: {
+                                        user_results: {
+                                          result: {
+                                            rest_id: "u1",
+                                            legacy: { screen_name: "user1", name: "User 1" },
+                                          },
                                         },
                                       },
                                     },
@@ -180,52 +191,54 @@ describe("TwitterClient lists pagination", () => {
                                 },
                               },
                             },
-                          },
-                          {
-                            content: {
-                              cursorType: "Bottom",
-                              value: "cursor-page-2",
+                            {
+                              content: {
+                                cursorType: "Bottom",
+                                value: "cursor-page-2",
+                              },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
-            },
+            }),
           }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              list: {
-                tweets_timeline: {
-                  timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                tweet_results: {
-                                  result: {
-                                    rest_id: "tweet2",
-                                    legacy: {
-                                      full_text: "Page 2",
-                                      created_at: "2024-01-02T00:00:00Z",
-                                      reply_count: 0,
-                                      retweet_count: 0,
-                                      favorite_count: 0,
-                                      conversation_id_str: "tweet2",
-                                    },
-                                    core: {
-                                      user_results: {
-                                        result: {
-                                          rest_id: "u2",
-                                          legacy: { screen_name: "user2", name: "User 2" },
+        )
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                list: {
+                  tweets_timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  tweet_results: {
+                                    result: {
+                                      rest_id: "tweet2",
+                                      legacy: {
+                                        full_text: "Page 2",
+                                        created_at: "2024-01-02T00:00:00Z",
+                                        reply_count: 0,
+                                        retweet_count: 0,
+                                        favorite_count: 0,
+                                        conversation_id_str: "tweet2",
+                                      },
+                                      core: {
+                                        user_results: {
+                                          result: {
+                                            rest_id: "u2",
+                                            legacy: { screen_name: "user2", name: "User 2" },
+                                          },
                                         },
                                       },
                                     },
@@ -233,22 +246,22 @@ describe("TwitterClient lists pagination", () => {
                                 },
                               },
                             },
-                          },
-                          {
-                            content: {
-                              cursorType: "Bottom",
-                              value: "cursor-page-3",
+                            {
+                              content: {
+                                cursorType: "Bottom",
+                                value: "cursor-page-3",
+                              },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
-            },
+            }),
           }),
-        });
+        );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);

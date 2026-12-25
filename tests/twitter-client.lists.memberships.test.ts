@@ -2,7 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -21,45 +26,47 @@ describe("TwitterClient lists memberships", () => {
 
   describe("getListMemberships", () => {
     it("fetches list memberships and parses list results", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "5555",
-                                  name: "Member List",
-                                  member_count: 100,
-                                  user_results: {
-                                    result: {
-                                      rest_id: "99999",
-                                      legacy: { screen_name: "otheruser", name: "Other User" },
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "5555",
+                                    name: "Member List",
+                                    member_count: 100,
+                                    user_results: {
+                                      result: {
+                                        rest_id: "99999",
+                                        legacy: { screen_name: "otheruser", name: "Other User" },
+                                      },
                                     },
                                   },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -84,39 +91,41 @@ describe("TwitterClient lists memberships", () => {
           status: 404,
           text: async () => "Not Found",
         })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              user: {
-                result: {
-                  timeline: {
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                user: {
+                  result: {
                     timeline: {
-                      instructions: [
-                        {
-                          entries: [
-                            {
-                              content: {
-                                itemContent: {
-                                  list: {
-                                    id_str: "6666",
-                                    name: "Retry Membership List",
-                                    mode: "Public",
+                      timeline: {
+                        instructions: [
+                          {
+                            entries: [
+                              {
+                                content: {
+                                  itemContent: {
+                                    list: {
+                                      id_str: "6666",
+                                      name: "Retry Membership List",
+                                      mode: "Public",
+                                    },
                                   },
                                 },
                               },
-                            },
-                          ],
-                        },
-                      ],
+                            ],
+                          },
+                        ],
+                      },
                     },
                   },
                 },
               },
-            },
+            }),
           }),
-        });
+        );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);

@@ -2,7 +2,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, expectFailure, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  expectFailure,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -21,36 +27,41 @@ describe("TwitterClient lists timeline", () => {
 
   describe("getListTimeline", () => {
     it("fetches list timeline and parses tweet results", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            list: {
-              tweets_timeline: {
-                timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        {
-                          content: {
-                            itemContent: {
-                              tweet_results: {
-                                result: {
-                                  rest_id: "111",
-                                  legacy: {
-                                    full_text: "Tweet from list",
-                                    created_at: "2024-01-01T00:00:00Z",
-                                    reply_count: 0,
-                                    retweet_count: 0,
-                                    favorite_count: 0,
-                                    conversation_id_str: "111",
-                                  },
-                                  core: {
-                                    user_results: {
-                                      result: {
-                                        rest_id: "u1",
-                                        legacy: { screen_name: "listmember", name: "List Member" },
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              list: {
+                tweets_timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                tweet_results: {
+                                  result: {
+                                    rest_id: "111",
+                                    legacy: {
+                                      full_text: "Tweet from list",
+                                      created_at: "2024-01-01T00:00:00Z",
+                                      reply_count: 0,
+                                      retweet_count: 0,
+                                      favorite_count: 0,
+                                      conversation_id_str: "111",
+                                    },
+                                    core: {
+                                      user_results: {
+                                        result: {
+                                          rest_id: "u1",
+                                          legacy: {
+                                            screen_name: "listmember",
+                                            name: "List Member",
+                                          },
+                                        },
                                       },
                                     },
                                   },
@@ -58,16 +69,16 @@ describe("TwitterClient lists timeline", () => {
                               },
                             },
                           },
-                        },
-                      ],
-                    },
-                  ],
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -82,21 +93,23 @@ describe("TwitterClient lists timeline", () => {
     });
 
     it("returns empty array when list has no tweets", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            list: {
-              tweets_timeline: {
-                timeline: {
-                  instructions: [],
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              list: {
+                tweets_timeline: {
+                  timeline: {
+                    instructions: [],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -126,13 +139,15 @@ describe("TwitterClient lists timeline", () => {
     });
 
     it("handles API errors in response", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          errors: [{ message: "List not found" }],
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            errors: [{ message: "List not found" }],
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -151,36 +166,38 @@ describe("TwitterClient lists timeline", () => {
           status: 404,
           text: async () => "Not Found",
         })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              list: {
-                tweets_timeline: {
-                  timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                tweet_results: {
-                                  result: {
-                                    rest_id: "222",
-                                    legacy: {
-                                      full_text: "Retry success",
-                                      created_at: "2024-01-01T00:00:00Z",
-                                      reply_count: 0,
-                                      retweet_count: 0,
-                                      favorite_count: 0,
-                                      conversation_id_str: "222",
-                                    },
-                                    core: {
-                                      user_results: {
-                                        result: {
-                                          rest_id: "u2",
-                                          legacy: { screen_name: "user2", name: "User Two" },
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                list: {
+                  tweets_timeline: {
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  tweet_results: {
+                                    result: {
+                                      rest_id: "222",
+                                      legacy: {
+                                        full_text: "Retry success",
+                                        created_at: "2024-01-01T00:00:00Z",
+                                        reply_count: 0,
+                                        retweet_count: 0,
+                                        favorite_count: 0,
+                                        conversation_id_str: "222",
+                                      },
+                                      core: {
+                                        user_results: {
+                                          result: {
+                                            rest_id: "u2",
+                                            legacy: { screen_name: "user2", name: "User Two" },
+                                          },
                                         },
                                       },
                                     },
@@ -188,16 +205,16 @@ describe("TwitterClient lists timeline", () => {
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
-            },
+            }),
           }),
-        });
+        );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);

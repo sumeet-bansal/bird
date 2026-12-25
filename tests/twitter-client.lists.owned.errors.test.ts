@@ -2,7 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -57,13 +62,15 @@ describe("TwitterClient lists owned errors", () => {
     });
 
     it("handles API errors in response", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          errors: [{ message: "Rate limit exceeded" }],
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            errors: [{ message: "Rate limit exceeded" }],
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -80,18 +87,20 @@ describe("TwitterClient lists owned errors", () => {
     });
 
     it("returns missing feature flag errors from the API", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          errors: [
-            {
-              message:
-                "missing required feature flag: responsive_web_graphql_exclude_directive_enabled",
-            },
-          ],
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            errors: [
+              {
+                message:
+                  "missing required feature flag: responsive_web_graphql_exclude_directive_enabled",
+              },
+            ],
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -114,39 +123,41 @@ describe("TwitterClient lists owned errors", () => {
           status: 404,
           text: async () => "Not Found",
         })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({
-            data: {
-              user: {
-                result: {
-                  timeline: {
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              data: {
+                user: {
+                  result: {
                     timeline: {
-                      instructions: [
-                        {
-                          entries: [
-                            {
-                              content: {
-                                itemContent: {
-                                  list: {
-                                    id_str: "333",
-                                    name: "Retry List",
-                                    mode: "Public",
+                      timeline: {
+                        instructions: [
+                          {
+                            entries: [
+                              {
+                                content: {
+                                  itemContent: {
+                                    list: {
+                                      id_str: "333",
+                                      name: "Retry List",
+                                      mode: "Public",
+                                    },
                                   },
                                 },
                               },
-                            },
-                          ],
-                        },
-                      ],
+                            ],
+                          },
+                        ],
+                      },
                     },
                   },
                 },
               },
-            },
+            }),
           }),
-        });
+        );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -165,68 +176,70 @@ describe("TwitterClient lists owned errors", () => {
     });
 
     it("skips list entries with missing id_str or name", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "111",
-                                  name: "Valid List",
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "111",
+                                    name: "Valid List",
+                                  },
                                 },
                               },
                             },
-                          },
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  // Missing id_str
-                                  name: "Invalid List 1",
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    // Missing id_str
+                                    name: "Invalid List 1",
+                                  },
                                 },
                               },
                             },
-                          },
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "222",
-                                  // Missing name
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "222",
+                                    // Missing name
+                                  },
                                 },
                               },
                             },
-                          },
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "333",
-                                  name: "Another Valid List",
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "333",
+                                    name: "Another Valid List",
+                                  },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -245,39 +258,41 @@ describe("TwitterClient lists owned errors", () => {
     });
 
     it("handles list with missing owner gracefully", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "444",
-                                  name: "List Without Owner",
-                                  // No user_results
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "444",
+                                    name: "List Without Owner",
+                                    // No user_results
+                                  },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);

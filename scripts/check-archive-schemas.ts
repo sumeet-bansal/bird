@@ -25,12 +25,21 @@ import {
   TimelineInstructionSchema,
 } from "../src/lib/graphql-schemas.js";
 import { archiveDir } from "../src/lib/response-archive.js";
+import {
+  ListLatestTweetsTimelineResponseSchema,
+  ListMembershipsResponseSchema,
+  ListOwnershipsResponseSchema,
+} from "../src/lib/twitter-client-lists.js";
 
 const DEFAULT_PER_OPERATION = 200;
 const MAX_FAILURES_SHOWN = 8;
 
 /** Whole-body schemas by operation name; an operation without one gets only the node checks. */
-const ENVELOPE_SCHEMAS: Partial<Record<string, z.ZodType>> = {};
+const ENVELOPE_SCHEMAS: Partial<Record<string, z.ZodType>> = {
+  ListLatestTweetsTimeline: ListLatestTweetsTimelineResponseSchema,
+  ListMemberships: ListMembershipsResponseSchema,
+  ListOwnerships: ListOwnershipsResponseSchema,
+};
 
 /** What `archiveResponse` writes; only `body` is read here. */
 const ArchivedResponseSchema = z.object({ body: z.string() }).loose();

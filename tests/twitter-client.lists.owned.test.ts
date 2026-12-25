@@ -2,7 +2,12 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, privateClient, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  privateClient,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -21,49 +26,51 @@ describe("TwitterClient lists owned", () => {
 
   describe("getOwnedLists", () => {
     it("fetches owned lists and parses list results", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "1234567890",
-                                  name: "My Test List",
-                                  description: "A test list for testing",
-                                  member_count: 10,
-                                  subscriber_count: 5,
-                                  mode: "Public",
-                                  created_at: "2024-01-01T00:00:00Z",
-                                  user_results: {
-                                    result: {
-                                      rest_id: "12345",
-                                      legacy: { screen_name: "testuser", name: "Test User" },
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "1234567890",
+                                    name: "My Test List",
+                                    description: "A test list for testing",
+                                    member_count: 10,
+                                    subscriber_count: 5,
+                                    mode: "Public",
+                                    created_at: "2024-01-01T00:00:00Z",
+                                    user_results: {
+                                      result: {
+                                        rest_id: "12345",
+                                        legacy: { screen_name: "testuser", name: "Test User" },
+                                      },
                                     },
                                   },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -87,23 +94,25 @@ describe("TwitterClient lists owned", () => {
     });
 
     it("includes required feature flags in list requests", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [],
+                    timeline: {
+                      instructions: [],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -128,39 +137,41 @@ describe("TwitterClient lists owned", () => {
     });
 
     it("handles private lists correctly", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "9999",
-                                  name: "Secret List",
-                                  mode: "Private",
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "9999",
+                                    name: "Secret List",
+                                    mode: "Private",
+                                  },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -177,39 +188,41 @@ describe("TwitterClient lists owned", () => {
     });
 
     it("handles lowercase private mode", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "8888",
-                                  name: "Lowercase Private",
-                                  mode: "private",
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "8888",
+                                    name: "Lowercase Private",
+                                    mode: "private",
+                                  },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -226,39 +239,41 @@ describe("TwitterClient lists owned", () => {
     });
 
     it("handles missing mode", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                list: {
-                                  id_str: "9999",
-                                  name: "No Mode",
-                                  mode: null,
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  list: {
+                                    id_str: "9999",
+                                    name: "No Mode",
+                                    mode: null,
+                                  },
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);
@@ -275,23 +290,25 @@ describe("TwitterClient lists owned", () => {
     });
 
     it("returns empty array when no lists exist", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [],
+                    timeline: {
+                      instructions: [],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const clientPrivate = privateClient(client);

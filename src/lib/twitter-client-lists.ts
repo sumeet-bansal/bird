@@ -1,10 +1,18 @@
 // ABOUTME: Mixin for Twitter Lists GraphQL operations.
 // ABOUTME: Provides methods to fetch user's owned lists, memberships, and list timelines.
 
+import { z } from "zod";
+import { decodeResponse, summarizeIssues, validate } from "./decode.js";
+import {
+  GraphqlErrorsEnvelopeSchema,
+  GraphqlUserResultSchema,
+  TimelineInstructionSchema,
+} from "./graphql-schemas.js";
 import type {
   AbstractConstructor,
   Mixin,
   QueryIdAttemptResult,
+  QueryIdCandidateOutcome,
   TwitterClientBase,
 } from "./twitter-client-base.js";
 import {
@@ -19,13 +27,7 @@ import type {
   TimelineFetchOptions,
   TimelinePaginationOptions,
 } from "./twitter-client-timelines.js";
-import type {
-  GraphqlTweetResult,
-  ListsResult,
-  SearchResult,
-  TweetData,
-  TwitterList,
-} from "./twitter-client-types.js";
+import type { ListsResult, SearchResult, TweetData, TwitterList } from "./twitter-client-types.js";
 import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
@@ -42,23 +44,106 @@ export interface TwitterClientListMethods {
   getAllListTimeline(listId: string, options?: TimelinePaginationOptions): Promise<SearchResult>;
 }
 
-interface GraphqlListResult {
-  id_str?: string;
-  name?: string;
-  description?: string;
-  member_count?: number;
-  subscriber_count?: number;
-  mode?: string;
-  created_at?: string;
-  user_results?: {
-    result?: {
-      rest_id?: string;
-      legacy?: {
-        screen_name?: string;
-        name?: string;
-      };
-    };
-  };
+/**
+ * A list node as ListOwnerships and ListMemberships return it, as far as `parseList` reads it.
+ * Permissive like the shared node schemas; the field types follow the test fixtures and
+ * twitter-openapi's `TwitterList`.
+ */
+const GraphqlListSchema = z
+  .object({
+    id_str: z.string().optional(),
+    name: z.string().optional(),
+    description: z.string().optional(),
+    member_count: z.number().optional(),
+    subscriber_count: z.number().optional(),
+    // A fixture holds null; only `isPrivate` reads it.
+    mode: z.string().nullish(),
+    // twitter-openapi types it as an integer (epoch milliseconds); the fixtures use ISO strings.
+    created_at: z.union([z.number(), z.string()]).optional(),
+    user_results: z.object({ result: GraphqlUserResultSchema.optional() }).loose().optional(),
+  })
+  .loose();
+type GraphqlListResult = z.output<typeof GraphqlListSchema>;
+
+/** A timeline entry of a lists timeline, as far as the list it may hold. */
+const ListTimelineEntrySchema = z
+  .object({
+    content: z
+      .object({
+        itemContent: z.object({ list: GraphqlListSchema.optional() }).loose().optional(),
+      })
+      .loose()
+      .optional(),
+  })
+  .loose();
+
+/** ListOwnerships and ListMemberships share one envelope: the user's lists timeline. */
+const UserListsTimelineResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
+  data: z
+    .object({
+      user: z
+        .object({
+          result: z
+            .object({
+              timeline: z
+                .object({
+                  timeline: z
+                    .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                    .loose()
+                    .nullish(),
+                })
+                .loose()
+                .nullish(),
+            })
+            .loose()
+            .nullish(),
+        })
+        .loose()
+        .nullish(),
+    })
+    .loose()
+    .nullish(),
+});
+type UserListsTimelineResponse = z.output<typeof UserListsTimelineResponseSchema>;
+
+export const ListOwnershipsResponseSchema = UserListsTimelineResponseSchema;
+export const ListMembershipsResponseSchema = UserListsTimelineResponseSchema;
+
+export const ListLatestTweetsTimelineResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
+  data: z
+    .object({
+      list: z
+        .object({
+          tweets_timeline: z
+            .object({
+              timeline: z
+                .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                .loose()
+                .nullish(),
+            })
+            .loose()
+            .nullish(),
+        })
+        .loose()
+        .nullish(),
+    })
+    .loose()
+    .nullish(),
+});
+
+/** The variables ListOwnerships and ListMemberships take. */
+interface UserListsVariables {
+  userId: string;
+  count: number;
+  isListMembershipShown: boolean;
+  isListMemberTargetUserId: string;
+}
+
+/** The variables ListLatestTweetsTimeline takes. */
+interface ListLatestTweetsTimelineVariables {
+  listId: string;
+  count: number;
+  cursor?: string;
 }
 
 function parseList(listResult: GraphqlListResult): TwitterList | null {
@@ -85,40 +170,53 @@ function parseList(listResult: GraphqlListResult): TwitterList | null {
   };
 }
 
-function parseListsFromInstructions(
-  instructions:
-    | Array<{
-        entries?: Array<{
-          content?: {
-            itemContent?: {
-              list?: GraphqlListResult;
-            };
-          };
-        }>;
-      }>
-    | undefined,
-): TwitterList[] {
-  const lists: TwitterList[] = [];
-  if (!instructions) {
-    return lists;
-  }
-
-  for (const instruction of instructions) {
-    if (!instruction.entries) {
-      continue;
-    }
-    for (const entry of instruction.entries) {
-      const listResult = entry.content?.itemContent?.list;
-      if (listResult) {
-        const parsed = parseList(listResult);
-        if (parsed) {
-          lists.push(parsed);
-        }
+/**
+ * The lists in each instruction's `entries`. Each entry is decoded on its own: a malformed entry
+ * is skipped with one stderr warning naming its issue paths, never its values.
+ */
+function parseListsFromResponse(data: UserListsTimelineResponse): TwitterList[] {
+  const instructions = data.data?.user?.result?.timeline?.timeline?.instructions ?? [];
+  return instructions.flatMap((instruction) =>
+    (instruction.entries ?? []).flatMap((entry) => {
+      const decoded = validate(ListTimelineEntrySchema, entry);
+      if (!decoded.success) {
+        console.error(`bird: skipped a malformed list entry (${summarizeIssues(decoded.error)})`);
+        return [];
       }
-    }
+      const listResult = decoded.data.content?.itemContent?.list;
+      const parsed = listResult ? parseList(listResult) : null;
+      return parsed ? [parsed] : [];
+    }),
+  );
+}
+
+/** Handles one ListOwnerships or ListMemberships response for the query-ID sequence. */
+async function handleUserListsResponse(
+  response: Response,
+  schema: typeof UserListsTimelineResponseSchema,
+  label: string,
+  had404: boolean,
+): Promise<QueryIdCandidateOutcome<QueryIdAttemptResult<{ lists: TwitterList[] }>>> {
+  if (!response.ok) {
+    const text = await response.text();
+    return finishCandidate({
+      success: false,
+      error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+      had404,
+    });
   }
 
-  return lists;
+  const data = await decodeResponse(response, schema, label);
+
+  if (data.errors && data.errors.length > 0) {
+    return finishCandidate({
+      success: false,
+      error: data.errors.map((e) => e.message).join(", "),
+      had404,
+    });
+  }
+
+  return finishCandidate({ success: true, lists: parseListsFromResponse(data), had404 });
 }
 
 export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
@@ -146,7 +244,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
         return { success: false, error: userResult.error ?? "Could not determine current user" };
       }
 
-      const variables = {
+      const variables: UserListsVariables = {
         userId: userResult.user.id,
         count,
         isListMembershipShown: true,
@@ -172,52 +270,13 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
                   headers: this.getHeaders(),
                 },
               ),
-            handle: async (response, { had404 }) => {
-              if (!response.ok) {
-                const text = await response.text();
-                return finishCandidate({
-                  success: false,
-                  error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
-                  had404,
-                });
-              }
-
-              const data = (await response.json()) as {
-                data?: {
-                  user?: {
-                    result?: {
-                      timeline?: {
-                        timeline?: {
-                          instructions?: Array<{
-                            entries?: Array<{
-                              content?: {
-                                itemContent?: {
-                                  list?: GraphqlListResult;
-                                };
-                              };
-                            }>;
-                          }>;
-                        };
-                      };
-                    };
-                  };
-                };
-                errors?: Array<{ message: string }>;
-              };
-
-              if (data.errors && data.errors.length > 0) {
-                return finishCandidate({
-                  success: false,
-                  error: data.errors.map((e) => e.message).join(", "),
-                  had404,
-                });
-              }
-
-              const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
-              const lists = parseListsFromInstructions(instructions);
-
-              return finishCandidate({ success: true, lists, had404 });
-            },
+            handle: (response, { had404 }) =>
+              handleUserListsResponse(
+                response,
+                ListOwnershipsResponseSchema,
+                "ListOwnerships",
+                had404,
+              ),
           }),
           "Unknown error fetching owned lists",
         );
@@ -238,7 +297,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
         return { success: false, error: userResult.error ?? "Could not determine current user" };
       }
 
-      const variables = {
+      const variables: UserListsVariables = {
         userId: userResult.user.id,
         count,
         isListMembershipShown: true,
@@ -264,52 +323,13 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
                   headers: this.getHeaders(),
                 },
               ),
-            handle: async (response, { had404 }) => {
-              if (!response.ok) {
-                const text = await response.text();
-                return finishCandidate({
-                  success: false,
-                  error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
-                  had404,
-                });
-              }
-
-              const data = (await response.json()) as {
-                data?: {
-                  user?: {
-                    result?: {
-                      timeline?: {
-                        timeline?: {
-                          instructions?: Array<{
-                            entries?: Array<{
-                              content?: {
-                                itemContent?: {
-                                  list?: GraphqlListResult;
-                                };
-                              };
-                            }>;
-                          }>;
-                        };
-                      };
-                    };
-                  };
-                };
-                errors?: Array<{ message: string }>;
-              };
-
-              if (data.errors && data.errors.length > 0) {
-                return finishCandidate({
-                  success: false,
-                  error: data.errors.map((e) => e.message).join(", "),
-                  had404,
-                });
-              }
-
-              const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
-              const lists = parseListsFromInstructions(instructions);
-
-              return finishCandidate({ success: true, lists, had404 });
-            },
+            handle: (response, { had404 }) =>
+              handleUserListsResponse(
+                response,
+                ListMembershipsResponseSchema,
+                "ListMemberships",
+                had404,
+              ),
           }),
           "Unknown error fetching list memberships",
         );
@@ -362,7 +382,7 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
       const fetchPage = async (pageCount: number, pageCursor?: string) => {
         const queryIds = await this.getListTimelineQueryIds();
 
-        const variables = {
+        const variables: ListLatestTweetsTimelineVariables = {
           listId,
           count: pageCount,
           ...(pageCursor ? { cursor: pageCursor } : {}),
@@ -392,28 +412,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
               });
             }
 
-            const data = (await response.json()) as {
-              data?: {
-                list?: {
-                  tweets_timeline?: {
-                    timeline?: {
-                      instructions?: Array<{
-                        entries?: Array<{
-                          content?: {
-                            itemContent?: {
-                              tweet_results?: {
-                                result?: GraphqlTweetResult;
-                              };
-                            };
-                          };
-                        }>;
-                      }>;
-                    };
-                  };
-                };
-              };
-              errors?: Array<{ message: string }>;
-            };
+            const data = await decodeResponse(
+              response,
+              ListLatestTweetsTimelineResponseSchema,
+              "ListLatestTweetsTimeline",
+            );
 
             if (data.errors && data.errors.length > 0) {
               return finishCandidate({

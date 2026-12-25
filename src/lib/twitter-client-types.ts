@@ -174,7 +174,8 @@ export interface TwitterList {
   memberCount?: number;
   subscriberCount?: number;
   isPrivate?: boolean;
-  createdAt?: string;
+  /** Passed through as X sends it: an epoch-millisecond number per twitter-openapi. */
+  createdAt?: string | number;
   owner?: {
     id: string;
     username: string;
