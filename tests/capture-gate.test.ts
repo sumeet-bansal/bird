@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "bun:test";
 import { CaptureAttemptGate } from "../src/lib/capture-gate.js";
-import type {
-  BeforeAttemptDecision,
-  CapturedResponse,
+import {
+  type BeforeAttemptDecision,
+  type CapturedResponse,
+  CaptureHttpMethod,
+  CaptureOperation,
 } from "../src/lib/twitter-client-page-request.js";
 
 /** Assert the gate paused, narrowing the decision to its pause variant. */
@@ -17,9 +19,9 @@ function response(headers: Record<string, string>, status = 200): CapturedRespon
     schemaVersion: 1,
     requestId: "r",
     attemptId: "a",
-    operation: "Likes",
+    operation: CaptureOperation.Likes,
     queryId: "q",
-    method: "GET",
+    method: CaptureHttpMethod.Get,
     variables: {},
     fetchedAt: "2026-09-08T18:00:00.000Z",
     status,
@@ -42,9 +44,9 @@ describe("CaptureAttemptGate", () => {
 
     await expect(
       gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 1,
       }),
@@ -71,18 +73,18 @@ describe("CaptureAttemptGate", () => {
 
     await expect(
       gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 1,
       }),
     ).resolves.toEqual({ action: "proceed" });
 
     const second = gate.beforeAttempt({
-      operation: "Likes",
+      operation: CaptureOperation.Likes,
       queryId: "q",
-      method: "GET",
+      method: CaptureHttpMethod.Get,
       variables: {},
       attemptIndex: 2,
     });
@@ -98,9 +100,9 @@ describe("CaptureAttemptGate", () => {
       sleep: async () => undefined,
     });
     const info = {
-      operation: "TweetDetail" as const,
+      operation: CaptureOperation.TweetDetail,
       queryId: "q",
-      method: "GET" as const,
+      method: CaptureHttpMethod.Get,
       variables: {},
       attemptIndex: 1,
     };
@@ -126,9 +128,9 @@ describe("CaptureAttemptGate", () => {
 
     expect(
       await gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 1,
       }),
@@ -143,9 +145,9 @@ describe("CaptureAttemptGate", () => {
 
     expect(
       await gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 2,
       }),
@@ -170,9 +172,9 @@ describe("CaptureAttemptGate", () => {
 
     expect(
       await gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 1,
       }),
@@ -186,9 +188,9 @@ describe("CaptureAttemptGate", () => {
     );
 
     const decision = await gate.beforeAttempt({
-      operation: "Likes",
+      operation: CaptureOperation.Likes,
       queryId: "q",
-      method: "GET",
+      method: CaptureHttpMethod.Get,
       variables: {},
       attemptIndex: 2,
     });
@@ -207,17 +209,17 @@ describe("CaptureAttemptGate", () => {
       },
     });
     await gate.beforeAttempt({
-      operation: "Likes",
+      operation: CaptureOperation.Likes,
       queryId: "q",
-      method: "GET",
+      method: CaptureHttpMethod.Get,
       variables: {},
       attemptIndex: 1,
     });
     gate.observeResponse(response({ "retry-after": "90" }, 429));
     const decision = await gate.beforeAttempt({
-      operation: "Likes",
+      operation: CaptureOperation.Likes,
       queryId: "q",
-      method: "GET",
+      method: CaptureHttpMethod.Get,
       variables: {},
       attemptIndex: 2,
     });
@@ -237,9 +239,9 @@ describe("CaptureAttemptGate", () => {
     });
     expect(
       await gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 1,
       }),
@@ -249,9 +251,9 @@ describe("CaptureAttemptGate", () => {
 
     expect(
       await gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 2,
       }),
@@ -272,9 +274,9 @@ describe("CaptureAttemptGate", () => {
       sleep: async () => undefined,
     });
     const info = {
-      operation: "Likes" as const,
+      operation: CaptureOperation.Likes,
       queryId: "q",
-      method: "GET" as const,
+      method: CaptureHttpMethod.Get,
       variables: {},
       attemptIndex: 1,
     };
@@ -306,9 +308,9 @@ describe("CaptureAttemptGate sleep path", () => {
     });
     expect(
       await gate.beforeAttempt({
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         queryId: "q",
-        method: "GET",
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 1,
       }),

@@ -17,7 +17,19 @@ export interface CookieExtractionResult {
   warnings: string[];
 }
 
-export type CookieSource = "safari" | "chrome" | "firefox";
+/** A browser to read cookies from; the values are `--cookie-source` and config `cookieSource` names. */
+export enum CookieSource {
+  Safari = "safari",
+  Chrome = "chrome",
+  Firefox = "firefox",
+}
+
+/** The browsers tried, in order, when neither `--cookie-source` nor config names any. */
+export const DEFAULT_COOKIE_SOURCES: readonly CookieSource[] = [
+  CookieSource.Safari,
+  CookieSource.Chrome,
+  CookieSource.Firefox,
+];
 
 const TWITTER_COOKIE_NAMES = ["auth_token", "ct0"] as const;
 const TWITTER_URL = "https://x.com/";
@@ -68,17 +80,36 @@ function resolveSources(cookieSource?: CookieSource | CookieSource[]): CookieSou
   if (cookieSource) {
     return [cookieSource];
   }
-  return ["safari", "chrome", "firefox"];
+  return [...DEFAULT_COOKIE_SOURCES];
 }
 
-function labelForSource(source: CookieSource, profile?: string): string {
-  if (source === "safari") {
-    return "Safari";
+function labelForSource(
+  source: CookieSource,
+  options: { chromeProfile?: string; firefoxProfile?: string },
+): string {
+  switch (source) {
+    case CookieSource.Safari:
+      return "Safari";
+    case CookieSource.Chrome:
+      return options.chromeProfile
+        ? `Chrome profile "${options.chromeProfile}"`
+        : "Chrome default profile";
+    case CookieSource.Firefox:
+      return options.firefoxProfile
+        ? `Firefox profile "${options.firefoxProfile}"`
+        : "Firefox default profile";
   }
-  if (source === "chrome") {
-    return profile ? `Chrome profile "${profile}"` : "Chrome default profile";
+}
+
+function missingCookiesWarning(source: CookieSource): string {
+  switch (source) {
+    case CookieSource.Safari:
+      return "No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.";
+    case CookieSource.Chrome:
+      return "No Twitter cookies found in Chrome. Make sure you are logged into x.com in Chrome.";
+    case CookieSource.Firefox:
+      return "No Twitter cookies found in Firefox. Make sure you are logged into x.com in Firefox and the profile exists.";
   }
-  return profile ? `Firefox profile "${profile}"` : "Firefox default profile";
 }
 
 function pickCookieValue(
@@ -135,40 +166,25 @@ async function readTwitterCookiesFromBrowser(options: {
 
   if (out.authToken && out.ct0) {
     out.cookieHeader = cookieHeader(out.authToken, out.ct0);
-    out.source = labelForSource(
-      options.source,
-      options.source === "chrome" ? options.chromeProfile : options.firefoxProfile,
-    );
+    out.source = labelForSource(options.source, options);
     return { cookies: out, warnings };
   }
 
-  if (options.source === "safari") {
-    warnings.push(
-      "No Twitter cookies found in Safari. Make sure you are logged into x.com in Safari.",
-    );
-  } else if (options.source === "chrome") {
-    warnings.push(
-      "No Twitter cookies found in Chrome. Make sure you are logged into x.com in Chrome.",
-    );
-  } else {
-    warnings.push(
-      "No Twitter cookies found in Firefox. Make sure you are logged into x.com in Firefox and the profile exists.",
-    );
-  }
+  warnings.push(missingCookiesWarning(options.source));
 
   return { cookies: out, warnings };
 }
 
 export async function extractCookiesFromSafari(): Promise<CookieExtractionResult> {
-  return readTwitterCookiesFromBrowser({ source: "safari" });
+  return readTwitterCookiesFromBrowser({ source: CookieSource.Safari });
 }
 
 export async function extractCookiesFromChrome(profile?: string): Promise<CookieExtractionResult> {
-  return readTwitterCookiesFromBrowser({ source: "chrome", chromeProfile: profile });
+  return readTwitterCookiesFromBrowser({ source: CookieSource.Chrome, chromeProfile: profile });
 }
 
 export async function extractCookiesFromFirefox(profile?: string): Promise<CookieExtractionResult> {
-  return readTwitterCookiesFromBrowser({ source: "firefox", firefoxProfile: profile });
+  return readTwitterCookiesFromBrowser({ source: CookieSource.Firefox, firefoxProfile: profile });
 }
 
 /**

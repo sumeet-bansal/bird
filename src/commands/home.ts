@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
+import { StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 
 export function registerHomeCommand(program: Command, ctx: CliContext): void {
@@ -24,16 +25,16 @@ export function registerHomeCommand(program: Command, ctx: CliContext): void {
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
         if (!Number.isFinite(count) || count <= 0) {
-          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
           process.exit(1);
         }
 
@@ -50,7 +51,7 @@ export function registerHomeCommand(program: Command, ctx: CliContext): void {
           const isJson = Boolean(cmdOpts.json || cmdOpts.jsonFull);
           ctx.printTweets(result.tweets, { json: isJson, emptyMessage });
         } else {
-          console.error(`${ctx.p("err")}Failed to fetch home timeline: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch home timeline: ${result.error}`);
           process.exit(1);
         }
       },

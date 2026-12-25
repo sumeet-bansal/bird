@@ -15,7 +15,13 @@ import {
   registerCapturePageCommand,
 } from "../src/commands/capture-page.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import type { CapturedResponse, PageResult } from "../src/lib/twitter-client-page-request.js";
+import {
+  type CapturedResponse,
+  CaptureHttpMethod,
+  CaptureOperation,
+  CaptureOutcome,
+  type PageResult,
+} from "../src/lib/twitter-client-page-request.js";
 import { asFetch } from "./twitter-client-fixtures.js";
 import { cliContext } from "./cli-fixtures.js";
 
@@ -39,9 +45,9 @@ function capturedResponse(overrides: Partial<CapturedResponse> = {}): CapturedRe
     schemaVersion: 1,
     requestId: "task-1",
     attemptId: randomUUID(),
-    operation: "Likes",
+    operation: CaptureOperation.Likes,
     queryId: "qid",
-    method: "GET",
+    method: CaptureHttpMethod.Get,
     variables: { userId: "42", count: 20 },
     fetchedAt: "2026-09-08T18:00:00.000Z",
     status: 200,
@@ -65,6 +71,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("capture wire values", () => {
+  it("serializes each operation, method, and outcome as the knowledge-base capture schemas read it", () => {
+    const wire: unknown = JSON.parse(
+      JSON.stringify({
+        operation: Object.fromEntries(Object.entries(CaptureOperation)),
+        method: Object.fromEntries(Object.entries(CaptureHttpMethod)),
+        outcome: Object.fromEntries(Object.entries(CaptureOutcome)),
+      }),
+    );
+    expect(wire).toEqual({
+      operation: { Likes: "Likes", Bookmarks: "Bookmarks", TweetDetail: "TweetDetail" },
+      method: { Get: "GET", Post: "POST" },
+      outcome: { Ok: "ok", Paused: "paused", Error: "error" },
+    });
+  });
+});
+
 describe("capture-page parsers", () => {
   it("validates request ids, counts, operations, and ISO times", () => {
     expect(parseRequestId("task-1_ok.id").ok).toBe(true);
@@ -76,9 +99,15 @@ describe("capture-page parsers", () => {
     expect(parseCount("20abc").ok).toBe(false);
     expect(parseCount("20.5").ok).toBe(false);
     expect(parseCount(" 20").ok).toBe(false);
-    expect(parseCaptureOperation("likes")).toEqual({ ok: true, value: "Likes" });
-    expect(parseCaptureOperation("detail")).toEqual({ ok: true, value: "TweetDetail" });
-    expect(parseCaptureOperation("bookmarks")).toEqual({ ok: true, value: "Bookmarks" });
+    expect(parseCaptureOperation("likes")).toEqual({ ok: true, value: CaptureOperation.Likes });
+    expect(parseCaptureOperation("detail")).toEqual({
+      ok: true,
+      value: CaptureOperation.TweetDetail,
+    });
+    expect(parseCaptureOperation("bookmarks")).toEqual({
+      ok: true,
+      value: CaptureOperation.Bookmarks,
+    });
     expect(parseCaptureOperation("other").ok).toBe(false);
     expect(parseIsoTime(undefined).ok).toBe(true);
     expect(parseIsoTime("2026-09-08T20:00:00.000Z").ok).toBe(true);
@@ -163,7 +192,7 @@ describe("capture-page command", () => {
         });
       }
       return {
-        outcome: "ok",
+        outcome: CaptureOutcome.Ok,
         response: { ...response, headers: { "content-type": "application/json" } },
         envelope: { data: { ok: true } },
         attemptCount: 1,
@@ -240,7 +269,7 @@ describe("capture-page command", () => {
           await options.onResponse(response);
         }
         return {
-          outcome: "paused",
+          outcome: CaptureOutcome.Paused,
           response,
           error: "HTTP 429",
           errorKind: "rate_limited",
@@ -295,9 +324,9 @@ describe("capture-page command", () => {
     await mkdir(dir, { recursive: true });
     vi.spyOn(TwitterClient.prototype, "captureLikesPage").mockImplementation(async (options) => {
       const info = {
-        operation: "Likes" as const,
+        operation: CaptureOperation.Likes,
         queryId: "qid",
-        method: "GET" as const,
+        method: CaptureHttpMethod.Get,
         variables: {},
         attemptIndex: 1,
       };
@@ -308,7 +337,7 @@ describe("capture-page command", () => {
         errorKind: "budget_exhausted",
       });
       return {
-        outcome: "paused",
+        outcome: CaptureOutcome.Paused,
         error: exhausted && "error" in exhausted ? exhausted.error : "Attempt budget exhausted",
         errorKind: "budget_exhausted",
         attemptCount: 1,
@@ -366,10 +395,14 @@ describe("capture-page command", () => {
             capturedResponse({ attemptId: "bbbbbbb2-2222-4222-8222-222222222222" }),
           );
         }
-        return { outcome: "ok", response: first, attemptCount: 1 } satisfies PageResult;
+        return {
+          outcome: CaptureOutcome.Ok,
+          response: first,
+          attemptCount: 1,
+        } satisfies PageResult;
       } catch (error) {
         return {
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           error: error instanceof Error ? error.message : String(error),
           errorKind: "persistence_failed",
           attemptCount: 1,
@@ -480,7 +513,7 @@ describe("capture-page command", () => {
     const dir = path.join(os.tmpdir(), `bird-capture-${randomUUID()}`);
     await mkdir(dir, { recursive: true });
     vi.spyOn(TwitterClient.prototype, "captureLikesPage").mockResolvedValue({
-      outcome: "error",
+      outcome: CaptureOutcome.Error,
       error: "socket down",
       errorKind: "network_error",
       attemptCount: 1,
@@ -529,7 +562,7 @@ describe("capture-page command", () => {
     await mkdir(dir, { recursive: true });
     const response = capturedResponse({
       attemptId: "22222222-2222-4222-8222-222222222222",
-      operation: "Bookmarks",
+      operation: CaptureOperation.Bookmarks,
       variables: { count: 20, cursor: "opaque" },
     });
     const likesSpy = vi.spyOn(TwitterClient.prototype, "captureLikesPage");
@@ -539,7 +572,7 @@ describe("capture-page command", () => {
         expect(options.beforeAttempt).toBeTypeOf("function");
         await options.onResponse?.(response);
         return {
-          outcome: "ok",
+          outcome: CaptureOutcome.Ok,
           response,
           envelope: { data: {} },
           attemptCount: 1,

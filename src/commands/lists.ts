@@ -5,7 +5,7 @@ import type { Command } from "commander";
 import { parsePaginationFlags } from "../cli/pagination.js";
 import type { CliContext } from "../cli/shared.js";
 import { extractListId } from "../lib/extract-list-id.js";
-import { hyperlink } from "../lib/output.js";
+import { hyperlink, StatusKind } from "../lib/output.js";
 import type { TwitterList } from "../lib/twitter-client.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 
@@ -23,7 +23,7 @@ function printLists(lists: TwitterList[], ctx: CliContext): void {
         `  ${list.description.slice(0, 100)}${list.description.length > 100 ? "..." : ""}`,
       );
     }
-    console.log(`  ${ctx.p("info")}${list.memberCount?.toLocaleString() ?? 0} members`);
+    console.log(`  ${ctx.p(StatusKind.Info)}${list.memberCount?.toLocaleString() ?? 0} members`);
     if (list.owner) {
       console.log(`  ${ctx.colors.muted(`Owner: @${list.owner.username}`)}`);
     }
@@ -48,11 +48,11 @@ export function registerListsCommand(program: Command, ctx: CliContext): void {
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -76,7 +76,7 @@ export function registerListsCommand(program: Command, ctx: CliContext): void {
           }
         }
       } else {
-        console.error(`${ctx.p("err")}Failed to fetch lists: ${result.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}Failed to fetch lists: ${result.error}`);
         process.exit(1);
       }
     });
@@ -112,32 +112,32 @@ export function registerListsCommand(program: Command, ctx: CliContext): void {
 
         const pagination = parsePaginationFlags(cmdOpts, { maxPagesImpliesPagination: true });
         if (!pagination.ok) {
-          console.error(`${ctx.p("err")}${pagination.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${pagination.error}`);
           process.exit(1);
         }
 
         const listId = extractListId(listIdOrUrl);
         if (!listId) {
           console.error(
-            `${ctx.p("err")}Invalid list ID or URL. Expected numeric ID or https://x.com/i/lists/<id>.`,
+            `${ctx.p(StatusKind.Err)}Invalid list ID or URL. Expected numeric ID or https://x.com/i/lists/<id>.`,
           );
           process.exit(2);
         }
 
         const usePagination = pagination.usePagination;
         if (!usePagination && (!Number.isFinite(count) || count <= 0)) {
-          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
           process.exit(1);
         }
 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
@@ -162,7 +162,7 @@ export function registerListsCommand(program: Command, ctx: CliContext): void {
             emptyMessage: "No tweets found in this list.",
           });
         } else {
-          console.error(`${ctx.p("err")}Failed to fetch list timeline: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch list timeline: ${result.error}`);
           process.exit(1);
         }
       },

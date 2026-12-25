@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
+import { StatusKind } from "../lib/output.js";
 import {
   type FeatureOverrides,
   getFeatureOverridesSnapshot,
@@ -31,9 +32,9 @@ export function registerQueryIdsCommand(program: Command, ctx: CliContext): void
       const operations = TARGET_QUERY_ID_OPERATIONS;
 
       if (cmdOpts.fresh) {
-        console.error(`${ctx.p("info")}Refreshing GraphQL query IDs…`);
+        console.error(`${ctx.p(StatusKind.Info)}Refreshing GraphQL query IDs…`);
         await runtimeQueryIds.refresh(operations, { force: true });
-        console.error(`${ctx.p("info")}Refreshing feature overrides…`);
+        console.error(`${ctx.p(StatusKind.Info)}Refreshing feature overrides…`);
         await refreshFeatureOverridesCache();
       }
 
@@ -55,8 +56,8 @@ export function registerQueryIdsCommand(program: Command, ctx: CliContext): void
           );
           return;
         }
-        console.log(`${ctx.p("warn")}No cached query IDs yet.`);
-        console.log(`${ctx.p("info")}Run: bird query-ids --fresh`);
+        console.log(`${ctx.p(StatusKind.Warn)}No cached query IDs yet.`);
+        console.log(`${ctx.p(StatusKind.Info)}Run: bird query-ids --fresh`);
         console.log(`features_path: ${featureSnapshot.cachePath}`);
         return;
       }
@@ -82,7 +83,7 @@ export function registerQueryIdsCommand(program: Command, ctx: CliContext): void
         return;
       }
 
-      console.log(`${ctx.p("ok")}GraphQL query IDs cached`);
+      console.log(`${ctx.p(StatusKind.Ok)}GraphQL query IDs cached`);
       console.log(`path: ${info.cachePath}`);
       console.log(`fetched_at: ${info.snapshot.fetchedAt}`);
       console.log(`fresh: ${info.isFresh ? "yes" : "no"}`);

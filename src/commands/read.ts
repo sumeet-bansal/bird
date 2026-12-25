@@ -1,7 +1,7 @@
 import type { Command } from "commander";
 import { parsePaginationFlags } from "../cli/pagination.js";
 import type { CliContext } from "../cli/shared.js";
-import { formatStatsLine } from "../lib/output.js";
+import { formatStatsLine, StatusKind } from "../lib/output.js";
 import {
   addThreadMetadata,
   filterAuthorChain,
@@ -28,11 +28,11 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -48,7 +48,7 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           console.log(formatStatsLine(result.tweet, ctx.getOutput()));
         }
       } else {
-        console.error(`${ctx.p("err")}Failed to read tweet: ${result.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}Failed to read tweet: ${result.error}`);
         process.exit(1);
       }
     });
@@ -85,18 +85,18 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           includeDelay: true,
         });
         if (!pagination.ok) {
-          console.error(`${ctx.p("err")}${pagination.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${pagination.error}`);
           process.exit(1);
         }
 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
@@ -123,13 +123,13 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           // Show pagination hint if there's more
           if (result.nextCursor && !isJson) {
             console.error(
-              `${ctx.p("info")}More replies available. Use --cursor "${result.nextCursor}" to continue.`,
+              `${ctx.p(StatusKind.Info)}More replies available. Use --cursor "${result.nextCursor}" to continue.`,
             );
           }
         }
 
         if (!result.success) {
-          console.error(`${ctx.p("err")}Failed to fetch replies: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch replies: ${result.error}`);
           process.exit(1);
         }
       },
@@ -184,18 +184,18 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           includeDelay: true,
         });
         if (!pagination.ok) {
-          console.error(`${ctx.p("err")}${pagination.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${pagination.error}`);
           process.exit(1);
         }
 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
@@ -219,13 +219,13 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
 
         if (useAuthorChain && (useAuthorOnly || useRootedThread)) {
           console.error(
-            `${ctx.p("warn")}--author-chain already limits to the connected self-reply chain; ` +
+            `${ctx.p(StatusKind.Warn)}--author-chain already limits to the connected self-reply chain; ` +
               "other filter flags are redundant.",
           );
         }
         if (useRootedThread && useAuthorOnly && !useAuthorChain) {
           console.error(
-            `${ctx.p("warn")}--rooted-thread and --author-only are both active; ` +
+            `${ctx.p(StatusKind.Warn)}--rooted-thread and --author-only are both active; ` +
               "--rooted-thread will run first, --author-only will then filter its output.",
           );
         }
@@ -248,7 +248,7 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
             }
           } else {
             console.error(
-              `${ctx.p("warn")}Focal tweet ${tweetId} not found in thread results; filter flags have no effect.`,
+              `${ctx.p(StatusKind.Warn)}Focal tweet ${tweetId} not found in thread results; filter flags have no effect.`,
             );
           }
         }
@@ -275,13 +275,13 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           // Show pagination hint if there's more
           if (result.nextCursor && !isJson) {
             console.error(
-              `${ctx.p("info")}More thread tweets available. Use --cursor "${result.nextCursor}" to continue.`,
+              `${ctx.p(StatusKind.Info)}More thread tweets available. Use --cursor "${result.nextCursor}" to continue.`,
             );
           }
         }
 
         if (!result.success) {
-          console.error(`${ctx.p("err")}Failed to fetch thread: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch thread: ${result.error}`);
           process.exit(1);
         }
       },

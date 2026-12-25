@@ -5,34 +5,42 @@ export type OutputConfig = {
   hyperlinks: boolean;
 };
 
-export type StatusKind = "ok" | "warn" | "err" | "info" | "hint";
-export type LabelKind =
-  | "url"
-  | "date"
-  | "source"
-  | "engine"
-  | "credentials"
-  | "user"
-  | "userId"
-  | "email";
+export enum StatusKind {
+  Ok = "ok",
+  Warn = "warn",
+  Err = "err",
+  Info = "info",
+  Hint = "hint",
+}
+
+export enum LabelKind {
+  Url = "url",
+  Date = "date",
+  Source = "source",
+  Engine = "engine",
+  Credentials = "credentials",
+  User = "user",
+  UserId = "userId",
+  Email = "email",
+}
 
 const STATUS: Record<StatusKind, { emoji: string; text: string; plain: string }> = {
-  ok: { emoji: "✅", text: "OK:", plain: "[ok]" },
-  warn: { emoji: "⚠️", text: "Warning:", plain: "[warn]" },
-  err: { emoji: "❌", text: "Error:", plain: "[err]" },
-  info: { emoji: "ℹ️", text: "Info:", plain: "[info]" },
-  hint: { emoji: "ℹ️", text: "Hint:", plain: "[hint]" },
+  [StatusKind.Ok]: { emoji: "✅", text: "OK:", plain: "[ok]" },
+  [StatusKind.Warn]: { emoji: "⚠️", text: "Warning:", plain: "[warn]" },
+  [StatusKind.Err]: { emoji: "❌", text: "Error:", plain: "[err]" },
+  [StatusKind.Info]: { emoji: "ℹ️", text: "Info:", plain: "[info]" },
+  [StatusKind.Hint]: { emoji: "ℹ️", text: "Hint:", plain: "[hint]" },
 };
 
 const LABELS: Record<LabelKind, { emoji: string; text: string; plain: string }> = {
-  url: { emoji: "🔗", text: "URL:", plain: "url:" },
-  date: { emoji: "📅", text: "Date:", plain: "date:" },
-  source: { emoji: "📍", text: "Source:", plain: "source:" },
-  engine: { emoji: "⚙️", text: "Engine:", plain: "engine:" },
-  credentials: { emoji: "🔑", text: "Credentials:", plain: "credentials:" },
-  user: { emoji: "🙋", text: "User:", plain: "user:" },
-  userId: { emoji: "🪪", text: "User ID:", plain: "user_id:" },
-  email: { emoji: "📧", text: "Email:", plain: "email:" },
+  [LabelKind.Url]: { emoji: "🔗", text: "URL:", plain: "url:" },
+  [LabelKind.Date]: { emoji: "📅", text: "Date:", plain: "date:" },
+  [LabelKind.Source]: { emoji: "📍", text: "Source:", plain: "source:" },
+  [LabelKind.Engine]: { emoji: "⚙️", text: "Engine:", plain: "engine:" },
+  [LabelKind.Credentials]: { emoji: "🔑", text: "Credentials:", plain: "credentials:" },
+  [LabelKind.User]: { emoji: "🙋", text: "User:", plain: "user:" },
+  [LabelKind.UserId]: { emoji: "🪪", text: "User ID:", plain: "user_id:" },
+  [LabelKind.Email]: { emoji: "📧", text: "Email:", plain: "email:" },
 };
 
 export function resolveOutputConfigFromArgv(
@@ -126,5 +134,5 @@ export function hyperlink(url: string, text?: string, cfg?: OutputConfig): strin
 
 export function formatTweetUrlLine(tweetId: string, cfg: OutputConfig): string {
   const url = formatTweetUrl(tweetId);
-  return `${labelPrefix("url", cfg)}${hyperlink(url, url, cfg)}`;
+  return `${labelPrefix(LabelKind.Url, cfg)}${hyperlink(url, url, cfg)}`;
 }

@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { parsePaginationFlags } from "../cli/pagination.js";
 import type { CliContext } from "../cli/shared.js";
 import { extractBookmarkFolderId } from "../lib/extract-bookmark-folder-id.js";
+import { StatusKind } from "../lib/output.js";
 import {
   addThreadMetadata,
   filterAuthorChain,
@@ -57,7 +58,7 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
 
         const pagination = parsePaginationFlags(cmdOpts);
         if (!pagination.ok) {
-          console.error(`${ctx.p("err")}${pagination.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${pagination.error}`);
           process.exit(1);
         }
         const maxPages = pagination.maxPages;
@@ -65,21 +66,21 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
         const usePagination = pagination.usePagination;
         if (maxPages !== undefined && !usePagination) {
-          console.error(`${ctx.p("err")}--max-pages requires --all or --cursor.`);
+          console.error(`${ctx.p(StatusKind.Err)}--max-pages requires --all or --cursor.`);
           process.exit(1);
         }
         if (!usePagination && (!Number.isFinite(count) || count <= 0)) {
-          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
           process.exit(1);
         }
 
@@ -87,7 +88,7 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
         const folderId = cmdOpts.folderId ? extractBookmarkFolderId(cmdOpts.folderId) : null;
         if (cmdOpts.folderId && !folderId) {
           console.error(
-            `${ctx.p("err")}Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.`,
+            `${ctx.p(StatusKind.Err)}Invalid --folder-id. Expected numeric ID or https://x.com/i/bookmarks/<id>.`,
           );
           process.exit(1);
         }
@@ -103,19 +104,19 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
             : await client.getBookmarks(count, timelineOptions);
 
         if (!result.success) {
-          console.error(`${ctx.p("err")}Failed to fetch bookmarks: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch bookmarks: ${result.error}`);
           process.exit(1);
         }
 
         if (cmdOpts.authorChain && (cmdOpts.authorOnly || cmdOpts.fullChainOnly)) {
           console.error(
-            `${ctx.p("warn")}--author-chain already limits to the connected self-reply chain; ` +
+            `${ctx.p(StatusKind.Warn)}--author-chain already limits to the connected self-reply chain; ` +
               "other chain filters are redundant.",
           );
         }
         if (cmdOpts.includeAncestorBranches && !cmdOpts.fullChainOnly) {
           console.error(
-            `${ctx.p("warn")}--include-ancestor-branches only applies with --full-chain-only.`,
+            `${ctx.p(StatusKind.Warn)}--include-ancestor-branches only applies with --full-chain-only.`,
           );
         }
 
@@ -153,12 +154,12 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
           const threadResult = await client.getThread(tweet.id, { includeRaw });
           if (!threadResult.success) {
             console.error(
-              `${ctx.p("warn")}Failed to expand thread for ${tweet.id}: ${threadResult.error ?? "Unknown error"}`,
+              `${ctx.p(StatusKind.Warn)}Failed to expand thread for ${tweet.id}: ${threadResult.error ?? "Unknown error"}`,
             );
             return null;
           }
           if (!threadResult.tweets) {
-            console.error(`${ctx.p("warn")}No thread tweets returned for ${tweet.id}.`);
+            console.error(`${ctx.p(StatusKind.Warn)}No thread tweets returned for ${tweet.id}.`);
             return null;
           }
 

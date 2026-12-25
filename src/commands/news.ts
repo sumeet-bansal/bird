@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
+import { LabelKind, StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 import type { ExploreTab, NewsItem } from "../lib/twitter-client-news.js";
 
@@ -48,7 +49,7 @@ function printNewsItems(
     }
 
     if (item.url) {
-      console.log(`  ${ctx.l("url")}${item.url}`);
+      console.log(`  ${ctx.l(LabelKind.Url)}${item.url}`);
     }
 
     // Print related tweets if available
@@ -109,21 +110,21 @@ export function registerNewsCommand(program: Command, ctx: CliContext): void {
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (Number.isNaN(count) || count < 1) {
-          console.error(`${ctx.p("err")}--count must be a positive number`);
+          console.error(`${ctx.p(StatusKind.Err)}--count must be a positive number`);
           process.exit(1);
         }
 
         if (Number.isNaN(tweetsPerItem) || tweetsPerItem < 1) {
-          console.error(`${ctx.p("err")}--tweets-per-item must be a positive number`);
+          console.error(`${ctx.p(StatusKind.Err)}--tweets-per-item must be a positive number`);
           process.exit(1);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
@@ -168,7 +169,7 @@ export function registerNewsCommand(program: Command, ctx: CliContext): void {
             tweetLimit: withTweets ? tweetsPerItem : undefined,
           });
         } else {
-          console.error(`${ctx.p("err")}Failed to fetch news: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch news: ${result.error}`);
           process.exit(1);
         }
       },

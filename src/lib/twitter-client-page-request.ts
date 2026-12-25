@@ -7,9 +7,36 @@ import { buildArticleFieldToggles, buildTweetDetailFeatures } from "./twitter-cl
 export const CAPTURE_SCHEMA_VERSION = 1;
 export const CONSERVATIVE_RETRY_DELAY_MS = 60_000;
 
-export type CaptureOperation = "Likes" | "Bookmarks" | "TweetDetail";
-export type CaptureHttpMethod = "GET" | "POST";
-export type CaptureOutcome = "ok" | "paused" | "error";
+/** The GraphQL operation a capture reads; the values are the `operation` field on the wire. */
+export enum CaptureOperation {
+  Likes = "Likes",
+  Bookmarks = "Bookmarks",
+  TweetDetail = "TweetDetail",
+}
+
+/** The HTTP method an attempt used; the values are the capture files' `method` field. */
+export enum CaptureHttpMethod {
+  Get = "GET",
+  Post = "POST",
+}
+
+/** How a capture ended; the values are the manifest's `outcome` field. */
+export enum CaptureOutcome {
+  Ok = "ok",
+  Paused = "paused",
+  Error = "error",
+}
+
+/** Whether a capture read its page, as opposed to pausing or failing. */
+export function isOkOutcome(outcome: CaptureOutcome): boolean {
+  switch (outcome) {
+    case CaptureOutcome.Ok:
+      return true;
+    case CaptureOutcome.Paused:
+    case CaptureOutcome.Error:
+      return false;
+  }
+}
 
 export type CapturedResponse = {
   schemaVersion: 1;
@@ -96,14 +123,19 @@ type AttemptPausedResult = {
   captured?: CapturedResponse;
 };
 
-type AttemptErrorSource = "gate" | "transport" | "persist";
+/** Where an attempt failed: the attempt gate, the request itself, or persisting its response. */
+enum AttemptErrorSource {
+  Gate = "gate",
+  Transport = "transport",
+  Persist = "persist",
+}
 
 type AttemptErrorResult = {
   kind: "error";
   error: string;
   errorKind: string;
   captured?: CapturedResponse;
-  source?: AttemptErrorSource;
+  source: AttemptErrorSource;
 };
 
 type AttemptResult = AttemptHttpResult | AttemptPausedResult | AttemptErrorResult;
@@ -364,16 +396,33 @@ export function getTweetDetailData(envelope: unknown): {
 }
 
 export function hasUsablePageData(operation: CaptureOperation, envelope: unknown): boolean {
-  if (operation === "Likes") {
-    return getLikesInstructions(envelope) !== undefined;
+  switch (operation) {
+    case CaptureOperation.Likes:
+      return getLikesInstructions(envelope) !== undefined;
+    case CaptureOperation.Bookmarks:
+      return getBookmarksInstructions(envelope) !== undefined;
+    case CaptureOperation.TweetDetail: {
+      const data = getTweetDetailData(envelope);
+      return Boolean(
+        data.tweetResult?.result ||
+        data.threaded_conversation_with_injections_v2?.instructions?.length,
+      );
+    }
   }
-  if (operation === "Bookmarks") {
-    return getBookmarksInstructions(envelope) !== undefined;
+}
+
+/**
+ * Whether a network error on one query ID moves on to the next candidate. Likes and Bookmarks
+ * try their fallback IDs; TweetDetail ends the capture.
+ */
+function retriesNetworkErrorOnNextQueryId(operation: CaptureOperation): boolean {
+  switch (operation) {
+    case CaptureOperation.Likes:
+    case CaptureOperation.Bookmarks:
+      return true;
+    case CaptureOperation.TweetDetail:
+      return false;
   }
-  const data = getTweetDetailData(envelope);
-  return Boolean(
-    data.tweetResult?.result || data.threaded_conversation_with_injections_v2?.instructions?.length,
-  );
 }
 
 function featureHealSource(captured: CapturedResponse, envelope?: unknown): string {
@@ -416,7 +465,7 @@ export async function executeGraphqlAttempt(
         kind: "error",
         error: error instanceof Error ? error.message : String(error),
         errorKind: "gate_error",
-        source: "gate",
+        source: AttemptErrorSource.Gate,
       };
     }
 
@@ -433,7 +482,7 @@ export async function executeGraphqlAttempt(
         kind: "error",
         error: decision.error,
         errorKind: decision.errorKind ?? "gate_error",
-        source: "gate",
+        source: AttemptErrorSource.Gate,
       };
     }
   }
@@ -444,19 +493,28 @@ export async function executeGraphqlAttempt(
     ...(spec.fieldToggles ? { fieldToggles: JSON.stringify(spec.fieldToggles) } : {}),
   });
   const endpointPath = `${TWITTER_API_BASE}/${spec.queryId}/${spec.operation}`;
-  const url = spec.method === "GET" ? `${endpointPath}?${params.toString()}` : endpointPath;
-  const init: RequestInit =
-    spec.method === "GET"
-      ? { method: "GET", headers: transport.getHeaders() }
-      : {
-          method: "POST",
-          headers: transport.getHeaders(),
-          body: JSON.stringify({
-            variables: spec.variables,
-            features: spec.features,
-            queryId: spec.queryId,
-          }),
+  const { url, init } = ((): { url: string; init: RequestInit } => {
+    switch (spec.method) {
+      case CaptureHttpMethod.Get:
+        return {
+          url: `${endpointPath}?${params.toString()}`,
+          init: { method: CaptureHttpMethod.Get, headers: transport.getHeaders() },
         };
+      case CaptureHttpMethod.Post:
+        return {
+          url: endpointPath,
+          init: {
+            method: CaptureHttpMethod.Post,
+            headers: transport.getHeaders(),
+            body: JSON.stringify({
+              variables: spec.variables,
+              features: spec.features,
+              queryId: spec.queryId,
+            }),
+          },
+        };
+    }
+  })();
 
   hooks.onAdmitted?.();
 
@@ -468,7 +526,7 @@ export async function executeGraphqlAttempt(
       kind: "error",
       error: error instanceof Error ? error.message : String(error),
       errorKind: "network_error",
-      source: "transport",
+      source: AttemptErrorSource.Transport,
     };
   }
 
@@ -481,7 +539,7 @@ export async function executeGraphqlAttempt(
         kind: "error",
         error: error instanceof Error ? error.message : String(error),
         errorKind: "network_error",
-        source: "transport",
+        source: AttemptErrorSource.Transport,
       };
     }
     const headers = pickCaptureHeaders(response.headers);
@@ -516,7 +574,7 @@ export async function executeGraphqlAttempt(
         error: error instanceof Error ? error.message : String(error),
         errorKind: "persistence_failed",
         captured,
-        source: "persist",
+        source: AttemptErrorSource.Persist,
       };
     }
   }
@@ -584,7 +642,7 @@ export async function captureGraphqlPage(options: {
 
   const toPaused = (result: AttemptPausedResult): PageResult =>
     withCount({
-      outcome: "paused",
+      outcome: CaptureOutcome.Paused,
       retryAt: result.retryAt,
       response: result.captured ?? lastCaptured,
       envelope: lastEnvelope,
@@ -594,7 +652,7 @@ export async function captureGraphqlPage(options: {
 
   const toError = (result: AttemptErrorResult): PageResult =>
     withCount({
-      outcome: "error",
+      outcome: CaptureOutcome.Error,
       response: result.captured ?? lastCaptured,
       envelope: lastEnvelope,
       error: result.error,
@@ -610,7 +668,7 @@ export async function captureGraphqlPage(options: {
     if (result.captured.status === 429) {
       const retryAt = retryAtIso(parseRetryAt(result.captured.headers) ?? conservativeRetryAt());
       return withCount({
-        outcome: "paused",
+        outcome: CaptureOutcome.Paused,
         retryAt,
         response: result.captured,
         envelope: result.envelope,
@@ -623,7 +681,7 @@ export async function captureGraphqlPage(options: {
       const usable = hasUsablePageData(options.operation, result.envelope);
       if (usable) {
         return withCount({
-          outcome: "ok",
+          outcome: CaptureOutcome.Ok,
           response: result.captured,
           envelope: result.envelope,
         });
@@ -650,7 +708,7 @@ export async function captureGraphqlPage(options: {
         lastError = "Malformed JSON response";
         lastErrorKind = "parse_error";
         return withCount({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           response: result.captured,
           envelope: result.envelope,
           error: lastError,
@@ -662,7 +720,7 @@ export async function captureGraphqlPage(options: {
         lastError = graphqlMessage;
         lastErrorKind = "graphql_error";
         return withCount({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           response: result.captured,
           envelope: result.envelope,
           error: lastError,
@@ -671,7 +729,7 @@ export async function captureGraphqlPage(options: {
       }
 
       return withCount({
-        outcome: "ok",
+        outcome: CaptureOutcome.Ok,
         response: result.captured,
         envelope: result.envelope,
       });
@@ -706,7 +764,7 @@ export async function captureGraphqlPage(options: {
       : (graphqlMessage ?? "Unknown error");
     lastErrorKind = "http_error";
     return withCount({
-      outcome: "error",
+      outcome: CaptureOutcome.Error,
       response: result.captured,
       envelope: result.envelope,
       error: lastError,
@@ -737,24 +795,42 @@ export async function captureGraphqlPage(options: {
     return true;
   };
 
+  /** A network error on a GET moves on to the next query ID where the operation allows it. */
+  const retriesOnNextQueryId = (result: AttemptErrorResult): boolean => {
+    switch (result.source) {
+      case AttemptErrorSource.Gate:
+      case AttemptErrorSource.Persist:
+        return false;
+      case AttemptErrorSource.Transport:
+        return (
+          retriesNetworkErrorOnNextQueryId(options.operation) &&
+          result.errorKind === "network_error"
+        );
+    }
+  };
+
+  /**
+   * An HTTP error once a 404 or an unspecified-query error has been seen is not final: a GET moves
+   * on to the next query ID, and a POST ends this pass so the caller can refresh the query IDs.
+   */
+  const isRetryableHttpError = (result: PageResult): boolean => {
+    switch (result.outcome) {
+      case CaptureOutcome.Ok:
+      case CaptureOutcome.Paused:
+        return false;
+      case CaptureOutcome.Error:
+        return result.errorKind === "http_error" && (had404 || sawUnspecifiedQuery);
+    }
+  };
+
   const tryQueryIds = async (queryIds: string[]): Promise<PageResult | undefined> => {
     for (const queryId of queryIds) {
-      const getResult = await runAttempt(queryId, "GET");
+      const getResult = await runAttempt(queryId, CaptureHttpMethod.Get);
       if (getResult.kind === "paused") {
         return toPaused(getResult);
       }
       if (getResult.kind === "error") {
-        if (getResult.source === "gate" || getResult.source === "persist") {
-          return toError(getResult);
-        }
-        if (getResult.errorKind === "persistence_failed" || getResult.errorKind === "gate_error") {
-          return toError(getResult);
-        }
-        if (
-          (options.operation === "Likes" || options.operation === "Bookmarks") &&
-          getResult.source === "transport" &&
-          getResult.errorKind === "network_error"
-        ) {
+        if (retriesOnNextQueryId(getResult)) {
           lastError = getResult.error;
           lastErrorKind = getResult.errorKind;
           continue;
@@ -764,11 +840,7 @@ export async function captureGraphqlPage(options: {
 
       const classified = finalizeHttp(getResult);
       if (!("continue" in classified)) {
-        if (
-          classified.outcome === "error" &&
-          classified.errorKind === "http_error" &&
-          (had404 || sawUnspecifiedQuery)
-        ) {
+        if (isRetryableHttpError(classified)) {
           lastError = classified.error;
           lastErrorKind = classified.errorKind;
           continue;
@@ -785,7 +857,7 @@ export async function captureGraphqlPage(options: {
           }
         } else {
           return withCount({
-            outcome: "error",
+            outcome: CaptureOutcome.Error,
             response: getResult.captured,
             envelope: getResult.envelope,
             error: `HTTP ${getResult.captured.status}: ${truncateErrorBody(getResult.captured.body)}`,
@@ -796,7 +868,7 @@ export async function captureGraphqlPage(options: {
       }
 
       if (getResult.captured.status === 404 && options.allowPostFallback) {
-        const postResult = await runAttempt(queryId, "POST");
+        const postResult = await runAttempt(queryId, CaptureHttpMethod.Post);
         if (postResult.kind === "paused") {
           return toPaused(postResult);
         }
@@ -805,11 +877,7 @@ export async function captureGraphqlPage(options: {
         }
         const postClassified = finalizeHttp(postResult);
         if (!("continue" in postClassified)) {
-          if (
-            postClassified.outcome === "error" &&
-            postClassified.errorKind === "http_error" &&
-            (had404 || sawUnspecifiedQuery)
-          ) {
+          if (isRetryableHttpError(postClassified)) {
             lastError = postClassified.error;
             lastErrorKind = postClassified.errorKind;
             return undefined;
@@ -849,7 +917,7 @@ export async function captureGraphqlPage(options: {
   }
 
   return withCount({
-    outcome: "error",
+    outcome: CaptureOutcome.Error,
     response: lastCaptured,
     envelope: lastEnvelope,
     error: lastError ?? "Unknown error fetching page",

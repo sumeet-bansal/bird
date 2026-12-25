@@ -1,6 +1,7 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
 import { normalizeHandle } from "../lib/normalize-handle.js";
+import { StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 import type { DmConversationSummary, DmMessage } from "../lib/twitter-client-types.js";
 
@@ -69,7 +70,7 @@ async function resolveConversationId(
 
   const handle = normalizeHandle(argument);
   if (!handle) {
-    console.error(`${ctx.p("err")}Invalid username: ${argument}`);
+    console.error(`${ctx.p(StatusKind.Err)}Invalid username: ${argument}`);
     process.exit(1);
   }
 
@@ -78,7 +79,9 @@ async function resolveConversationId(
   // and would silently return the wrong conversation. Fail cleanly instead.
   const self = await client.getCurrentUser();
   if (!self.success || !self.user?.id) {
-    console.error(`${ctx.p("err")}Failed to get current user: ${self.error ?? "Unknown error"}`);
+    console.error(
+      `${ctx.p(StatusKind.Err)}Failed to get current user: ${self.error ?? "Unknown error"}`,
+    );
     process.exit(1);
   }
   const selfId = self.user.id;
@@ -103,7 +106,7 @@ async function resolveConversationId(
   const lookup = await client.getUserIdByUsername(handle);
   if (!lookup.success || !lookup.userId) {
     console.error(
-      `${ctx.p("err")}Failed to resolve @${handle}: ${lookup.error ?? "Unknown error"}`,
+      `${ctx.p(StatusKind.Err)}Failed to resolve @${handle}: ${lookup.error ?? "Unknown error"}`,
     );
     process.exit(1);
   }
@@ -137,18 +140,18 @@ export function registerDmCommands(program: Command, ctx: CliContext): void {
       const count = Number.parseInt(cmdOpts.count || "20", 10);
 
       if (!Number.isFinite(count) || count <= 0) {
-        console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+        console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
         process.exit(1);
       }
 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -164,7 +167,7 @@ export function registerDmCommands(program: Command, ctx: CliContext): void {
         }
       } else {
         console.error(
-          `${ctx.p("err")}Failed to fetch DM inbox: ${result.error ?? "Unknown error"}`,
+          `${ctx.p(StatusKind.Err)}Failed to fetch DM inbox: ${result.error ?? "Unknown error"}`,
         );
         process.exit(1);
       }
@@ -190,18 +193,18 @@ export function registerDmCommands(program: Command, ctx: CliContext): void {
         const count = Number.parseInt(cmdOpts.count || "20", 10);
 
         if (!Number.isFinite(count) || count <= 0) {
-          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
           process.exit(1);
         }
 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
@@ -228,12 +231,12 @@ export function registerDmCommands(program: Command, ctx: CliContext): void {
 
           if (result.minEntryId && result.status !== "AT_END") {
             console.error(
-              `${ctx.p("info")}More messages available. Use --cursor "${result.minEntryId}" to continue.`,
+              `${ctx.p(StatusKind.Info)}More messages available. Use --cursor "${result.minEntryId}" to continue.`,
             );
           }
         } else {
           console.error(
-            `${ctx.p("err")}Failed to fetch DM conversation: ${result.error ?? "Unknown error"}`,
+            `${ctx.p(StatusKind.Err)}Failed to fetch DM conversation: ${result.error ?? "Unknown error"}`,
           );
           process.exit(1);
         }

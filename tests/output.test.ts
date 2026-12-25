@@ -4,9 +4,11 @@ import {
   formatStatsLine,
   formatTweetUrlLine,
   hyperlink,
+  LabelKind,
   labelPrefix,
   resolveOutputConfigFromArgv,
   resolveOutputConfigFromCommander,
+  StatusKind,
   statusPrefix,
 } from "../src/lib/output.js";
 import type { TweetData } from "../src/lib/twitter-client-types.js";
@@ -25,8 +27,8 @@ describe("output", () => {
   it("plain disables emoji + color + hyperlinks", () => {
     const cfg = resolveOutputConfigFromArgv(["--plain"], {}, true);
     expect(cfg).toEqual({ plain: true, emoji: false, color: false, hyperlinks: false });
-    expect(statusPrefix("ok", cfg)).toBe("[ok] ");
-    expect(labelPrefix("url", cfg)).toBe("url: ");
+    expect(statusPrefix(StatusKind.Ok, cfg)).toBe("[ok] ");
+    expect(labelPrefix(LabelKind.Url, cfg)).toBe("url: ");
   });
 
   it("NO_COLOR disables colors by default", () => {
@@ -47,14 +49,14 @@ describe("output", () => {
   it("--no-emoji switches to text prefixes", () => {
     const cfg = resolveOutputConfigFromArgv(["--no-emoji"], {}, true);
     expect(cfg.emoji).toBe(false);
-    expect(statusPrefix("warn", cfg)).toBe("Warning: ");
+    expect(statusPrefix(StatusKind.Warn, cfg)).toBe("Warning: ");
   });
 
   it("commander opts override defaults", () => {
     const cfg = resolveOutputConfigFromCommander({ emoji: false, color: false }, {}, true);
     expect(cfg).toEqual({ plain: false, emoji: false, color: false, hyperlinks: true });
-    expect(statusPrefix("info", cfg)).toBe("Info: ");
-    expect(labelPrefix("date", cfg)).toBe("Date: ");
+    expect(statusPrefix(StatusKind.Info, cfg)).toBe("Info: ");
+    expect(labelPrefix(LabelKind.Date, cfg)).toBe("Date: ");
   });
 
   it("commander plain wins over emoji/color", () => {

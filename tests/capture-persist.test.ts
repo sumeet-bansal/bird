@@ -6,7 +6,11 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type PersistFs, persistCapturedResponse } from "../src/lib/capture-persist.js";
-import type { CapturedResponse } from "../src/lib/twitter-client-page-request.js";
+import {
+  type CapturedResponse,
+  CaptureHttpMethod,
+  CaptureOperation,
+} from "../src/lib/twitter-client-page-request.js";
 
 const persistFs = {
   fsyncPaths: [] as string[],
@@ -47,9 +51,9 @@ function sample(attemptId: string): CapturedResponse {
     schemaVersion: 1,
     requestId: "task",
     attemptId,
-    operation: "TweetDetail",
+    operation: CaptureOperation.TweetDetail,
     queryId: "qid",
-    method: "GET",
+    method: CaptureHttpMethod.Get,
     variables: { focalTweetId: "1" },
     fetchedAt: "2026-09-08T18:00:00.000Z",
     status: 200,

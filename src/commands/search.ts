@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { parsePaginationFlags } from "../cli/pagination.js";
 import type { CliContext } from "../cli/shared.js";
 import { mentionsQueryFromUserOption, normalizeHandle } from "../lib/normalize-handle.js";
+import { StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 
 export function registerSearchCommands(program: Command, ctx: CliContext): void {
@@ -34,7 +35,7 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
 
         const pagination = parsePaginationFlags(cmdOpts);
         if (!pagination.ok) {
-          console.error(`${ctx.p("err")}${pagination.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${pagination.error}`);
           process.exit(1);
         }
         const maxPages = pagination.maxPages;
@@ -42,21 +43,21 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
         const usePagination = pagination.usePagination;
         if (maxPages !== undefined && !usePagination) {
-          console.error(`${ctx.p("err")}--max-pages requires --all or --cursor.`);
+          console.error(`${ctx.p(StatusKind.Err)}--max-pages requires --all or --cursor.`);
           process.exit(1);
         }
         if (!usePagination && (!Number.isFinite(count) || count <= 0)) {
-          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
           process.exit(1);
         }
 
@@ -76,7 +77,7 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
             emptyMessage: "No tweets found.",
           });
         } else {
-          console.error(`${ctx.p("err")}Search failed: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Search failed: ${result.error}`);
           process.exit(1);
         }
       },
@@ -98,7 +99,7 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
 
         const fromUserOpt = mentionsQueryFromUserOption(cmdOpts.user);
         if (fromUserOpt.error) {
-          console.error(`${ctx.p("err")}${fromUserOpt.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${fromUserOpt.error}`);
           process.exit(2);
         }
 
@@ -107,11 +108,11 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
@@ -124,7 +125,7 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
             query = `@${handle}`;
           } else {
             console.error(
-              `${ctx.p("err")}Could not determine current user (${who.error ?? "Unknown error"}). Use --user <handle>.`,
+              `${ctx.p(StatusKind.Err)}Could not determine current user (${who.error ?? "Unknown error"}). Use --user <handle>.`,
             );
             process.exit(1);
           }
@@ -139,7 +140,7 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
             emptyMessage: "No mentions found.",
           });
         } else {
-          console.error(`${ctx.p("err")}Failed to fetch mentions: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch mentions: ${result.error}`);
           process.exit(1);
         }
       },

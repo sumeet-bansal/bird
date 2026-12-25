@@ -8,6 +8,7 @@ import { clearFeatureOverridesCache } from "../src/lib/runtime-features.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import type { CapturedResponse } from "../src/lib/twitter-client-page-request.js";
 import {
+  CaptureOutcome,
   CONSERVATIVE_RETRY_DELAY_MS,
   parseRetryAt,
   pickCaptureHeaders,
@@ -152,7 +153,7 @@ describe("TwitterClient raw page capture", () => {
 
     persistOrder.push("return");
     expect(persistOrder).toEqual(["persist", "return"]);
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(result.response?.body).toBe(exactBody);
     expect(result.envelope).toEqual(likesEnvelope);
     const instructions = (
@@ -181,7 +182,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-malformed",
       userId: "42",
     });
-    expect(first.outcome).toBe("error");
+    expect(first.outcome).toBe(CaptureOutcome.Error);
     expect(first.errorKind).toBe("parse_error");
     expect(first.response?.body).toBe(malformed);
     expect(first.envelope).toBeUndefined();
@@ -191,7 +192,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-403",
       userId: "42",
     });
-    expect(second.outcome).toBe("error");
+    expect(second.outcome).toBe(CaptureOutcome.Error);
     expect(second.errorKind).toBe("http_error");
     expect(second.response?.status).toBe(403);
     expect(second.response?.body).toBe("restricted");
@@ -211,7 +212,7 @@ describe("TwitterClient raw page capture", () => {
       },
     });
 
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("persistence_failed");
     expect(result.error).toBe("disk full");
     expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -233,7 +234,7 @@ describe("TwitterClient raw page capture", () => {
         throw new Error("disk full");
       },
     });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("persistence_failed");
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
@@ -249,7 +250,7 @@ describe("TwitterClient raw page capture", () => {
       }),
     });
 
-    expect(result.outcome).toBe("paused");
+    expect(result.outcome).toBe(CaptureOutcome.Paused);
     expect(result.retryAt).toBe("2026-09-08T20:00:00.000Z");
     expect(result.errorKind).toBe("not_before");
     expect(result.attemptCount).toBe(0);
@@ -278,7 +279,7 @@ describe("TwitterClient raw page capture", () => {
     });
 
     expect(gated).toBe(2);
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("budget_exhausted");
     expect(result.attemptCount).toBe(1);
     expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -297,7 +298,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-429-delta",
       userId: "42",
     });
-    expect(result.outcome).toBe("paused");
+    expect(result.outcome).toBe(CaptureOutcome.Paused);
     expect(result.errorKind).toBe("rate_limited");
     expect(result.response?.body).toBe("slow down");
     expect(result.retryAt).toBeDefined();
@@ -321,7 +322,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-429-date",
       userId: "42",
     });
-    expect(dated.outcome).toBe("paused");
+    expect(dated.outcome).toBe(CaptureOutcome.Paused);
     expect(dated.retryAt).toBe(new Date(httpDate).toISOString());
 
     mockFetch.mockResolvedValueOnce(
@@ -342,7 +343,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-429-none",
       userId: "42",
     });
-    expect(conservative.outcome).toBe("paused");
+    expect(conservative.outcome).toBe(CaptureOutcome.Paused);
     expect(Date.parse(conservative.retryAt ?? "")).toBeGreaterThan(Date.now());
   });
 
@@ -360,7 +361,7 @@ describe("TwitterClient raw page capture", () => {
       },
     });
 
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(captured).toHaveLength(2);
     expect(captured[0]?.status).toBe(404);
     expect(captured[0]?.queryId).toBe("qid-a");
@@ -401,9 +402,9 @@ describe("TwitterClient raw page capture", () => {
       },
     });
 
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(captured).toHaveLength(3);
-    expect(captured.map((item) => item.method)).toEqual(["GET", "POST", "GET"]);
+    expect(captured.map((item): string => item.method)).toEqual(["GET", "POST", "GET"]);
     expect(result.envelope).toEqual({
       data: { tweetResult: { result: { rest_id: "9" } } },
       errors: [{ message: "is_translatable" }],
@@ -432,7 +433,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-200-heal",
       userId: "42",
     });
-    expect(repaired.outcome).toBe("ok");
+    expect(repaired.outcome).toBe(CaptureOutcome.Ok);
     expect(mockFetch).toHaveBeenCalledTimes(2);
     const repairedFeatures = JSON.parse(
       new URL(mockFetch.mock.calls[1]?.[0] as string).searchParams.get("features") as string,
@@ -453,7 +454,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-200-partial",
       userId: "42",
     });
-    expect(partial.outcome).toBe("ok");
+    expect(partial.outcome).toBe(CaptureOutcome.Ok);
     expect(partial.envelope).toEqual({
       data: likesEnvelope.data,
       errors: [{ message: "The following features cannot be null: bar_enabled" }],
@@ -513,7 +514,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-partial",
       tweetId: "1",
     });
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(result.envelope).toEqual({
       data: { tweetResult: { result: { rest_id: "1" } } },
       errors: [{ message: "partial" }],
@@ -533,7 +534,7 @@ describe("TwitterClient raw page capture", () => {
         return { action: "proceed" };
       },
     });
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(gated).toBe(1);
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
@@ -542,7 +543,7 @@ describe("TwitterClient raw page capture", () => {
     const client = clientWithLikesIds();
     client.getCurrentUser = async () => ({ success: false, error: "no user" });
     const result = await client.captureLikesPage({ requestId: "req-nouser" });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("user_lookup_failed");
     expect(mockFetch).not.toHaveBeenCalled();
   });
@@ -550,13 +551,13 @@ describe("TwitterClient raw page capture", () => {
   it("rejects invalid likes count and missing request id", async () => {
     const client = clientWithLikesIds();
     expect(await client.captureLikesPage({ requestId: "", userId: "1" })).toMatchObject({
-      outcome: "error",
+      outcome: CaptureOutcome.Error,
       errorKind: "invalid_request",
       attemptCount: 0,
     });
     expect(await client.captureLikesPage({ requestId: "x", userId: "1", count: 21 })).toMatchObject(
       {
-        outcome: "error",
+        outcome: CaptureOutcome.Error,
         errorKind: "invalid_request",
       },
     );
@@ -618,9 +619,12 @@ describe("TwitterClient raw page capture", () => {
       },
     });
 
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(gated).toEqual(["Bookmarks:bm-a", "Bookmarks:bm-b"]);
-    expect(captured.map((response) => response.operation)).toEqual(["Bookmarks", "Bookmarks"]);
+    expect(captured.map((response): string => response.operation)).toEqual([
+      "Bookmarks",
+      "Bookmarks",
+    ]);
     expect(captured[1]?.body).toBe(exactBody);
     const url = new URL(mockFetch.mock.calls[1]?.[0] as string);
     expect(url.pathname.endsWith("/bm-b/Bookmarks")).toBe(true);
@@ -649,13 +653,13 @@ describe("TwitterClient raw page capture", () => {
         errorKind: "not_before",
       }),
     });
-    expect(denied.outcome).toBe("paused");
+    expect(denied.outcome).toBe(CaptureOutcome.Paused);
     expect(denied.attemptCount).toBe(0);
     const invalid = await client.captureBookmarksPage({
       requestId: "req-bookmarks-count",
       count: 21,
     });
-    expect(invalid.outcome).toBe("error");
+    expect(invalid.outcome).toBe(CaptureOutcome.Error);
     expect(invalid.errorKind).toBe("invalid_request");
     expect(mockFetch).not.toHaveBeenCalled();
   });
@@ -668,7 +672,7 @@ describe("TwitterClient raw page capture", () => {
         throw new Error("gate crashed");
       },
     });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("gate_error");
     expect(mockFetch).not.toHaveBeenCalled();
   });
@@ -692,7 +696,7 @@ describe("TwitterClient raw page capture", () => {
       },
     });
 
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(captured).toHaveLength(2);
     expect(captured[0]?.queryId).toBe("qid-a");
     expect(captured[1]?.queryId).toBe("qid-b");
@@ -701,7 +705,7 @@ describe("TwitterClient raw page capture", () => {
   it("rejects a TweetDetail capture without a tweet id", async () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.captureTweetDetailPage({ requestId: "req-empty", tweetId: "" });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("invalid_request");
     expect(mockFetch).not.toHaveBeenCalled();
   });
@@ -712,7 +716,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-net",
       userId: "42",
     });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("network_error");
     expect(result.error).toBe("socket down");
     expect(result.attemptCount).toBe(1);
@@ -730,7 +734,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-gql-only",
       userId: "42",
     });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("graphql_error");
     expect(result.error).toContain("Rate limited by query");
     expect(result.response?.body).toContain("Rate limited by query");
@@ -743,7 +747,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-unknown",
       userId: "42",
     });
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(result.envelope).toEqual({});
     expect(result.response?.body).toBe("{}");
   });
@@ -761,7 +765,7 @@ describe("TwitterClient raw page capture", () => {
         return { action: "proceed" };
       },
     });
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(gated).toEqual(["qid-a", "qid-b"]);
     expect(result.attemptCount).toBe(2);
     expect(mockFetch).toHaveBeenCalledTimes(2);
@@ -782,7 +786,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-detail-net",
       tweetId: "1",
     });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("network_error");
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
@@ -810,7 +814,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-bad-reset",
       userId: "42",
     });
-    expect(result.outcome).toBe("paused");
+    expect(result.outcome).toBe(CaptureOutcome.Paused);
     expect(result.errorKind).toBe("rate_limited");
     const retryMs = Date.parse(result.retryAt ?? "");
     expect(Number.isNaN(retryMs)).toBe(false);
@@ -842,7 +846,7 @@ describe("TwitterClient raw page capture", () => {
       },
     });
 
-    expect(result.outcome).toBe("paused");
+    expect(result.outcome).toBe(CaptureOutcome.Paused);
     expect(result.errorKind).toBe("rate_limited");
     expect(result.response).toBeUndefined();
     expect(result.attemptCount).toBe(1);
@@ -866,7 +870,7 @@ describe("TwitterClient raw page capture", () => {
         return { action: "proceed" };
       },
     });
-    expect(result.outcome).toBe("error");
+    expect(result.outcome).toBe(CaptureOutcome.Error);
     expect(result.errorKind).toBe("network_error");
     expect(result.error).toBe("denied");
     expect(gated).toBe(1);
@@ -890,7 +894,7 @@ describe("TwitterClient raw page capture", () => {
       requestId: "req-404-then-500",
       userId: "42",
     });
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(mockFetch).toHaveBeenCalledTimes(3);
     expect(String(mockFetch.mock.calls[2]?.[0])).toContain("/qid-c/");
 
@@ -940,7 +944,7 @@ describe("TwitterClient raw page capture", () => {
       beforeAttempt: gate.beforeAttempt,
     });
 
-    expect(result.outcome).toBe("ok");
+    expect(result.outcome).toBe(CaptureOutcome.Ok);
     expect(result.attemptCount).toBe(3);
     expect(mockFetch).toHaveBeenCalledTimes(3);
     expect(mockFetch.mock.calls[1]?.[1]).toMatchObject({ method: "POST" });

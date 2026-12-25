@@ -1,6 +1,7 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
 import { normalizeHandle } from "../lib/normalize-handle.js";
+import { LabelKind, StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 import type { AboutAccountProfile, TwitterUser } from "../lib/twitter-client-types.js";
 
@@ -30,7 +31,7 @@ function formatUserProfile(user: TwitterUser, ctx: CliContext): string[] {
     counts.push(`${user.tweetsCount.toLocaleString()} tweets`);
   }
   if (counts.length > 0) {
-    lines.push(`${ctx.p("info")}${counts.join(" · ")}`);
+    lines.push(`${ctx.p(StatusKind.Info)}${counts.join(" · ")}`);
   }
   lines.push(`🔗 https://x.com/${user.username}`);
   return lines;
@@ -41,7 +42,7 @@ function formatAboutProfile(
   ctx: CliContext,
   handle: string,
 ): string[] {
-  const lines: string[] = [`${ctx.p("info")}Account information for @${handle}:`];
+  const lines: string[] = [`${ctx.p(StatusKind.Info)}Account information for @${handle}:`];
   if (profile.accountBasedIn) {
     lines.push(`  Account based in: ${profile.accountBasedIn}`);
   }
@@ -52,7 +53,7 @@ function formatAboutProfile(
     lines.push(`  Location accurate: ${profile.locationAccurate ? "Yes" : "No"}`);
   }
   if (profile.source) {
-    lines.push(`${ctx.l("source")}${profile.source}`);
+    lines.push(`${ctx.l(LabelKind.Source)}${profile.source}`);
   }
   if (profile.learnMoreUrl) {
     lines.push(`  Learn more: ${profile.learnMoreUrl}`);
@@ -96,7 +97,7 @@ function printUsers(users: TwitterUser[], ctx: CliContext): void {
       );
     }
     if (user.followersCount !== undefined) {
-      console.log(`  ${ctx.p("info")}${user.followersCount.toLocaleString()} followers`);
+      console.log(`  ${ctx.p(StatusKind.Info)}${user.followersCount.toLocaleString()} followers`);
     }
     console.log("──────────────────────────────────────────────────");
   }
@@ -114,7 +115,7 @@ async function resolveUserIdOrExit(
   const currentUser = await client.getCurrentUser();
   if (!currentUser.success || !currentUser.user?.id) {
     console.error(
-      `${ctx.p("err")}Failed to get current user: ${currentUser.error || "Unknown error"}`,
+      `${ctx.p(StatusKind.Err)}Failed to get current user: ${currentUser.error || "Unknown error"}`,
     );
     process.exit(1);
   }
@@ -135,22 +136,22 @@ async function runUserListCommand(
 
   const usePagination = cmdOpts.all || cmdOpts.cursor;
   if (maxPages !== undefined && !cmdOpts.all) {
-    console.error(`${ctx.p("err")}--max-pages requires --all.`);
+    console.error(`${ctx.p(StatusKind.Err)}--max-pages requires --all.`);
     process.exit(1);
   }
   if (maxPages !== undefined && (!Number.isFinite(maxPages) || maxPages <= 0)) {
-    console.error(`${ctx.p("err")}Invalid --max-pages. Expected a positive integer.`);
+    console.error(`${ctx.p(StatusKind.Err)}Invalid --max-pages. Expected a positive integer.`);
     process.exit(1);
   }
 
   const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
   for (const warning of warnings) {
-    console.error(`${ctx.p("warn")}${warning}`);
+    console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
   }
 
   if (!cookies.authToken || !cookies.ct0) {
-    console.error(`${ctx.p("err")}Missing required credentials`);
+    console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
     process.exit(1);
   }
 
@@ -167,13 +168,13 @@ async function runUserListCommand(
     while (true) {
       pageNum += 1;
       if (!cmdOpts.json) {
-        console.error(`${ctx.p("info")}Fetching page ${pageNum}...`);
+        console.error(`${ctx.p(StatusKind.Info)}Fetching page ${pageNum}...`);
       }
 
       const result = await spec.fetch(client, userId, count, cursor);
 
       if (!result.success || !result.users) {
-        console.error(`${ctx.p("err")}Failed to fetch ${spec.name}: ${result.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}Failed to fetch ${spec.name}: ${result.error}`);
         process.exit(1);
       }
 
@@ -204,10 +205,10 @@ async function runUserListCommand(
     if (cmdOpts.json) {
       console.log(JSON.stringify({ users: allUsers, nextCursor: nextCursor ?? null }, null, 2));
     } else {
-      console.error(`${ctx.p("info")}Total: ${allUsers.length} users`);
+      console.error(`${ctx.p(StatusKind.Info)}Total: ${allUsers.length} users`);
       if (nextCursor) {
-        console.error(`${ctx.p("info")}Stopped at --max-pages. Use --cursor to continue.`);
-        console.error(`${ctx.p("info")}Next cursor: ${nextCursor}`);
+        console.error(`${ctx.p(StatusKind.Info)}Stopped at --max-pages. Use --cursor to continue.`);
+        console.error(`${ctx.p(StatusKind.Info)}Next cursor: ${nextCursor}`);
       }
       printUsers(allUsers, ctx);
     }
@@ -231,12 +232,12 @@ async function runUserListCommand(
       } else {
         printUsers(result.users, ctx);
         if (result.nextCursor) {
-          console.error(`${ctx.p("info")}Next cursor: ${result.nextCursor}`);
+          console.error(`${ctx.p(StatusKind.Info)}Next cursor: ${result.nextCursor}`);
         }
       }
     }
   } else {
-    console.error(`${ctx.p("err")}Failed to fetch ${spec.name}: ${result.error}`);
+    console.error(`${ctx.p(StatusKind.Err)}Failed to fetch ${spec.name}: ${result.error}`);
     process.exit(1);
   }
 }
@@ -296,25 +297,27 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
         const usePagination = cmdOpts.all || cmdOpts.cursor;
         if (maxPages !== undefined && !usePagination) {
-          console.error(`${ctx.p("err")}--max-pages requires --all or --cursor.`);
+          console.error(`${ctx.p(StatusKind.Err)}--max-pages requires --all or --cursor.`);
           process.exit(1);
         }
         if (!usePagination && (!Number.isFinite(count) || count <= 0)) {
-          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
           process.exit(1);
         }
         if (maxPages !== undefined && (!Number.isFinite(maxPages) || maxPages <= 0)) {
-          console.error(`${ctx.p("err")}Invalid --max-pages. Expected a positive integer.`);
+          console.error(
+            `${ctx.p(StatusKind.Err)}Invalid --max-pages. Expected a positive integer.`,
+          );
           process.exit(1);
         }
 
@@ -334,7 +337,7 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
             emptyMessage: "No liked tweets found.",
           });
         } else {
-          console.error(`${ctx.p("err")}Failed to fetch likes: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch likes: ${result.error}`);
           process.exit(1);
         }
       },
@@ -351,16 +354,16 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
       if (cookies.source) {
-        console.error(`${ctx.l("source")}${cookies.source}`);
+        console.error(`${ctx.l(LabelKind.Source)}${cookies.source}`);
       }
 
       const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
@@ -369,13 +372,13 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
       const credentialSource = cookies.source ?? "env/auto-detected cookies";
 
       if (result.success && result.user) {
-        console.log(`${ctx.l("user")}@${result.user.username} (${result.user.name})`);
-        console.log(`${ctx.l("userId")}${result.user.id}`);
-        console.log(`${ctx.l("engine")}graphql`);
-        console.log(`${ctx.l("credentials")}${credentialSource}`);
+        console.log(`${ctx.l(LabelKind.User)}@${result.user.username} (${result.user.name})`);
+        console.log(`${ctx.l(LabelKind.UserId)}${result.user.id}`);
+        console.log(`${ctx.l(LabelKind.Engine)}graphql`);
+        console.log(`${ctx.l(LabelKind.Credentials)}${credentialSource}`);
       } else {
         console.error(
-          `${ctx.p("err")}Failed to determine current user: ${result.error ?? "Unknown error"}`,
+          `${ctx.p(StatusKind.Err)}Failed to determine current user: ${result.error ?? "Unknown error"}`,
         );
         process.exit(1);
       }
@@ -392,18 +395,18 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
       const normalizedHandle = normalizeHandle(username);
 
       if (!normalizedHandle) {
-        console.error(`${ctx.p("err")}Invalid username: ${username}`);
+        console.error(`${ctx.p(StatusKind.Err)}Invalid username: ${username}`);
         process.exit(1);
       }
 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -419,7 +422,9 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
           }
         }
       } else {
-        console.error(`${ctx.p("err")}Failed to fetch profile: ${result.error ?? "Unknown error"}`);
+        console.error(
+          `${ctx.p(StatusKind.Err)}Failed to fetch profile: ${result.error ?? "Unknown error"}`,
+        );
         process.exit(1);
       }
     });
@@ -435,18 +440,18 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
       const normalizedHandle = normalizeHandle(username);
 
       if (!normalizedHandle) {
-        console.error(`${ctx.p("err")}Invalid username: ${username}`);
+        console.error(`${ctx.p(StatusKind.Err)}Invalid username: ${username}`);
         process.exit(1);
       }
 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -463,7 +468,7 @@ export function registerUserCommands(program: Command, ctx: CliContext): void {
         }
       } else {
         console.error(
-          `${ctx.p("err")}Failed to fetch account information: ${result.error ?? "Unknown error"}`,
+          `${ctx.p(StatusKind.Err)}Failed to fetch account information: ${result.error ?? "Unknown error"}`,
         );
         process.exit(1);
       }

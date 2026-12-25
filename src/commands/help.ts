@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
+import { StatusKind } from "../lib/output.js";
 
 export function registerHelpCommand(program: Command, ctx: CliContext): void {
   program
@@ -13,7 +14,7 @@ export function registerHelpCommand(program: Command, ctx: CliContext): void {
 
       const cmd = program.commands.find((c) => c.name() === commandName);
       if (!cmd) {
-        console.error(`${ctx.p("err")}Unknown command: ${commandName}`);
+        console.error(`${ctx.p(StatusKind.Err)}Unknown command: ${commandName}`);
         process.exitCode = 2;
         return;
       }

@@ -1,6 +1,7 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
 import { normalizeHandle } from "../lib/normalize-handle.js";
+import { StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 
 const ONLY_DIGITS_REGEX = /^\d+$/;
@@ -22,7 +23,7 @@ async function resolveUserId(
     }
     if (!isNumeric) {
       console.error(
-        `${ctx.p("err")}Failed to find user @${handle}: ${lookup.error ?? "Unknown error"}`,
+        `${ctx.p(StatusKind.Err)}Failed to find user @${handle}: ${lookup.error ?? "Unknown error"}`,
       );
       return null;
     }
@@ -32,7 +33,7 @@ async function resolveUserId(
     return { userId: raw };
   }
 
-  console.error(`${ctx.p("err")}Invalid username: ${usernameOrId}`);
+  console.error(`${ctx.p(StatusKind.Err)}Invalid username: ${usernameOrId}`);
   return null;
 }
 
@@ -48,11 +49,11 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -69,9 +70,9 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const result = await client.follow(userId);
       if (result.success) {
         const finalName = result.username ? `@${result.username}` : displayName;
-        console.log(`${ctx.p("ok")}Now following ${finalName}`);
+        console.log(`${ctx.p(StatusKind.Ok)}Now following ${finalName}`);
       } else {
-        console.error(`${ctx.p("err")}Failed to follow ${displayName}: ${result.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}Failed to follow ${displayName}: ${result.error}`);
         process.exit(1);
       }
     });
@@ -87,11 +88,11 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -108,9 +109,9 @@ export function registerFollowCommands(program: Command, ctx: CliContext): void 
       const result = await client.unfollow(userId);
       if (result.success) {
         const finalName = result.username ? `@${result.username}` : displayName;
-        console.log(`${ctx.p("ok")}Unfollowed ${finalName}`);
+        console.log(`${ctx.p(StatusKind.Ok)}Unfollowed ${finalName}`);
       } else {
-        console.error(`${ctx.p("err")}Failed to unfollow ${displayName}: ${result.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}Failed to unfollow ${displayName}: ${result.error}`);
         process.exit(1);
       }
     });

@@ -1,5 +1,6 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
+import { StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 
 export function registerUnbookmarkCommand(program: Command, ctx: CliContext): void {
@@ -14,11 +15,11 @@ export function registerUnbookmarkCommand(program: Command, ctx: CliContext): vo
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
 
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -29,10 +30,12 @@ export function registerUnbookmarkCommand(program: Command, ctx: CliContext): vo
         const tweetId = ctx.extractTweetId(input);
         const result = await client.unbookmark(tweetId);
         if (result.success) {
-          console.log(`${ctx.p("ok")}Removed bookmark for ${tweetId}`);
+          console.log(`${ctx.p(StatusKind.Ok)}Removed bookmark for ${tweetId}`);
         } else {
           failures += 1;
-          console.error(`${ctx.p("err")}Failed to remove bookmark for ${tweetId}: ${result.error}`);
+          console.error(
+            `${ctx.p(StatusKind.Err)}Failed to remove bookmark for ${tweetId}: ${result.error}`,
+          );
         }
       }
 

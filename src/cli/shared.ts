@@ -5,20 +5,22 @@ import type { Command } from "commander";
 import JSON5 from "json5";
 import kleur from "kleur";
 import { z } from "zod";
-import { type CookieSource, resolveCredentials } from "../lib/cookies.js";
+import { CookieSource, DEFAULT_COOKIE_SOURCES, resolveCredentials } from "../lib/cookies.js";
 import { validate } from "../lib/decode.js";
 import { extractTweetId } from "../lib/extract-tweet-id.js";
 import {
   hyperlink,
+  LabelKind,
   labelPrefix,
   type OutputConfig,
   resolveOutputConfigFromArgv,
   resolveOutputConfigFromCommander,
+  StatusKind,
   statusPrefix,
 } from "../lib/output.js";
 import type { TweetData } from "../lib/twitter-client.js";
 
-const COOKIE_SOURCES: CookieSource[] = ["safari", "chrome", "firefox"];
+const CookieSourceSchema = z.enum(CookieSource);
 
 /** A number of milliseconds or a count, which the resolvers also accept as a numeric string. */
 const ConfigNumberSchema = z.union([z.number(), z.string()]);
@@ -76,8 +78,8 @@ export type CliContext = {
     muted: (t: string) => string;
     accent: (t: string) => string;
   };
-  p: (kind: Parameters<typeof statusPrefix>[0]) => string;
-  l: (kind: Parameters<typeof labelPrefix>[0]) => string;
+  p: (kind: StatusKind) => string;
+  l: (kind: LabelKind) => string;
   config: BirdConfig;
   applyOutputFromCommand: (command: Command) => void;
   resolveTimeoutFromOptions: (options: { timeout?: string | number }) => number | undefined;
@@ -103,11 +105,13 @@ export type CliContext = {
 };
 
 function parseCookieSource(value: string): CookieSource {
-  const normalized = value.trim().toLowerCase();
-  if (normalized === "safari" || normalized === "chrome" || normalized === "firefox") {
-    return normalized;
+  const parsed = CookieSourceSchema.safeParse(value.trim().toLowerCase());
+  if (parsed.success) {
+    return parsed.data;
   }
-  throw new Error(`Invalid --cookie-source "${value}". Allowed: safari, chrome, firefox.`);
+  throw new Error(
+    `Invalid --cookie-source "${value}". Allowed: ${Object.values(CookieSource).join(", ")}.`,
+  );
 }
 
 export const collectCookieSource = (
@@ -223,6 +227,40 @@ type CredentialsOptions = {
 
 export type CredentialResolver = typeof resolveCredentials;
 
+function colorStatus(kind: StatusKind, prefix: string): string {
+  switch (kind) {
+    case StatusKind.Ok:
+      return kleur.green(prefix);
+    case StatusKind.Warn:
+      return kleur.yellow(prefix);
+    case StatusKind.Err:
+      return kleur.red(prefix);
+    case StatusKind.Info:
+      return kleur.cyan(prefix);
+    case StatusKind.Hint:
+      return kleur.gray(prefix);
+  }
+}
+
+function colorLabel(kind: LabelKind, prefix: string): string {
+  switch (kind) {
+    case LabelKind.Url:
+    case LabelKind.User:
+      return kleur.cyan(prefix);
+    case LabelKind.Date:
+    case LabelKind.UserId:
+      return kleur.magenta(prefix);
+    case LabelKind.Source:
+      return kleur.gray(prefix);
+    case LabelKind.Engine:
+      return kleur.blue(prefix);
+    case LabelKind.Credentials:
+      return kleur.yellow(prefix);
+    case LabelKind.Email:
+      return kleur.green(prefix);
+  }
+}
+
 export function createCliContext(
   normalizedArgs: string[],
   env: NodeJS.ProcessEnv = process.env,
@@ -250,60 +288,18 @@ export function createCliContext(
     accent: wrap((t) => kleur.green(t)),
   };
 
-  const p = (kind: Parameters<typeof statusPrefix>[0]): string => {
+  const p = (kind: StatusKind): string => {
     const prefix = statusPrefix(kind, output);
-    if (output.plain || !output.color) {
-      return prefix;
-    }
-    if (kind === "ok") {
-      return kleur.green(prefix);
-    }
-    if (kind === "warn") {
-      return kleur.yellow(prefix);
-    }
-    if (kind === "err") {
-      return kleur.red(prefix);
-    }
-    if (kind === "info") {
-      return kleur.cyan(prefix);
-    }
-    return kleur.gray(prefix);
+    return output.plain || !output.color ? prefix : colorStatus(kind, prefix);
   };
 
-  const l = (kind: Parameters<typeof labelPrefix>[0]): string => {
+  const l = (kind: LabelKind): string => {
     const prefix = labelPrefix(kind, output);
-    if (output.plain || !output.color) {
-      return prefix;
-    }
-    if (kind === "url") {
-      return kleur.cyan(prefix);
-    }
-    if (kind === "date") {
-      return kleur.magenta(prefix);
-    }
-    if (kind === "source") {
-      return kleur.gray(prefix);
-    }
-    if (kind === "engine") {
-      return kleur.blue(prefix);
-    }
-    if (kind === "credentials") {
-      return kleur.yellow(prefix);
-    }
-    if (kind === "user") {
-      return kleur.cyan(prefix);
-    }
-    if (kind === "userId") {
-      return kleur.magenta(prefix);
-    }
-    if (kind === "email") {
-      return kleur.green(prefix);
-    }
-    return kleur.gray(prefix);
+    return output.plain || !output.color ? prefix : colorLabel(kind, prefix);
   };
 
   const config = loadConfig(env.HOME || homedir(), (message) => {
-    console.error(colors.muted(`${p("warn")}${message}`));
+    console.error(colors.muted(`${p(StatusKind.Warn)}${message}`));
   });
 
   function applyOutputFromCommand(command: Command): void {
@@ -335,7 +331,7 @@ export function createCliContext(
   function resolveCredentialsFromOptions(opts: CredentialsOptions): ReturnType<CredentialResolver> {
     const cookieSource = opts.cookieSource?.length
       ? opts.cookieSource
-      : (resolveCookieSourceOrder(config.cookieSource) ?? COOKIE_SOURCES);
+      : (resolveCookieSourceOrder(config.cookieSource) ?? [...DEFAULT_COOKIE_SOURCES]);
     const chromeProfile =
       opts.chromeProfileDir ||
       opts.chromeProfile ||
@@ -455,10 +451,10 @@ export function createCliContext(
       }
 
       if (tweet.createdAt) {
-        console.log(`${l("date")}${tweet.createdAt}`);
+        console.log(`${l(LabelKind.Date)}${tweet.createdAt}`);
       }
       const tweetUrl = `https://x.com/${tweet.author.username}/status/${tweet.id}`;
-      console.log(`${l("url")}${hyperlink(tweetUrl, tweetUrl, output)}`);
+      console.log(`${l(LabelKind.Url)}${hyperlink(tweetUrl, tweetUrl, output)}`);
       if (opts.showSeparator ?? true) {
         console.log("─".repeat(50));
       }

@@ -25,6 +25,9 @@ import {
   buildBookmarksPageVariables,
   buildLikesPageVariables,
   captureGraphqlPage,
+  CaptureOperation,
+  CaptureOutcome,
+  isOkOutcome,
   pageResultWithoutTransport,
   resolveBookmarksQueryIds,
   resolveLikesQueryIds,
@@ -144,7 +147,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
     async captureLikesPage(options: CaptureLikesPageOptions): Promise<PageResult> {
       if (!options.requestId) {
         return pageResultWithoutTransport({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           error: "requestId is required",
           errorKind: "invalid_request",
         });
@@ -152,7 +155,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
       const count = options.count ?? 20;
       if (!Number.isInteger(count) || count < 1 || count > 20) {
         return pageResultWithoutTransport({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           error: "count must be an integer from 1 to 20",
           errorKind: "invalid_request",
         });
@@ -163,7 +166,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
         const userResult = await this.getCurrentUser();
         if (!userResult.success || !userResult.user) {
           return pageResultWithoutTransport({
-            outcome: "error",
+            outcome: CaptureOutcome.Error,
             error: userResult.error ?? "Could not determine current user",
             errorKind: "user_lookup_failed",
           });
@@ -177,7 +180,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
           getHeaders: () => this.getHeaders(),
           refreshQueryIds: () => this.refreshQueryIds(),
         },
-        operation: "Likes",
+        operation: CaptureOperation.Likes,
         requestId: options.requestId,
         getQueryIds: () => this.getLikesQueryIds(),
         buildVariables: () => buildLikesPageVariables(userId, count, options.cursor),
@@ -197,7 +200,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
     async captureBookmarksPage(options: CaptureBookmarksPageOptions): Promise<PageResult> {
       if (!options.requestId) {
         return pageResultWithoutTransport({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           error: "requestId is required",
           errorKind: "invalid_request",
         });
@@ -205,7 +208,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
       const count = options.count ?? 20;
       if (!Number.isInteger(count) || count < 1 || count > 20) {
         return pageResultWithoutTransport({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           error: "count must be an integer from 1 to 20",
           errorKind: "invalid_request",
         });
@@ -217,7 +220,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
           getHeaders: () => this.getHeaders(),
           refreshQueryIds: () => this.refreshQueryIds(),
         },
-        operation: "Bookmarks",
+        operation: CaptureOperation.Bookmarks,
         requestId: options.requestId,
         getQueryIds: () => this.getBookmarksQueryIds(),
         buildVariables: () => buildBookmarksPageVariables(count, options.cursor),
@@ -275,7 +278,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
           count: pageCount,
           cursor: pageCursor,
         });
-        if (page.outcome !== "ok") {
+        if (!isOkOutcome(page.outcome)) {
           const error =
             page.error === "Unknown error fetching page"
               ? "Unknown error fetching likes"

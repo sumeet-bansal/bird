@@ -2,12 +2,15 @@ import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
 import { CaptureAttemptGate } from "../lib/capture-gate.js";
 import { persistCapturedResponse } from "../lib/capture-persist.js";
+import { StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 import {
   CAPTURE_SCHEMA_VERSION,
   type CapturedResponse,
   type CaptureManifest,
-  type CaptureOperation,
+  CaptureOperation,
+  CaptureOutcome,
+  type PageResult,
 } from "../lib/twitter-client-page-request.js";
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]+$/;
@@ -122,30 +125,76 @@ export function parseIsoTime(
   return { ok: true, value: date };
 }
 
+/** The `<operation>` argument that selects each capture operation. */
+const OPERATION_ARGS: Record<CaptureOperation, string> = {
+  [CaptureOperation.Likes]: "likes",
+  [CaptureOperation.Bookmarks]: "bookmarks",
+  [CaptureOperation.TweetDetail]: "detail",
+};
+
 export function parseCaptureOperation(
   operation: string,
 ): { ok: true; value: CaptureOperation } | { ok: false; error: string } {
-  if (operation === "likes") {
-    return { ok: true, value: "Likes" };
-  }
-  if (operation === "bookmarks") {
-    return { ok: true, value: "Bookmarks" };
-  }
-  if (operation === "detail") {
-    return { ok: true, value: "TweetDetail" };
+  const value = Object.values(CaptureOperation).find((op) => OPERATION_ARGS[op] === operation);
+  if (value) {
+    return { ok: true, value };
   }
   return { ok: false, error: 'Invalid operation. Expected "likes", "bookmarks" or "detail".' };
+}
+
+/** The options an operation requires, checked before credentials resolve; undefined when valid. */
+function operationOptionsError(
+  operation: CaptureOperation,
+  cmdOpts: CapturePageCommandOptions,
+  count: ReturnType<typeof parseCount>,
+): string | undefined {
+  switch (operation) {
+    case CaptureOperation.Likes:
+      if (!cmdOpts.userId) {
+        return "--user-id is required for likes.";
+      }
+      return count.ok ? undefined : count.error;
+    case CaptureOperation.Bookmarks:
+      return count.ok ? undefined : count.error;
+    case CaptureOperation.TweetDetail:
+      return cmdOpts.tweetId ? undefined : "--tweet-id is required for detail.";
+  }
 }
 
 function emitManifest(manifest: CaptureManifest): void {
   console.log(JSON.stringify(manifest));
 }
 
-function exitForOutcome(outcome: "ok" | "paused" | "error"): void {
-  if (outcome === "ok") {
-    return;
+/** The stderr status for an outcome other than ok; ok prints nothing there. */
+function outcomeStatus(outcome: CaptureOutcome): StatusKind | undefined {
+  switch (outcome) {
+    case CaptureOutcome.Ok:
+      return undefined;
+    case CaptureOutcome.Paused:
+      return StatusKind.Warn;
+    case CaptureOutcome.Error:
+      return StatusKind.Err;
   }
-  process.exit(outcome === "paused" ? 2 : 1);
+}
+
+/** The README's exit code for an outcome. */
+function exitCodeForOutcome(outcome: CaptureOutcome): number {
+  switch (outcome) {
+    case CaptureOutcome.Ok:
+      return 0;
+    case CaptureOutcome.Paused:
+      return 2;
+    case CaptureOutcome.Error:
+      return 1;
+  }
+}
+
+/** Exits nonzero for paused and error; an ok capture returns and the process ends normally. */
+function exitForOutcome(outcome: CaptureOutcome): void {
+  const code = exitCodeForOutcome(outcome);
+  if (code !== 0) {
+    process.exit(code);
+  }
 }
 
 export function registerCapturePageCommand(program: Command, ctx: CliContext): void {
@@ -173,52 +222,44 @@ export function registerCapturePageCommand(program: Command, ctx: CliContext): v
     .action(async (operationArg: string, cmdOpts: CapturePageCommandOptions) => {
       const operationParsed = parseCaptureOperation(operationArg);
       if (!operationParsed.ok) {
-        console.error(`${ctx.p("err")}${operationParsed.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}${operationParsed.error}`);
         process.exit(1);
       }
       const operation = operationParsed.value;
 
       const requestIdParsed = parseRequestId(cmdOpts.requestId ?? "");
       if (!requestIdParsed.ok) {
-        console.error(`${ctx.p("err")}${requestIdParsed.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}${requestIdParsed.error}`);
         process.exit(1);
       }
       const requestId = requestIdParsed.value;
 
       const captureDir = cmdOpts.captureDir;
       if (!captureDir) {
-        console.error(`${ctx.p("err")}--capture-dir is required.`);
+        console.error(`${ctx.p(StatusKind.Err)}--capture-dir is required.`);
         process.exit(1);
       }
 
       const maxAttempts = parsePositiveInteger(cmdOpts.maxAttempts, "--max-attempts", 3);
       if (!maxAttempts.ok) {
-        console.error(`${ctx.p("err")}${maxAttempts.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}${maxAttempts.error}`);
         process.exit(1);
       }
       const minDelayMs = parseNonNegativeInteger(cmdOpts.minDelayMs, "--min-delay-ms", 2500);
       if (!minDelayMs.ok) {
-        console.error(`${ctx.p("err")}${minDelayMs.error}`);
+        console.error(`${ctx.p(StatusKind.Err)}${minDelayMs.error}`);
         process.exit(1);
       }
       const notBefore = parseIsoTime(cmdOpts.notBefore);
       if (!notBefore.ok) {
-        console.error(`${ctx.p("err")}${notBefore.error}`);
-        process.exit(1);
-      }
-
-      if (operation === "Likes" && !cmdOpts.userId) {
-        console.error(`${ctx.p("err")}--user-id is required for likes.`);
-        process.exit(1);
-      }
-      if (operation === "TweetDetail" && !cmdOpts.tweetId) {
-        console.error(`${ctx.p("err")}--tweet-id is required for detail.`);
+        console.error(`${ctx.p(StatusKind.Err)}${notBefore.error}`);
         process.exit(1);
       }
 
       const count = parseCount(cmdOpts.count);
-      if ((operation === "Likes" || operation === "Bookmarks") && !count.ok) {
-        console.error(`${ctx.p("err")}${count.error}`);
+      const optionsError = operationOptionsError(operation, cmdOpts, count);
+      if (optionsError) {
+        console.error(`${ctx.p(StatusKind.Err)}${optionsError}`);
         process.exit(1);
       }
 
@@ -227,10 +268,10 @@ export function registerCapturePageCommand(program: Command, ctx: CliContext): v
       const quoteDepth = ctx.resolveQuoteDepthFromOptions(opts);
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
       for (const warning of warnings) {
-        console.error(`${ctx.p("warn")}${warning}`);
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
       }
       if (!cookies.authToken || !cookies.ct0) {
-        console.error(`${ctx.p("err")}Missing required credentials`);
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
 
@@ -249,31 +290,36 @@ export function registerCapturePageCommand(program: Command, ctx: CliContext): v
 
       const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
       const pageCount = count.ok ? count.value : 20;
-      const result =
-        operation === "Likes"
-          ? await client.captureLikesPage({
+      const capture = (): Promise<PageResult> => {
+        switch (operation) {
+          case CaptureOperation.Likes:
+            return client.captureLikesPage({
               requestId,
               userId: cmdOpts.userId,
               count: pageCount,
               cursor: cmdOpts.cursor,
               beforeAttempt: gate.beforeAttempt,
               onResponse,
-            })
-          : operation === "Bookmarks"
-            ? await client.captureBookmarksPage({
-                requestId,
-                count: pageCount,
-                cursor: cmdOpts.cursor,
-                beforeAttempt: gate.beforeAttempt,
-                onResponse,
-              })
-            : await client.captureTweetDetailPage({
-                requestId,
-                tweetId: cmdOpts.tweetId ?? "",
-                cursor: cmdOpts.cursor,
-                beforeAttempt: gate.beforeAttempt,
-                onResponse,
-              });
+            });
+          case CaptureOperation.Bookmarks:
+            return client.captureBookmarksPage({
+              requestId,
+              count: pageCount,
+              cursor: cmdOpts.cursor,
+              beforeAttempt: gate.beforeAttempt,
+              onResponse,
+            });
+          case CaptureOperation.TweetDetail:
+            return client.captureTweetDetailPage({
+              requestId,
+              tweetId: cmdOpts.tweetId ?? "",
+              cursor: cmdOpts.cursor,
+              beforeAttempt: gate.beforeAttempt,
+              onResponse,
+            });
+        }
+      };
+      const result = await capture();
 
       const finalResponse = result.response
         ? `capture-${result.response.attemptId}.json`
@@ -291,11 +337,10 @@ export function registerCapturePageCommand(program: Command, ctx: CliContext): v
         ...(result.retryAt ? { retryAt: result.retryAt } : {}),
       };
 
-      if (result.outcome !== "ok") {
+      const status = outcomeStatus(result.outcome);
+      if (status) {
         console.error(
-          `${ctx.p(result.outcome === "paused" ? "warn" : "err")}capture-page ${result.outcome}${
-            result.error ? `: ${result.error}` : ""
-          }`,
+          `${ctx.p(status)}capture-page ${result.outcome}${result.error ? `: ${result.error}` : ""}`,
         );
       }
 

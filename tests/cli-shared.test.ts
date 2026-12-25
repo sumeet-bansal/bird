@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CredentialResolver, createCliContext } from "../src/cli/shared.js";
+import { CookieSource } from "../src/lib/cookies.js";
 
 const resolveCredentialsMock = vi.fn<CredentialResolver>(async () => ({
   cookies: { authToken: null, ct0: null, cookieHeader: null, source: null },
@@ -26,7 +27,7 @@ describe("cli shared", () => {
     await ctx.resolveCredentialsFromOptions({
       chromeProfile: "Default",
       chromeProfileDir: "/tmp/Arc Profile",
-      cookieSource: ["chrome"],
+      cookieSource: [CookieSource.Chrome],
     });
 
     expect(resolveCredentialsMock).toHaveBeenCalledTimes(1);
@@ -43,7 +44,7 @@ describe("cli shared", () => {
     );
 
     const ctx = createCliContext([], { ...process.env, HOME: tempHome }, resolveCredentialsMock);
-    await ctx.resolveCredentialsFromOptions({ cookieSource: ["chrome"] });
+    await ctx.resolveCredentialsFromOptions({ cookieSource: [CookieSource.Chrome] });
 
     expect(resolveCredentialsMock).toHaveBeenCalledTimes(1);
     expect(resolveCredentialsMock.mock.calls[0]?.[0]?.chromeProfile).toBe("/tmp/Brave/Profile 1");
@@ -147,9 +148,9 @@ describe("cli shared config files", () => {
     expect(ctx.resolveQuoteDepthFromOptions({})).toBeUndefined();
     await ctx.resolveCredentialsFromOptions({});
     expect(resolveCredentialsMock.mock.calls.at(-1)?.[0]?.cookieSource).toEqual([
-      "safari",
-      "chrome",
-      "firefox",
+      CookieSource.Safari,
+      CookieSource.Chrome,
+      CookieSource.Firefox,
     ]);
     expect(warnings()).toEqual([]);
   });
@@ -164,12 +165,18 @@ describe("cli shared config files", () => {
 
   it("normalizes config cookie sources where credentials resolve, skipping non-strings", async () => {
     const cases = [
-      ['{ cookieSource: "Chrome" }', ["chrome"]],
-      ['{ cookieSource: [" firefox ", 5, "SAFARI"] }', ["firefox", "safari"]],
-      ["{ cookieSource: [5, null] }", ["safari", "chrome", "firefox"]],
-      ["{ cookieSource: [] }", ["safari", "chrome", "firefox"]],
-      ["{ cookieSource: 5 }", ["safari", "chrome", "firefox"]],
-      ["{ cookieSource: { chrome: true } }", ["safari", "chrome", "firefox"]],
+      ['{ cookieSource: "Chrome" }', [CookieSource.Chrome]],
+      ['{ cookieSource: [" firefox ", 5, "SAFARI"] }', [CookieSource.Firefox, CookieSource.Safari]],
+      [
+        "{ cookieSource: [5, null] }",
+        [CookieSource.Safari, CookieSource.Chrome, CookieSource.Firefox],
+      ],
+      ["{ cookieSource: [] }", [CookieSource.Safari, CookieSource.Chrome, CookieSource.Firefox]],
+      ["{ cookieSource: 5 }", [CookieSource.Safari, CookieSource.Chrome, CookieSource.Firefox]],
+      [
+        "{ cookieSource: { chrome: true } }",
+        [CookieSource.Safari, CookieSource.Chrome, CookieSource.Firefox],
+      ],
     ] as const;
     for (const [contents, expected] of cases) {
       messages = [];
@@ -203,7 +210,7 @@ describe("cli shared config files", () => {
     const ctx = createCliContext([], { HOME: tempHome }, resolver);
     expect(ctx.resolveTimeoutFromOptions({})).toBe(20000);
     expect(ctx.resolveQuoteDepthFromOptions({})).toBe(2);
-    await ctx.resolveCredentialsFromOptions({ cookieSource: ["chrome"] });
+    await ctx.resolveCredentialsFromOptions({ cookieSource: [CookieSource.Chrome] });
     expect(resolver.mock.calls[0]?.[0]?.cookieTimeoutMs).toBe(30000);
   });
 

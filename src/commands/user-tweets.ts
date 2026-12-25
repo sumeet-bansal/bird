@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { parseNonNegativeIntFlag, parsePositiveIntFlag } from "../cli/pagination.js";
 import type { CliContext } from "../cli/shared.js";
 import { normalizeHandle } from "../lib/normalize-handle.js";
+import { StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 
 export function registerUserTweetsCommand(program: Command, ctx: CliContext): void {
@@ -52,21 +53,21 @@ export function registerUserTweetsCommand(program: Command, ctx: CliContext): vo
 
         const maxPagesParsed = parsePositiveIntFlag(cmdOpts.maxPages, "--max-pages");
         if (!maxPagesParsed.ok) {
-          console.error(`${ctx.p("err")}${maxPagesParsed.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${maxPagesParsed.error}`);
           process.exit(2);
         }
         const maxPages = maxPagesParsed.value;
 
         const delayParsed = parseNonNegativeIntFlag(cmdOpts.delay, "--delay", 1000);
         if (!delayParsed.ok) {
-          console.error(`${ctx.p("err")}${delayParsed.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}${delayParsed.error}`);
           process.exit(2);
         }
         const pageDelayMs = delayParsed.value;
 
         // Validate inputs
         if (!Number.isFinite(count) || count <= 0) {
-          console.error(`${ctx.p("err")}Invalid --count. Expected a positive integer.`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid --count. Expected a positive integer.`);
           process.exit(2);
         }
         const pageSize = 20;
@@ -74,13 +75,13 @@ export function registerUserTweetsCommand(program: Command, ctx: CliContext): vo
         const hardMaxTweets = pageSize * hardMaxPages;
         if (count > hardMaxTweets) {
           console.error(
-            `${ctx.p("err")}Invalid --count. Max ${hardMaxTweets} tweets per run (safety cap: ${hardMaxPages} pages). Use --cursor to continue.`,
+            `${ctx.p(StatusKind.Err)}Invalid --count. Max ${hardMaxTweets} tweets per run (safety cap: ${hardMaxPages} pages). Use --cursor to continue.`,
           );
           process.exit(2);
         }
         if (maxPages !== undefined && maxPages > hardMaxPages) {
           console.error(
-            `${ctx.p("err")}Invalid --max-pages. Expected a positive integer (max: ${hardMaxPages}).`,
+            `${ctx.p(StatusKind.Err)}Invalid --max-pages. Expected a positive integer (max: ${hardMaxPages}).`,
           );
           process.exit(2);
         }
@@ -88,35 +89,37 @@ export function registerUserTweetsCommand(program: Command, ctx: CliContext): vo
         // Normalize handle (strip @ if present)
         const username = normalizeHandle(handle);
         if (!username) {
-          console.error(`${ctx.p("err")}Invalid handle: ${handle}`);
+          console.error(`${ctx.p(StatusKind.Err)}Invalid handle: ${handle}`);
           process.exit(2);
         }
 
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
-          console.error(`${ctx.p("warn")}${warning}`);
+          console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
         }
 
         if (!cookies.authToken || !cookies.ct0) {
-          console.error(`${ctx.p("err")}Missing required credentials`);
+          console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
           process.exit(1);
         }
 
         const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
 
         // Look up user ID from username
-        console.error(`${ctx.p("info")}Looking up @${username}...`);
+        console.error(`${ctx.p(StatusKind.Info)}Looking up @${username}...`);
         const userLookup = await client.getUserIdByUsername(username);
         if (!userLookup.success || !userLookup.userId) {
-          console.error(`${ctx.p("err")}${userLookup.error || `Could not find user @${username}`}`);
+          console.error(
+            `${ctx.p(StatusKind.Err)}${userLookup.error || `Could not find user @${username}`}`,
+          );
           process.exit(1);
         }
 
         const displayName = userLookup.name
           ? `${userLookup.name} (@${userLookup.username})`
           : `@${userLookup.username}`;
-        console.error(`${ctx.p("info")}Fetching tweets from ${displayName}...`);
+        console.error(`${ctx.p(StatusKind.Info)}Fetching tweets from ${displayName}...`);
 
         const includeRaw = cmdOpts.jsonFull ?? false;
         const wantsPaginationOutput =
@@ -139,11 +142,11 @@ export function registerUserTweetsCommand(program: Command, ctx: CliContext): vo
           // Show pagination hint if there's more
           if (result.nextCursor && !cmdOpts.json && !cmdOpts.jsonFull) {
             console.error(
-              `${ctx.p("info")}More tweets available. Use --cursor "${result.nextCursor}" to continue.`,
+              `${ctx.p(StatusKind.Info)}More tweets available. Use --cursor "${result.nextCursor}" to continue.`,
             );
           }
         } else {
-          console.error(`${ctx.p("err")}Failed to fetch tweets: ${result.error}`);
+          console.error(`${ctx.p(StatusKind.Err)}Failed to fetch tweets: ${result.error}`);
           process.exit(1);
         }
       },

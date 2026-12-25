@@ -15,6 +15,9 @@ import {
   buildTweetDetailPageFieldToggles,
   buildTweetDetailPageVariables,
   captureGraphqlPage,
+  CaptureOperation,
+  CaptureOutcome,
+  isOkOutcome,
   pageResultWithoutTransport,
 } from "./twitter-client-page-request.js";
 import type { GetTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
@@ -198,14 +201,14 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
     async captureTweetDetailPage(options: CaptureTweetDetailPageOptions): Promise<PageResult> {
       if (!options.requestId) {
         return pageResultWithoutTransport({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           error: "requestId is required",
           errorKind: "invalid_request",
         });
       }
       if (!options.tweetId) {
         return pageResultWithoutTransport({
-          outcome: "error",
+          outcome: CaptureOutcome.Error,
           error: "tweetId is required",
           errorKind: "invalid_request",
         });
@@ -217,7 +220,7 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
           getHeaders: () => this.getHeaders(),
           refreshQueryIds: () => this.refreshQueryIds(),
         },
-        operation: "TweetDetail",
+        operation: CaptureOperation.TweetDetail,
         requestId: options.requestId,
         getQueryIds: () => this.getTweetDetailQueryIds(),
         buildVariables: () => buildTweetDetailPageVariables(options.tweetId, options.cursor),
@@ -240,7 +243,7 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
         cursor,
       });
       // An "ok" page always carries the response it was read from.
-      if (page.outcome !== "ok" || page.response === undefined) {
+      if (!isOkOutcome(page.outcome) || page.response === undefined) {
         return { success: false, error: page.error ?? "Unknown error fetching tweet detail" };
       }
       if (page.envelope === undefined && page.response.status === 200) {
