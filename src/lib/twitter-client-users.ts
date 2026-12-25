@@ -5,6 +5,7 @@ import type {
   TwitterClientBase,
 } from "./twitter-client-base.js";
 import {
+  failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
   truncateErrorBody,
@@ -396,7 +397,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             "Unknown error fetching following",
           );
 
-        const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce);
+        const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce, failedWith404);
         if (result.success) {
           return { success: true as const, users: result.users, nextCursor: result.nextCursor };
         }
@@ -490,7 +491,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
             "Unknown error fetching followers",
           );
 
-        const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce);
+        const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce, failedWith404);
         if (result.success) {
           return { success: true as const, users: result.users, nextCursor: result.nextCursor };
         }

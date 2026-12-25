@@ -6,6 +6,7 @@ import type {
   TwitterClientBase,
 } from "./twitter-client-base.js";
 import {
+  failedWith404,
   finishCandidate,
   nextCandidate,
   QueryIdSequenceOutcome,
@@ -361,7 +362,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
             "Unknown error fetching user profile",
           );
 
-        const { result } = await this.withRefreshedQueryIdsOn404(tryOnce);
+        const { result } = await this.withRefreshedQueryIdsOn404(tryOnce, failedWith404);
         if (result.success) {
           return { success: true as const, user: result.user };
         }
@@ -448,7 +449,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
           "Unknown error fetching account details",
         );
 
-      const { result } = await this.withRefreshedQueryIdsOn404(tryOnce);
+      const { result } = await this.withRefreshedQueryIdsOn404(tryOnce, failedWith404);
       if (result.success) {
         return { success: true, aboutProfile: result.aboutProfile };
       }

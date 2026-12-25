@@ -1,9 +1,5 @@
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
-import {
-  type OperationName,
-  TWITTER_API_BASE,
-  TWITTER_GRAPHQL_POST_URL,
-} from "./twitter-client-constants.js";
+import type { OperationName } from "./twitter-client-constants.js";
 import type { BookmarkMutationResult } from "./twitter-client-types.js";
 
 export interface TwitterClientEngagementMethods {
@@ -32,15 +28,11 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
         operationName === "DeleteRetweet"
           ? { tweet_id: tweetId, source_tweet_id: tweetId }
           : { tweet_id: tweetId };
-      let queryId = await this.getQueryId(operationName);
-      let urlWithOperation = `${TWITTER_API_BASE}/${queryId}/${operationName}`;
-
-      const buildBody = () => JSON.stringify({ variables, queryId });
+      const buildBody = (queryId: string) => JSON.stringify({ variables, queryId });
       const buildHeaders = () => ({
         ...this.getHeaders(),
         referer: `https://x.com/i/status/${tweetId}`,
       });
-      let body = buildBody();
 
       const parseResponse = async (response: Response): Promise<BookmarkMutationResult> => {
         if (!response.ok) {
@@ -57,36 +49,9 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
       };
 
       try {
-        let response = await this.fetchWithTimeout(urlWithOperation, {
-          method: "POST",
-          headers: buildHeaders(),
-          body,
-        });
-
-        if (response.status === 404) {
-          await this.refreshQueryIds();
-          queryId = await this.getQueryId(operationName);
-          urlWithOperation = `${TWITTER_API_BASE}/${queryId}/${operationName}`;
-          body = buildBody();
-
-          response = await this.fetchWithTimeout(urlWithOperation, {
-            method: "POST",
-            headers: buildHeaders(),
-            body,
-          });
-
-          if (response.status === 404) {
-            const retry = await this.fetchWithTimeout(TWITTER_GRAPHQL_POST_URL, {
-              method: "POST",
-              headers: buildHeaders(),
-              body,
-            });
-
-            return parseResponse(retry);
-          }
-        }
-
-        return parseResponse(response);
+        return parseResponse(
+          await this.postGraphqlMutation(operationName, buildBody, buildHeaders),
+        );
       } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : String(error) };
       }

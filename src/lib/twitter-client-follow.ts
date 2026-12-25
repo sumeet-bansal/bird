@@ -5,6 +5,7 @@ import type {
   TwitterClientBase,
 } from "./twitter-client-base.js";
 import {
+  failedWith404,
   finishCandidate,
   nextCandidate,
   settleQueryIdAttempt,
@@ -204,21 +205,11 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
           `Unknown error during ${operationName}`,
         );
 
-      const firstAttempt = await tryOnce();
-      if (firstAttempt.success) {
-        return { success: true, userId: firstAttempt.userId, username: firstAttempt.username };
+      const { result } = await this.withRefreshedQueryIdsOn404(tryOnce, failedWith404);
+      if (result.success) {
+        return { success: true, userId: result.userId, username: result.username };
       }
-
-      if (firstAttempt.had404) {
-        await this.refreshQueryIds();
-        const secondAttempt = await tryOnce();
-        if (secondAttempt.success) {
-          return { success: true, userId: secondAttempt.userId, username: secondAttempt.username };
-        }
-        return { success: false, error: secondAttempt.error };
-      }
-
-      return { success: false, error: firstAttempt.error };
+      return { success: false, error: result.error };
     }
 
     private async getFollowQueryIds(follow: boolean): Promise<string[]> {

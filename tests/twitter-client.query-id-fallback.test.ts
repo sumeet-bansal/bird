@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { z } from "zod";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { validCookies } from "./twitter-client-fixtures.js";
 
@@ -227,4 +228,225 @@ describe("bookmark folder query-ID fallback", () => {
     expect(requests).toEqual([...onePass, ...onePass]);
     expect(refreshes).toBe(1);
   });
+});
+
+const REFRESHED_QUERY_ID = "refreshed-query-id";
+const REFRESH = "refresh";
+
+/**
+ * A client whose cached query ID for every operation is PRIMARY_QUERY_ID until
+ * `refreshQueryIds` runs, and REFRESHED_QUERY_ID after. `log` records each
+ * refresh in order with the requests `route` sees.
+ */
+function clientWithRefreshableQueryIds(log: string[]): TwitterClient {
+  const client = new TwitterClient({ cookies: validCookies });
+  let currentQueryId = PRIMARY_QUERY_ID;
+  Object.defineProperty(client, "getQueryId", { value: async () => currentQueryId });
+  Object.defineProperty(client, "refreshQueryIds", {
+    value: async () => {
+      log.push(REFRESH);
+      currentQueryId = REFRESHED_QUERY_ID;
+    },
+  });
+  vi.spyOn(client, "getCurrentUser").mockResolvedValue({
+    success: true,
+    user: { id: "1", username: "me", name: "Me" },
+  });
+  return client;
+}
+
+function mockFetch(
+  route: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
+) {
+  return vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(Object.assign(route, { preconnect: globalThis.fetch.preconnect }));
+}
+
+describe("query-ID refresh on 404", () => {
+  // getUserIdByUsername falls back to REST lookups instead of refreshing.
+  const refreshingCases = cases.filter(({ name }) => name !== "getUserIdByUsername");
+
+  it.each(refreshingCases)(
+    "$name refreshes query IDs once after every candidate answers 404, then retries with the refreshed ID",
+    async ({ operation, fallbackQueryId, payload, call }) => {
+      const log: string[] = [];
+      mockFetch(async (input) => {
+        const url = urlOf(input);
+        const queryId = graphqlQueryIdOf(url);
+        if (queryId === undefined) {
+          return new Response("unavailable", { status: 503 });
+        }
+        expect(url).toContain(`/${queryId}/${operation}`);
+        log.push(queryId);
+        return queryId === REFRESHED_QUERY_ID
+          ? Response.json(payload)
+          : new Response("Not found", { status: 404 });
+      });
+      const client = clientWithRefreshableQueryIds(log);
+
+      const result = await call(client);
+
+      expect(result.success).toBe(true);
+      const refreshAt = log.indexOf(REFRESH);
+      expect(log.filter((entry) => entry === REFRESH)).toHaveLength(1);
+      const firstPass = log.slice(0, refreshAt);
+      expect(firstPass[0]).toBe(PRIMARY_QUERY_ID);
+      expect(firstPass).toContain(fallbackQueryId);
+      expect(log.slice(refreshAt + 1)).toEqual([REFRESHED_QUERY_ID]);
+    },
+  );
+});
+
+interface MutationCase {
+  name: string;
+  operation: string;
+  /** A payload the caller reads as a successful mutation. */
+  payload: unknown;
+  call: (client: TwitterClient) => Promise<{ success: boolean }>;
+}
+
+const createTweetPayload = {
+  data: { create_tweet: { tweet_results: { result: { rest_id: "9" } } } },
+};
+
+const mutationCases: MutationCase[] = [
+  { name: "like", operation: "FavoriteTweet", payload: { data: {} }, call: (c) => c.like("1") },
+  {
+    name: "unlike",
+    operation: "UnfavoriteTweet",
+    payload: { data: {} },
+    call: (c) => c.unlike("1"),
+  },
+  {
+    name: "retweet",
+    operation: "CreateRetweet",
+    payload: { data: {} },
+    call: (c) => c.retweet("1"),
+  },
+  {
+    name: "unretweet",
+    operation: "DeleteRetweet",
+    payload: { data: {} },
+    call: (c) => c.unretweet("1"),
+  },
+  {
+    name: "bookmark",
+    operation: "CreateBookmark",
+    payload: { data: {} },
+    call: (c) => c.bookmark("1"),
+  },
+  {
+    name: "unbookmark",
+    operation: "DeleteBookmark",
+    payload: { data: {} },
+    call: (c) => c.unbookmark("1"),
+  },
+  {
+    name: "tweet",
+    operation: "CreateTweet",
+    payload: createTweetPayload,
+    call: (c) => c.tweet("hi"),
+  },
+  {
+    name: "reply",
+    operation: "CreateTweet",
+    payload: createTweetPayload,
+    call: (c) => c.reply("hi", "1"),
+  },
+];
+
+const MutationBodySchema = z.object({ queryId: z.string() });
+
+const GENERIC_GRAPHQL_URL = "https://x.com/i/api/graphql";
+
+/**
+ * A request as the mutation tests log it: the query ID an operation-URL request
+ * carries in both its URL and its body, `generic:<body query ID>` for the generic
+ * GraphQL URL, and a mismatch or an unexpected URL spelled out so it fails the
+ * log assertions.
+ */
+function mutationRequestOf(input: string | URL | Request, init?: RequestInit): string {
+  const url = urlOf(input);
+  const body = typeof init?.body === "string" ? init.body : "";
+  const { queryId: bodyQueryId } = MutationBodySchema.parse(JSON.parse(body));
+  if (url === GENERIC_GRAPHQL_URL) {
+    return `generic:${bodyQueryId}`;
+  }
+  const urlQueryId = graphqlQueryIdOf(url);
+  if (urlQueryId === undefined) {
+    return `unexpected:${url}`;
+  }
+  return urlQueryId === bodyQueryId ? urlQueryId : `url:${urlQueryId} body:${bodyQueryId}`;
+}
+
+/** Non-404 answers from the operation URL: none of them asks for a refresh. */
+const answeredMutationCases = mutationCases.flatMap((mutation) =>
+  [200, 400, 403, 500].map((status) => ({ ...mutation, status })),
+);
+
+describe("single-query-ID mutation refresh on 404", () => {
+  it.each(mutationCases)(
+    "$name retries its operation URL with a refreshed query ID after a 404",
+    async ({ operation, payload, call }) => {
+      const log: string[] = [];
+      mockFetch(async (input, init) => {
+        const request = mutationRequestOf(input, init);
+        log.push(request);
+        if (request !== PRIMARY_QUERY_ID) {
+          expect(urlOf(input)).toContain(`/${REFRESHED_QUERY_ID}/${operation}`);
+          return Response.json(payload);
+        }
+        return new Response("Not found", { status: 404 });
+      });
+      const client = clientWithRefreshableQueryIds(log);
+
+      const result = await call(client);
+
+      expect(result.success).toBe(true);
+      expect(log).toEqual([PRIMARY_QUERY_ID, REFRESH, REFRESHED_QUERY_ID]);
+    },
+  );
+
+  it.each(mutationCases)(
+    "$name posts the refreshed query ID to the generic GraphQL URL when the operation URL still 404s",
+    async ({ payload, call }) => {
+      const log: string[] = [];
+      mockFetch(async (input, init) => {
+        const request = mutationRequestOf(input, init);
+        log.push(request);
+        return request.startsWith("generic:")
+          ? Response.json(payload)
+          : new Response("Not found", { status: 404 });
+      });
+      const client = clientWithRefreshableQueryIds(log);
+
+      const result = await call(client);
+
+      expect(result.success).toBe(true);
+      expect(log).toEqual([
+        PRIMARY_QUERY_ID,
+        REFRESH,
+        REFRESHED_QUERY_ID,
+        `generic:${REFRESHED_QUERY_ID}`,
+      ]);
+    },
+  );
+
+  it.each(answeredMutationCases)(
+    "$name sends one request and no refresh when the operation URL answers $status",
+    async ({ payload, status, call }) => {
+      const log: string[] = [];
+      mockFetch(async (input, init) => {
+        log.push(mutationRequestOf(input, init));
+        return status === 200 ? Response.json(payload) : new Response("failure", { status });
+      });
+      const client = clientWithRefreshableQueryIds(log);
+
+      const result = await call(client);
+
+      expect(result.success).toBe(status === 200);
+      expect(log).toEqual([PRIMARY_QUERY_ID]);
+    },
+  );
 });

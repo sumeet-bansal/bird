@@ -5,6 +5,7 @@ import type {
   TwitterClientBase,
 } from "./twitter-client-base.js";
 import {
+  failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
@@ -213,26 +214,13 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
         return settleQueryIdAttempt(sequence, "Unknown error fetching search results");
       };
 
-      const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {
-        const firstAttempt = await fetchPage(pageCount, pageCursor);
-        if (firstAttempt.success) {
-          return firstAttempt;
-        }
-        if (firstAttempt.had404) {
-          await this.refreshQueryIds();
-          const secondAttempt = await fetchPage(pageCount, pageCursor);
-          if (secondAttempt.success) {
-            return secondAttempt;
-          }
-          return { success: false as const, error: secondAttempt.error };
-        }
-        return { success: false as const, error: firstAttempt.error };
-      };
-
       const unlimited = limit === Number.POSITIVE_INFINITY;
       while (tweets.length < limit) {
         const pageCount = unlimited ? pageSize : Math.min(pageSize, limit - tweets.length);
-        const page = await fetchWithRefresh(pageCount, cursor);
+        const { result: page } = await this.withRefreshedQueryIdsOn404(
+          () => fetchPage(pageCount, cursor),
+          failedWith404,
+        );
         if (!page.success) {
           return { success: false, error: page.error };
         }

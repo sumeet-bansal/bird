@@ -1,9 +1,5 @@
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
-import {
-  TWITTER_API_BASE,
-  TWITTER_GRAPHQL_POST_URL,
-  TWITTER_STATUS_UPDATE_URL,
-} from "./twitter-client-constants.js";
+import { TWITTER_STATUS_UPDATE_URL } from "./twitter-client-constants.js";
 import { buildTweetCreateFeatures } from "./twitter-client-features.js";
 import type { CreateTweetResponse, TweetResult } from "./twitter-client-types.js";
 
@@ -63,64 +59,13 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
       features: Record<string, boolean>,
     ): Promise<TweetResult> {
       await this.ensureClientUserId();
-      let queryId = await this.getQueryId("CreateTweet");
-      let urlWithOperation = `${TWITTER_API_BASE}/${queryId}/CreateTweet`;
-
-      const buildBody = () => JSON.stringify({ variables, features, queryId });
-      let body = buildBody();
+      const buildBody = (queryId: string) => JSON.stringify({ variables, features, queryId });
 
       try {
-        const headers = { ...this.getHeaders(), referer: "https://x.com/compose/post" };
-        let response = await this.fetchWithTimeout(urlWithOperation, {
-          method: "POST",
-          headers,
-          body,
-        });
-
-        // Twitter increasingly prefers POST to /i/api/graphql with queryId in the payload.
-        // If the operation URL 404s, retry the generic endpoint.
-        if (response.status === 404) {
-          await this.refreshQueryIds();
-          queryId = await this.getQueryId("CreateTweet");
-          urlWithOperation = `${TWITTER_API_BASE}/${queryId}/CreateTweet`;
-          body = buildBody();
-
-          response = await this.fetchWithTimeout(urlWithOperation, {
-            method: "POST",
-            headers: { ...this.getHeaders(), referer: "https://x.com/compose/post" },
-            body,
-          });
-
-          if (response.status === 404) {
-            const retry = await this.fetchWithTimeout(TWITTER_GRAPHQL_POST_URL, {
-              method: "POST",
-              headers: { ...this.getHeaders(), referer: "https://x.com/compose/post" },
-              body,
-            });
-
-            if (!retry.ok) {
-              const text = await retry.text();
-              return { success: false, error: `HTTP ${retry.status}: ${text.slice(0, 200)}` };
-            }
-
-            const data = (await retry.json()) as CreateTweetResponse;
-
-            if (data.errors && data.errors.length > 0) {
-              const fallback = await this.tryStatusUpdateFallback(data.errors, variables);
-              if (fallback) {
-                return fallback;
-              }
-              return { success: false, error: this.formatErrors(data.errors) };
-            }
-
-            const tweetId = data.data?.create_tweet?.tweet_results?.result?.rest_id;
-            if (tweetId) {
-              return { success: true, tweetId };
-            }
-
-            return { success: false, error: "Tweet created but no ID returned" };
-          }
-        }
+        const response = await this.postGraphqlMutation("CreateTweet", buildBody, () => ({
+          ...this.getHeaders(),
+          referer: "https://x.com/compose/post",
+        }));
 
         if (!response.ok) {
           const text = await response.text();

@@ -8,6 +8,7 @@ import type {
   TwitterClientBase,
 } from "./twitter-client-base.js";
 import {
+  failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
@@ -221,21 +222,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
           "Unknown error fetching owned lists",
         );
 
-      const firstAttempt = await tryOnce();
-      if (firstAttempt.success) {
-        return { success: true, lists: firstAttempt.lists };
+      const { result } = await this.withRefreshedQueryIdsOn404(tryOnce, failedWith404);
+      if (result.success) {
+        return { success: true, lists: result.lists };
       }
-
-      if (firstAttempt.had404) {
-        await this.refreshQueryIds();
-        const secondAttempt = await tryOnce();
-        if (secondAttempt.success) {
-          return { success: true, lists: secondAttempt.lists };
-        }
-        return { success: false, error: secondAttempt.error };
-      }
-
-      return { success: false, error: firstAttempt.error };
+      return { success: false, error: result.error };
     }
 
     /**
@@ -323,21 +314,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
           "Unknown error fetching list memberships",
         );
 
-      const firstAttempt = await tryOnce();
-      if (firstAttempt.success) {
-        return { success: true, lists: firstAttempt.lists };
+      const { result } = await this.withRefreshedQueryIdsOn404(tryOnce, failedWith404);
+      if (result.success) {
+        return { success: true, lists: result.lists };
       }
-
-      if (firstAttempt.had404) {
-        await this.refreshQueryIds();
-        const secondAttempt = await tryOnce();
-        if (secondAttempt.success) {
-          return { success: true, lists: secondAttempt.lists };
-        }
-        return { success: false, error: secondAttempt.error };
-      }
-
-      return { success: false, error: firstAttempt.error };
+      return { success: false, error: result.error };
     }
 
     /**
@@ -460,26 +441,13 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
         return settleQueryIdAttempt(sequence, "Unknown error fetching list timeline");
       };
 
-      const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {
-        const firstAttempt = await fetchPage(pageCount, pageCursor);
-        if (firstAttempt.success) {
-          return firstAttempt;
-        }
-        if (firstAttempt.had404) {
-          await this.refreshQueryIds();
-          const secondAttempt = await fetchPage(pageCount, pageCursor);
-          if (secondAttempt.success) {
-            return secondAttempt;
-          }
-          return { success: false as const, error: secondAttempt.error };
-        }
-        return { success: false as const, error: firstAttempt.error };
-      };
-
       const unlimited = limit === Number.POSITIVE_INFINITY;
       while (tweets.length < limit) {
         const pageCount = unlimited ? pageSize : Math.min(pageSize, limit - tweets.length);
-        const page = await fetchWithRefresh(pageCount, cursor);
+        const { result: page } = await this.withRefreshedQueryIdsOn404(
+          () => fetchPage(pageCount, cursor),
+          failedWith404,
+        );
         if (!page.success) {
           return { success: false, error: page.error };
         }

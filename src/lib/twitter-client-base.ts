@@ -6,6 +6,8 @@ import {
   type OperationName,
   QUERY_IDS,
   TARGET_QUERY_ID_OPERATIONS,
+  TWITTER_API_BASE,
+  TWITTER_GRAPHQL_POST_URL,
 } from "./twitter-client-constants.js";
 import type { CurrentUserResult, TwitterClientOptions } from "./twitter-client-types.js";
 import { normalizeQuoteDepth } from "./twitter-client-utils.js";
@@ -146,6 +148,11 @@ export type QueryIdAttemptResult<T extends object> =
   | ({ success: true; had404: boolean } & T)
   | { success: false; error: string; had404: boolean };
 
+/** The refresh trigger for a candidate-list attempt: it failed after some candidate answered 404. */
+export function failedWith404(attempt: { success: boolean; had404?: boolean }): boolean {
+  return !attempt.success && attempt.had404 === true;
+}
+
 /** An exhausted sequence fails with its last error, or `unknownError` when none was recorded. */
 export function settleQueryIdAttempt<T extends object>(
   sequence: QueryIdSequenceResult<QueryIdAttemptResult<T>>,
@@ -224,16 +231,54 @@ export abstract class TwitterClientBase {
     }
   }
 
-  protected async withRefreshedQueryIdsOn404<T extends { success: boolean; had404?: boolean }>(
+  /**
+   * Run `attempt`; when `hit404` says its result met a 404, refresh the query
+   * IDs once and run it again. `refreshed` tells which attempt `result` is.
+   */
+  protected async withRefreshedQueryIdsOn404<T>(
     attempt: () => Promise<T>,
+    hit404: (result: T) => boolean,
   ): Promise<{ result: T; refreshed: boolean }> {
     const firstAttempt = await attempt();
-    if (firstAttempt.success || !firstAttempt.had404) {
+    if (!hit404(firstAttempt)) {
       return { result: firstAttempt, refreshed: false };
     }
     await this.refreshQueryIds();
     const secondAttempt = await attempt();
     return { result: secondAttempt, refreshed: true };
+  }
+
+  /**
+   * POST a mutation that has one query ID: to its operation URL, there again
+   * with a refreshed query ID when that answers 404, and to the generic GraphQL
+   * URL with the same body when the refreshed ID answers 404 too. Returns the
+   * last response.
+   */
+  protected async postGraphqlMutation(
+    operationName: OperationName,
+    buildBody: (queryId: string) => string,
+    buildHeaders: () => Record<string, string>,
+  ): Promise<Response> {
+    const { result } = await this.withRefreshedQueryIdsOn404(
+      async () => {
+        const queryId = await this.getQueryId(operationName);
+        const body = buildBody(queryId);
+        const response = await this.fetchWithTimeout(
+          `${TWITTER_API_BASE}/${queryId}/${operationName}`,
+          { method: "POST", headers: buildHeaders(), body },
+        );
+        return { response, body };
+      },
+      ({ response }) => response.status === 404,
+    );
+    if (result.response.status !== 404) {
+      return result.response;
+    }
+    return this.fetchWithTimeout(TWITTER_GRAPHQL_POST_URL, {
+      method: "POST",
+      headers: buildHeaders(),
+      body: result.body,
+    });
   }
 
   /**

@@ -1,5 +1,4 @@
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
-import { TWITTER_API_BASE, TWITTER_GRAPHQL_POST_URL } from "./twitter-client-constants.js";
 import type { BookmarkMutationResult } from "./twitter-client-types.js";
 
 export interface TwitterClientBookmarkMethods {
@@ -13,15 +12,11 @@ export function withBookmarks<TBase extends AbstractConstructor<TwitterClientBas
     async unbookmark(tweetId: string): Promise<BookmarkMutationResult> {
       // TODO: verify if DeleteBookmark requires client user ID or additional payload fields; add ensureClientUserId() if needed (needs live API test).
       const variables = { tweet_id: tweetId };
-      let queryId = await this.getQueryId("DeleteBookmark");
-      let urlWithOperation = `${TWITTER_API_BASE}/${queryId}/DeleteBookmark`;
-
-      const buildBody = () => JSON.stringify({ variables, queryId });
+      const buildBody = (queryId: string) => JSON.stringify({ variables, queryId });
       const buildHeaders = () => ({
         ...this.getHeaders(),
         referer: `https://x.com/i/status/${tweetId}`,
       });
-      let body = buildBody();
 
       const parseResponse = async (response: Response): Promise<BookmarkMutationResult> => {
         if (!response.ok) {
@@ -38,36 +33,9 @@ export function withBookmarks<TBase extends AbstractConstructor<TwitterClientBas
       };
 
       try {
-        let response = await this.fetchWithTimeout(urlWithOperation, {
-          method: "POST",
-          headers: buildHeaders(),
-          body,
-        });
-
-        if (response.status === 404) {
-          await this.refreshQueryIds();
-          queryId = await this.getQueryId("DeleteBookmark");
-          urlWithOperation = `${TWITTER_API_BASE}/${queryId}/DeleteBookmark`;
-          body = buildBody();
-
-          response = await this.fetchWithTimeout(urlWithOperation, {
-            method: "POST",
-            headers: buildHeaders(),
-            body,
-          });
-
-          if (response.status === 404) {
-            const retry = await this.fetchWithTimeout(TWITTER_GRAPHQL_POST_URL, {
-              method: "POST",
-              headers: buildHeaders(),
-              body,
-            });
-
-            return parseResponse(retry);
-          }
-        }
-
-        return parseResponse(response);
+        return parseResponse(
+          await this.postGraphqlMutation("DeleteBookmark", buildBody, buildHeaders),
+        );
       } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : String(error) };
       }

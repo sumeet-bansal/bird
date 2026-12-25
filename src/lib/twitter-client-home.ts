@@ -5,6 +5,7 @@ import type {
   TwitterClientBase,
 } from "./twitter-client-base.js";
 import {
+  failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
@@ -165,25 +166,12 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
         return settleQueryIdAttempt(sequence, "Unknown error fetching home timeline");
       };
 
-      const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {
-        const firstAttempt = await fetchPage(pageCount, pageCursor);
-        if (firstAttempt.success) {
-          return firstAttempt;
-        }
-        if (firstAttempt.had404) {
-          await this.refreshQueryIds();
-          const secondAttempt = await fetchPage(pageCount, pageCursor);
-          if (secondAttempt.success) {
-            return secondAttempt;
-          }
-          return { success: false as const, error: secondAttempt.error };
-        }
-        return { success: false as const, error: firstAttempt.error };
-      };
-
       while (tweets.length < count) {
         const pageCount = Math.min(pageSize, count - tweets.length);
-        const page = await fetchWithRefresh(pageCount, cursor);
+        const { result: page } = await this.withRefreshedQueryIdsOn404(
+          () => fetchPage(pageCount, cursor),
+          failedWith404,
+        );
         if (!page.success) {
           return { success: false, error: page.error };
         }
