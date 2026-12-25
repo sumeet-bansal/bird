@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { parseTweetsFromInstructions } from "../src/lib/timeline-instructions.js";
+import { mapTweetResult } from "../src/lib/tweet-mapping.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { mapTweetResult, parseTweetsFromInstructions } from "../src/lib/twitter-client-utils.js";
 import {
   asFetch,
   asGraphqlResponse,

@@ -1,12 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
 import type { Command } from "commander";
-import JSON5 from "json5";
 import kleur from "kleur";
-import { z } from "zod";
-import { CookieSource, DEFAULT_COOKIE_SOURCES, resolveCredentials } from "../lib/cookies.js";
-import { validate } from "../lib/decode.js";
+import { type CookieSource, DEFAULT_COOKIE_SOURCES, resolveCredentials } from "../lib/cookies.js";
 import { extractTweetId } from "../lib/extract-tweet-id.js";
 import {
   hyperlink,
@@ -19,49 +14,14 @@ import {
   statusPrefix,
 } from "../lib/output.js";
 import type { TweetData } from "../lib/twitter-client.js";
-
-const CookieSourceSchema = z.enum(CookieSource);
-
-/** A number of milliseconds or a count, which the resolvers also accept as a numeric string. */
-const ConfigNumberSchema = z.union([z.number(), z.string()]);
-
-/**
- * `~/.config/bird/config.json5` and `./.birdrc.json5`, per README "Credentials and config". Every
- * field is optional and keys it doesn't name are ignored. Cookie-source names are normalized and
- * checked where credentials resolve, as `--cookie-source` values are.
- */
-const BirdConfigSchema = z.object({
-  chromeProfile: z.string().optional(),
-  chromeProfileDir: z.string().optional(),
-  firefoxProfile: z.string().optional(),
-  cookieSource: z.union([z.string(), z.array(z.unknown())]).optional(),
-  cookieTimeoutMs: ConfigNumberSchema.optional(),
-  timeoutMs: ConfigNumberSchema.optional(),
-  quoteDepth: ConfigNumberSchema.optional(),
-});
-
-type BirdConfig = z.output<typeof BirdConfigSchema>;
-
-const configFieldSchemas = new Map<string, z.ZodType>(Object.entries(BirdConfigSchema.shape));
-
-/** A JSON5 object, as each config file must hold; its fields are checked once the files merge. */
-const JsonObjectSchema = z.record(z.string(), z.unknown());
-
-/**
- * The config the merged files hold. A field of the wrong type costs only itself and is ignored;
- * since files merge first, a local field still masks the global one, whatever its type.
- */
-function decodeConfig(merged: Record<string, unknown>): BirdConfig {
-  const wellTyped = Object.fromEntries(
-    Object.entries(merged).filter(
-      ([key, field]) => configFieldSchemas.get(key)?.safeParse(field).success ?? true,
-    ),
-  );
-  const config = validate(BirdConfigSchema, wellTyped);
-  return config.success ? config.data : {};
-}
-
-export type MediaSpec = { path: string; alt?: string; mime: string; buffer: Buffer };
+import {
+  type BirdConfig,
+  loadConfig,
+  resolveCookieSourceOrder,
+  resolveQuoteDepth,
+  resolveTimeoutMs,
+} from "./config.js";
+import { loadMedia, type MediaSpec } from "./media.js";
 
 export type CliContext = {
   isTty: boolean;
@@ -103,114 +63,6 @@ export type CliContext = {
   ) => void;
   extractTweetId: (tweetIdOrUrl: string) => string;
 };
-
-function parseCookieSource(value: string): CookieSource {
-  const parsed = CookieSourceSchema.safeParse(value.trim().toLowerCase());
-  if (parsed.success) {
-    return parsed.data;
-  }
-  throw new Error(
-    `Invalid --cookie-source "${value}". Allowed: ${Object.values(CookieSource).join(", ")}.`,
-  );
-}
-
-export const collectCookieSource = (
-  value: string,
-  previous: CookieSource[] = [],
-): CookieSource[] => [...previous, parseCookieSource(value)];
-
-function resolveCookieSourceOrder(input: BirdConfig["cookieSource"]): CookieSource[] | undefined {
-  if (input === undefined) {
-    return undefined;
-  }
-  if (typeof input === "string") {
-    return [parseCookieSource(input)];
-  }
-  const sources = input
-    .filter((entry): entry is string => typeof entry === "string")
-    .map((entry) => parseCookieSource(entry));
-  return sources.length > 0 ? sources : undefined;
-}
-
-function resolveTimeoutMs(
-  ...values: Array<string | number | undefined | null>
-): number | undefined {
-  for (const value of values) {
-    if (value === undefined || value === null || value === "") {
-      continue;
-    }
-    const parsed = typeof value === "number" ? value : Number(value);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed;
-    }
-  }
-  return undefined;
-}
-
-function resolveQuoteDepth(
-  ...values: Array<string | number | undefined | null>
-): number | undefined {
-  for (const value of values) {
-    if (value === undefined || value === null || value === "") {
-      continue;
-    }
-    const parsed = typeof value === "number" ? value : Number.parseInt(value, 10);
-    if (Number.isFinite(parsed) && parsed >= 0) {
-      return Math.floor(parsed);
-    }
-  }
-  return undefined;
-}
-
-function detectMime(path: string): string | null {
-  const ext = path.toLowerCase();
-  if (ext.endsWith(".jpg") || ext.endsWith(".jpeg")) {
-    return "image/jpeg";
-  }
-  if (ext.endsWith(".png")) {
-    return "image/png";
-  }
-  if (ext.endsWith(".webp")) {
-    return "image/webp";
-  }
-  if (ext.endsWith(".gif")) {
-    return "image/gif";
-  }
-  if (ext.endsWith(".mp4") || ext.endsWith(".m4v")) {
-    return "video/mp4";
-  }
-  if (ext.endsWith(".mov")) {
-    return "video/quicktime";
-  }
-  return null;
-}
-
-/** A config file's top-level fields; a file whose top level is not an object holds none. */
-function readConfigFile(path: string, warn: (message: string) => void): Record<string, unknown> {
-  if (!existsSync(path)) {
-    return {};
-  }
-  try {
-    const raw = readFileSync(path, "utf8");
-    const fields = validate(JsonObjectSchema, JSON5.parse(raw));
-    return fields.success ? fields.data : {};
-  } catch (error) {
-    warn(
-      `Failed to parse config at ${path}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return {};
-  }
-}
-
-function loadConfig(home: string, warn: (message: string) => void): BirdConfig {
-  const globalPath = join(home, ".config", "bird", "config.json5");
-  const localPath = join(process.cwd(), ".birdrc.json5");
-
-  return decodeConfig({
-    ...readConfigFile(globalPath, warn),
-    ...readConfigFile(localPath, warn),
-  });
-}
 
 type CredentialsOptions = {
   authToken?: string;
@@ -342,34 +194,6 @@ export function createCliContext(
       firefoxProfile: opts.firefoxProfile || config.firefoxProfile,
       cookieTimeoutMs: resolveCookieTimeoutFromOptions(opts),
     });
-  }
-
-  function loadMedia(opts: { media: string[]; alts: string[] }): MediaSpec[] {
-    if (opts.media.length === 0) {
-      return [];
-    }
-    const specs = opts.media.map((path, index): MediaSpec => {
-      const mime = detectMime(path);
-      if (!mime) {
-        throw new Error(
-          `Unsupported media type for ${path}. Supported: jpg, jpeg, png, webp, gif, mp4, mov`,
-        );
-      }
-      const buffer = readFileSync(path);
-      return { path, mime, buffer, alt: opts.alts[index] };
-    });
-
-    const videoCount = specs.filter((m) => m.mime.startsWith("video/")).length;
-    if (videoCount > 1) {
-      throw new Error("Only one video can be attached");
-    }
-    if (videoCount === 1 && specs.length > 1) {
-      throw new Error("Video cannot be combined with other media");
-    }
-    if (specs.length > 4) {
-      throw new Error("Maximum 4 media attachments");
-    }
-    return specs;
   }
 
   function printTweets(

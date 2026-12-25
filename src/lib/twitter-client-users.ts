@@ -1,17 +1,17 @@
 import { decodeResponse } from "./decode.js";
-import type {
-  AbstractConstructor,
-  Mixin,
-  QueryIdAttemptResult,
-  TwitterClientBase,
-} from "./twitter-client-base.js";
+import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
   failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
-  truncateErrorBody,
   tryQueryIdCandidates,
-} from "./twitter-client-base.js";
+} from "./query-id-sequence.js";
+import {
+  extractCursorFromInstructions,
+  parseUsersFromInstructions,
+} from "./timeline-instructions.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { truncateErrorBody } from "./twitter-client-base.js";
 import {
   SETTINGS_NAME_REGEX,
   SETTINGS_SCREEN_NAME_REGEX,
@@ -20,10 +20,6 @@ import {
 } from "./twitter-client-constants.js";
 import { buildFollowingFeatures } from "./twitter-client-features.js";
 import type { CurrentUserResult, FollowingResult, TwitterUser } from "./twitter-client-types.js";
-import {
-  extractCursorFromInstructions,
-  parseUsersFromInstructions,
-} from "./twitter-client-utils.js";
 import {
   CurrentUserResponseSchema,
   FollowListResponseSchema,

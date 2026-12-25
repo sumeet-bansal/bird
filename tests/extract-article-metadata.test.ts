@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { extractArticleMetadata } from "../src/lib/tweet-text.js";
 import type { GraphqlTweetResult } from "../src/lib/twitter-client-types.js";
-import { extractArticleMetadata } from "../src/lib/twitter-client-utils.js";
 
 describe("extractArticleMetadata", () => {
   it("returns undefined when no result", () => {

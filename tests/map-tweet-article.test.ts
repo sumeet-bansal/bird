@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { mapTweetResult } from "../src/lib/tweet-mapping.js";
 import type { GraphqlTweetResult } from "../src/lib/twitter-client-types.js";
-import { mapTweetResult } from "../src/lib/twitter-client-utils.js";
 
 describe("mapTweetResult article", () => {
   const makeUserResult = () => ({

@@ -1,10 +1,10 @@
+import { CONSERVATIVE_RETRY_DELAY_MS, parseRetryAt } from "./retry-at.js";
 import { sleep } from "./sleep.js";
 import type {
   BeforeAttemptDecision,
   BeforeAttemptGate,
   CapturedResponse,
 } from "./twitter-client-page-request.js";
-import { CONSERVATIVE_RETRY_DELAY_MS, parseRetryAt } from "./twitter-client-page-request.js";
 
 export type CaptureGateOptions = {
   maxAttempts: number;

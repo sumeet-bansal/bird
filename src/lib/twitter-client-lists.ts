@@ -9,19 +9,18 @@ import {
   TimelineInstructionSchema,
 } from "./graphql-schemas.js";
 import { appendUnique } from "./paginate-cursor.js";
-import type {
-  AbstractConstructor,
-  Mixin,
-  QueryIdAttemptResult,
-  QueryIdCandidateOutcome,
-  TwitterClientBase,
-} from "./twitter-client-base.js";
+import type { QueryIdAttemptResult, QueryIdCandidateOutcome } from "./query-id-sequence.js";
 import {
   failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
-} from "./twitter-client-base.js";
+} from "./query-id-sequence.js";
+import {
+  extractCursorFromInstructions,
+  parseTweetsFromInstructions,
+} from "./timeline-instructions.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildListsFeatures } from "./twitter-client-features.js";
 import type {
@@ -29,10 +28,6 @@ import type {
   TimelinePaginationOptions,
 } from "./twitter-client-timelines.js";
 import type { ListsResult, SearchResult, TweetData, TwitterList } from "./twitter-client-types.js";
-import {
-  extractCursorFromInstructions,
-  parseTweetsFromInstructions,
-} from "./twitter-client-utils.js";
 
 export interface TwitterClientListMethods {
   getOwnedLists(count?: number): Promise<ListsResult>;

@@ -8,7 +8,7 @@ import {
   queryIdCandidates,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
-} from "../src/lib/twitter-client-base.js";
+} from "../src/lib/query-id-sequence.js";
 
 type Reply = { status: number } | { throws: string };
 

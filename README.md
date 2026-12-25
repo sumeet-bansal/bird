@@ -114,7 +114,7 @@ flowchart LR
   Client --> Fetch["fetchWithTimeout"]
   Fetch --> X["x.com GraphQL / v1.1"]
   Fetch --> Archive["response archive"]
-  Client --> Parse["twitter-client-utils: mapTweetResult, parseTweetsFromInstructions"]
+  Client --> Parse["tweet-mapping, timeline-instructions: mapTweetResult, parseTweetsFromInstructions"]
   Cmds --> Out["src/lib/output.ts"]
   Cmds --> Capture["capture-page: capture files + manifest"]
 ```

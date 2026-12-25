@@ -16,7 +16,8 @@ import { registerUnbookmarkCommand } from "../commands/unbookmark.js";
 import { registerUserTweetsCommand } from "../commands/user-tweets.js";
 import { registerUserCommands } from "../commands/users.js";
 import { getCliVersion } from "../lib/version.js";
-import { type CliContext, collectCookieSource } from "./shared.js";
+import { collectCookieSource } from "./config.js";
+import type { CliContext } from "./shared.js";
 
 export const KNOWN_COMMANDS = new Set([
   "tweet",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { extractMedia } from "../src/lib/tweet-media.js";
 import type { GraphqlTweetResult } from "../src/lib/twitter-client-types.js";
-import { extractMedia } from "../src/lib/twitter-client-utils.js";
 
 describe("extractMedia", () => {
   it("returns undefined when no legacy data", () => {

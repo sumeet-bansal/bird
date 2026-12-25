@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
+import { extractArticleText } from "../src/lib/tweet-text.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { extractArticleText } from "../src/lib/twitter-client-utils.js";
 import { asFetch, privateClient } from "./twitter-client-fixtures.js";
 
 const validCookies = {

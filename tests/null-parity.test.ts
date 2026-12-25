@@ -2,11 +2,11 @@ import { afterEach, describe, expect, it, vi } from "bun:test";
 import { z } from "zod";
 import { decodeValue } from "../src/lib/decode.js";
 import { TimelineInstructionSchema } from "../src/lib/graphql-schemas.js";
-import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   parseTweetsFromInstructions,
   parseUsersFromInstructions,
-} from "../src/lib/twitter-client-utils.js";
+} from "../src/lib/timeline-instructions.js";
+import { TwitterClient } from "../src/lib/twitter-client.js";
 import { validCookies } from "./twitter-client-fixtures.js";
 
 /**

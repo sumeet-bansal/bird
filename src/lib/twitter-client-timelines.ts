@@ -1,44 +1,42 @@
+import {
+  buildBookmarksPageVariables,
+  buildLikesPageVariables,
+  resolveBookmarksQueryIds,
+  resolveLikesQueryIds,
+} from "./capture-page-requests.js";
 import { DecodeError, decodeResponse, decodeValue } from "./decode.js";
 import { appendUnique } from "./paginate-cursor.js";
-import { sleep } from "./sleep.js";
-import {
-  BookmarkFolderTimelineResponseSchema,
-  BookmarksResponseSchema,
-  type LikesResponse,
-  LikesResponseSchema,
-} from "./timeline-response-schemas.js";
-import type {
-  AbstractConstructor,
-  Mixin,
-  QueryIdAttemptResult,
-  TwitterClientBase,
-} from "./twitter-client-base.js";
+import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
   failedWith404,
   finishCandidate,
   nextCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
-} from "./twitter-client-base.js";
+} from "./query-id-sequence.js";
+import { sleep } from "./sleep.js";
+import {
+  extractCursorFromInstructions,
+  parseTweetsFromInstructions,
+} from "./timeline-instructions.js";
+import {
+  BookmarkFolderTimelineResponseSchema,
+  BookmarksResponseSchema,
+  type LikesResponse,
+  LikesResponseSchema,
+} from "./timeline-response-schemas.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildBookmarksFeatures, buildLikesFeatures } from "./twitter-client-features.js";
 import type { PageResult, RawPageHooks } from "./twitter-client-page-request.js";
 import {
-  buildBookmarksPageVariables,
-  buildLikesPageVariables,
   captureGraphqlPage,
   CaptureOperation,
   CaptureOutcome,
   isOkOutcome,
   pageResultWithoutTransport,
-  resolveBookmarksQueryIds,
-  resolveLikesQueryIds,
 } from "./twitter-client-page-request.js";
 import type { SearchResult, TweetData } from "./twitter-client-types.js";
-import {
-  extractCursorFromInstructions,
-  parseTweetsFromInstructions,
-} from "./twitter-client-utils.js";
 
 /**
  * Decodes the parsed body of a Likes page the capture path accepted. A body that fails the schema

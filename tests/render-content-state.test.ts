@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { renderContentState } from "../src/lib/twitter-client-utils.js";
+import { renderContentState } from "../src/lib/content-state.js";
 
 describe("renderContentState", () => {
   it("returns undefined for undefined input", () => {

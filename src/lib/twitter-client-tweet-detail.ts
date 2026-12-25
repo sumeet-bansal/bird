@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  buildTweetDetailPageFeatures,
+  buildTweetDetailPageFieldToggles,
+  buildTweetDetailPageVariables,
+} from "./capture-page-requests.js";
 import { DecodeError, decodeResponse, decodeValue } from "./decode.js";
 import {
   GraphqlErrorsEnvelopeSchema,
@@ -7,14 +12,18 @@ import {
 } from "./graphql-schemas.js";
 import { paginateCursor } from "./paginate-cursor.js";
 import { sortByCreatedAt } from "./thread-filters.js";
+import {
+  extractCursorFromInstructions,
+  findTweetInInstructions,
+  parseTweetsFromInstructions,
+} from "./timeline-instructions.js";
+import { mapTweetResult } from "./tweet-mapping.js";
+import { extractArticleText, firstText } from "./tweet-text.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildArticleFeatures, buildArticleFieldToggles } from "./twitter-client-features.js";
 import type { PageResult, RawPageHooks } from "./twitter-client-page-request.js";
 import {
-  buildTweetDetailPageFeatures,
-  buildTweetDetailPageFieldToggles,
-  buildTweetDetailPageVariables,
   captureGraphqlPage,
   CaptureOperation,
   CaptureOutcome,
@@ -22,14 +31,6 @@ import {
   pageResultWithoutTransport,
 } from "./twitter-client-page-request.js";
 import type { GetTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
-import {
-  extractArticleText,
-  extractCursorFromInstructions,
-  findTweetInInstructions,
-  firstText,
-  mapTweetResult,
-  parseTweetsFromInstructions,
-} from "./twitter-client-utils.js";
 
 /** A TweetDetail response: the focal tweet and the conversation timeline, beside any GraphQL errors. */
 export const TweetDetailResponseSchema = GraphqlErrorsEnvelopeSchema.extend({

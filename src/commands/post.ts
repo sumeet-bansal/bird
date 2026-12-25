@@ -1,5 +1,6 @@
 import type { Command } from "commander";
-import type { CliContext, MediaSpec } from "../cli/shared.js";
+import type { MediaSpec } from "../cli/media.js";
+import type { CliContext } from "../cli/shared.js";
 import { formatTweetUrlLine, LabelKind, StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 

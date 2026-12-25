@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { uniq } from "es-toolkit";
+import { conservativeRetryAt, parseRetryAt, retryAtIso } from "./retry-at.js";
 import { addFeatureOverrides } from "./runtime-features.js";
 import { parseMissingFeatureFlags, truncateErrorBody } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
-import { buildArticleFieldToggles, buildTweetDetailFeatures } from "./twitter-client-features.js";
 
 export const CAPTURE_SCHEMA_VERSION = 1;
-export const CONSERVATIVE_RETRY_DELAY_MS = 60_000;
 
 /** The GraphQL operation a capture reads; the values are the `operation` field on the wire. */
 export enum CaptureOperation {
@@ -141,98 +139,6 @@ type AttemptErrorResult = {
 
 type AttemptResult = AttemptHttpResult | AttemptPausedResult | AttemptErrorResult;
 
-const LIKES_FALLBACK_QUERY_ID = "JR2gceKucIKcVNB_9JkhsA";
-const BOOKMARKS_FALLBACK_QUERY_IDS = ["RV1g3b8n_SGOHwkqKYSCFw", "tmd4ifV8RHltzn8ymGg1aw"] as const;
-const WHOLE_NON_NEGATIVE_INTEGER_PATTERN = /^\d+$/;
-const HTTP_IMF_FIXDATE_PATTERN =
-  /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/;
-
-export function buildLikesPageVariables(
-  userId: string,
-  count: number,
-  cursor?: string,
-): Record<string, unknown> {
-  return {
-    userId,
-    count,
-    includePromotedContent: false,
-    withClientEventToken: false,
-    withBirdwatchNotes: false,
-    withVoice: true,
-    ...(cursor ? { cursor } : {}),
-  };
-}
-
-export function buildBookmarksPageVariables(
-  count: number,
-  cursor?: string,
-): Record<string, unknown> {
-  return {
-    count,
-    includePromotedContent: false,
-    withDownvotePerspective: false,
-    withReactionsMetadata: false,
-    withReactionsPerspective: false,
-    ...(cursor ? { cursor } : {}),
-  };
-}
-
-export function buildTweetDetailPageVariables(
-  tweetId: string,
-  cursor?: string,
-): Record<string, unknown> {
-  return {
-    focalTweetId: tweetId,
-    with_rux_injections: false,
-    rankingMode: "Relevance",
-    includePromotedContent: true,
-    withCommunity: true,
-    withQuickPromoteEligibilityTweetFields: true,
-    withBirdwatchNotes: true,
-    withVoice: true,
-    ...(cursor ? { cursor } : {}),
-  };
-}
-
-export function buildTweetDetailPageFeatures(): Record<string, boolean> {
-  return {
-    ...buildTweetDetailFeatures(),
-    articles_preview_enabled: true,
-    articles_rest_api_enabled: true,
-    responsive_web_graphql_skip_user_profile_image_extensions_enabled: false,
-    creator_subscriptions_tweet_preview_api_enabled: true,
-    graphql_is_translatable_rweb_tweet_is_translatable_enabled: true,
-    view_counts_everywhere_api_enabled: true,
-    longform_notetweets_consumption_enabled: true,
-    responsive_web_twitter_article_tweet_consumption_enabled: true,
-    freedom_of_speech_not_reach_fetch_enabled: true,
-    standardized_nudges_misinfo: true,
-    tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled: true,
-    rweb_video_timestamps_enabled: true,
-  };
-}
-
-export function buildTweetDetailPageFieldToggles(): Record<string, boolean> {
-  return {
-    ...buildArticleFieldToggles(),
-    withArticleRichContentState: true,
-  };
-}
-
-export async function resolveLikesQueryIds(
-  getQueryId: (name: "Likes") => Promise<string>,
-): Promise<string[]> {
-  const primary = await getQueryId("Likes");
-  return uniq([primary, LIKES_FALLBACK_QUERY_ID]);
-}
-
-export async function resolveBookmarksQueryIds(
-  getQueryId: (name: "Bookmarks") => Promise<string>,
-): Promise<string[]> {
-  const primary = await getQueryId("Bookmarks");
-  return uniq([primary, ...BOOKMARKS_FALLBACK_QUERY_IDS]);
-}
-
 export function pickCaptureHeaders(
   headers: Headers | Record<string, string> | undefined,
 ): Record<string, string> {
@@ -249,69 +155,6 @@ export function pickCaptureHeaders(
     }
   }
   return selected;
-}
-
-function parseWholeNonNegativeInteger(value: string): number | undefined {
-  if (!WHOLE_NON_NEGATIVE_INTEGER_PATTERN.test(value)) {
-    return undefined;
-  }
-  const parsed = Number(value);
-  if (!Number.isSafeInteger(parsed)) {
-    return undefined;
-  }
-  return parsed;
-}
-
-function representableDate(ms: number): Date | undefined {
-  const date = new Date(ms);
-  if (Number.isNaN(date.getTime())) {
-    return undefined;
-  }
-  return date;
-}
-
-function retryAtIso(date: Date, nowMs = Date.now()): string {
-  if (Number.isNaN(date.getTime())) {
-    return conservativeRetryAt(nowMs).toISOString();
-  }
-  return date.toISOString();
-}
-
-export function parseRetryAt(
-  headers: Record<string, string>,
-  nowMs = Date.now(),
-): Date | undefined {
-  const retryAfter = headers["retry-after"];
-  if (retryAfter) {
-    const trimmed = retryAfter.trim();
-    const deltaSeconds = parseWholeNonNegativeInteger(trimmed);
-    if (deltaSeconds !== undefined) {
-      return representableDate(nowMs + deltaSeconds * 1000) ?? conservativeRetryAt(nowMs);
-    }
-    if (HTTP_IMF_FIXDATE_PATTERN.test(trimmed)) {
-      const httpDate = representableDate(Date.parse(trimmed));
-      if (!httpDate || httpDate.getTime() <= nowMs) {
-        return conservativeRetryAt(nowMs);
-      }
-      return httpDate;
-    }
-  }
-
-  const reset = headers["x-rate-limit-reset"];
-  if (reset) {
-    const epoch = parseWholeNonNegativeInteger(reset.trim());
-    const resetDate = epoch === undefined ? undefined : representableDate(epoch * 1000);
-    if (!resetDate || resetDate.getTime() <= nowMs) {
-      return conservativeRetryAt(nowMs);
-    }
-    return resetDate;
-  }
-
-  return undefined;
-}
-
-function conservativeRetryAt(nowMs = Date.now()): Date {
-  return new Date(nowMs + CONSERVATIVE_RETRY_DELAY_MS);
 }
 
 function headerEntries(

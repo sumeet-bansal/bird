@@ -1,25 +1,21 @@
 import { decodeResponse } from "./decode.js";
 import { appendUnique } from "./paginate-cursor.js";
-import { UserTweetsResponseSchema } from "./timeline-response-schemas.js";
-import type {
-  AbstractConstructor,
-  Mixin,
-  QueryIdAttemptResult,
-  TwitterClientBase,
-} from "./twitter-client-base.js";
+import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
   failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
-} from "./twitter-client-base.js";
-import { TWITTER_API_BASE } from "./twitter-client-constants.js";
-import { buildUserTweetsFeatures } from "./twitter-client-features.js";
-import type { SearchResult, TweetData } from "./twitter-client-types.js";
+} from "./query-id-sequence.js";
 import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
-} from "./twitter-client-utils.js";
+} from "./timeline-instructions.js";
+import { UserTweetsResponseSchema } from "./timeline-response-schemas.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildUserTweetsFeatures } from "./twitter-client-features.js";
+import type { SearchResult, TweetData } from "./twitter-client-types.js";
 
 /** Options for user tweets fetch methods */
 interface UserTweetsFetchOptions {

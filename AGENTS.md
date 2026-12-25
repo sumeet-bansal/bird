@@ -28,7 +28,7 @@
 ## Contracts outside this repo
 
 - **`capture-page`**: knowledge-base `integrations/twitter/src/transport.ts` spawns it per request, parses its stdout manifest with `CaptureManifestSchema`, and, when stdout doesn't parse, adopts `capture-*.json` files by `requestId` with `CapturedResponseSchema` (both in `src/schemas.ts`). Change those shapes only together with that integration. Exit codes are the README's.
-- **Pause, quota, and rate behavior** (`capture-gate.ts`, which holds attempt budgets, delays, and quota-exhausted pauses; the 429 pause in `twitter-client-page-request.ts`; `--not-before`, `--min-delay-ms`, `--max-attempts`): the knowledge-base sync paces itself on it. Changing it is the operator's call.
+- **Pause, quota, and rate behavior** (`capture-gate.ts`, which holds attempt budgets, delays, and quota-exhausted pauses; the 429 pause in `twitter-client-page-request.ts`, timed by `retry-at.ts`; `--not-before`, `--min-delay-ms`, `--max-attempts`): the knowledge-base sync paces itself on it. Changing it is the operator's call.
 - **Tweet output and `--version`**: the `feed-frontier` and `kestrel-security-feed` skills' scheduled runs zod-parse `--json-full` tweet output, `_raw` fields included (`~/.claude/skills/<skill>/src/twitter.ts`). `feed-frontier`'s `src/sources.ts` also parses `following --all --json` and the `major.minor.patch` prefix of `--version` to decide whether home timelines are ad-free. The shapes are in `README.md` → Output; change them only together with those parsers.
 - **The response archive** (`response-archive.ts`): the `bird-cli` skill and ad-hoc queries read the layout and fields in `README.md` → Response archive; keep them.
 
@@ -40,8 +40,8 @@ Start with `README.md` → Architecture. What it doesn't say:
 | --- | --- |
 | `src/lib/twitter-client-base.ts` | `fetchWithTimeout`, the one path for X API requests, which archives every response except DMs and account settings; refresh-on-404; the error-336 feature-flag retry loop (`withFeatureHeal`) |
 | `src/lib/runtime-query-ids.ts`, `twitter-client-constants.ts` | The scraped query-ID cache, whose bundle scraping fetches outside `fetchWithTimeout` and so isn't archived; the baseline IDs |
-| `src/lib/twitter-client-utils.ts` | `mapTweetResult`, which every tweet maps through; `parseTweetsFromInstructions` for tweet timelines and `parseUsersFromInstructions` for user timelines; `read` finds its focal tweet with `findTweetInInstructions` + `mapTweetResult` |
-| `src/lib/twitter-client-page-request.ts`, `capture-gate.ts`, `capture-persist.ts`, `src/commands/capture-page.ts` | The raw single-page capture transport |
+| `src/lib/tweet-mapping.ts`, `timeline-instructions.ts` | `mapTweetResult`, which every tweet maps through; `parseTweetsFromInstructions` for tweet timelines and `parseUsersFromInstructions` for user timelines; `read` finds its focal tweet with `findTweetInInstructions` + `mapTweetResult` |
+| `src/lib/twitter-client-page-request.ts`, `capture-page-requests.ts`, `retry-at.ts`, `capture-gate.ts`, `capture-persist.ts`, `src/commands/capture-page.ts` | The raw single-page capture transport |
 | `src/lib/cookies.ts` | Credential resolution through `@steipete/sweet-cookie`, patched for Brave's keychain entry (`patches/`, applied by bun's `patchedDependencies`) |
 
 ## Checks

@@ -4,15 +4,11 @@ import { mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CaptureAttemptGate } from "../src/lib/capture-gate.js";
+import { CONSERVATIVE_RETRY_DELAY_MS, parseRetryAt } from "../src/lib/retry-at.js";
 import { clearFeatureOverridesCache } from "../src/lib/runtime-features.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import type { CapturedResponse } from "../src/lib/twitter-client-page-request.js";
-import {
-  CaptureOutcome,
-  CONSERVATIVE_RETRY_DELAY_MS,
-  parseRetryAt,
-  pickCaptureHeaders,
-} from "../src/lib/twitter-client-page-request.js";
+import { CaptureOutcome, pickCaptureHeaders } from "../src/lib/twitter-client-page-request.js";
 import {
   asFetch,
   privateClient,

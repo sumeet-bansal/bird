@@ -2,25 +2,21 @@ import { z } from "zod";
 import { decodeResponse, decodeText, validate } from "./decode.js";
 import { GraphqlErrorsEnvelopeSchema, TimelineInstructionSchema } from "./graphql-schemas.js";
 import { appendUnique } from "./paginate-cursor.js";
-import type {
-  AbstractConstructor,
-  Mixin,
-  QueryIdAttemptResult,
-  TwitterClientBase,
-} from "./twitter-client-base.js";
+import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
   failedWith404,
   finishCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
-} from "./twitter-client-base.js";
-import { TWITTER_API_BASE } from "./twitter-client-constants.js";
-import { buildSearchFeatures } from "./twitter-client-features.js";
-import type { SearchResult, TweetData } from "./twitter-client-types.js";
+} from "./query-id-sequence.js";
 import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
-} from "./twitter-client-utils.js";
+} from "./timeline-instructions.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
+import { buildSearchFeatures } from "./twitter-client-features.js";
+import type { SearchResult, TweetData } from "./twitter-client-types.js";
 
 const RAW_QUERY_MISSING_REGEX = /must be defined/i;
 

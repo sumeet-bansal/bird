@@ -1,20 +1,16 @@
 import { decodeResponse } from "./decode.js";
 import { normalizeHandle } from "./normalize-handle.js";
-import type {
-  AbstractConstructor,
-  Mixin,
-  QueryIdAttemptResult,
-  TwitterClientBase,
-} from "./twitter-client-base.js";
+import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
   failedWith404,
   finishCandidate,
   nextCandidate,
   QueryIdSequenceOutcome,
   settleQueryIdAttempt,
-  truncateErrorBody,
   tryQueryIdCandidates,
-} from "./twitter-client-base.js";
+} from "./query-id-sequence.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { truncateErrorBody } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildUserProfileFeatures } from "./twitter-client-features.js";
 import type {

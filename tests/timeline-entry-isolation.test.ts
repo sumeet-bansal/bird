@@ -3,7 +3,7 @@ import {
   extractCursorFromInstructions,
   parseTweetsFromInstructions,
   parseUsersFromInstructions,
-} from "../src/lib/twitter-client-utils.js";
+} from "../src/lib/timeline-instructions.js";
 
 const tweetEntry = (id: string) => ({
   entryId: `tweet-${id}`,

@@ -3,19 +3,15 @@ import {
   FriendshipMutationResponseSchema,
   FriendshipsRestResponseSchema,
 } from "./mutation-schemas.js";
-import type {
-  AbstractConstructor,
-  Mixin,
-  QueryIdAttemptResult,
-  TwitterClientBase,
-} from "./twitter-client-base.js";
+import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
   failedWith404,
   finishCandidate,
   nextCandidate,
   settleQueryIdAttempt,
   tryQueryIdCandidates,
-} from "./twitter-client-base.js";
+} from "./query-id-sequence.js";
+import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import type { FollowMutationResult } from "./twitter-client-types.js";
 

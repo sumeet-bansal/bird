@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import { extractArticleText } from "../src/lib/tweet-text.js";
 import type { GraphqlTweetResult } from "../src/lib/twitter-client-types.js";
-import { extractArticleText } from "../src/lib/twitter-client-utils.js";
 
 describe("extractArticleText", () => {
   it("does not duplicate title when rich content starts with a heading", () => {
