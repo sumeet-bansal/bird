@@ -1,422 +1,120 @@
-# bird 🐦 — fast X CLI for tweeting, replying, and reading
+# bird
 
-`bird` is a fast X CLI for tweeting, replying, and reading via X/Twitter GraphQL (cookie auth).
+`bird` is a command-line client for X (Twitter). It reads tweets, threads, timelines, searches, bookmarks, likes, lists, profiles, follow graphs, news, and Direct Messages, and can post, reply, follow, unfollow, and remove bookmarks. It talks to X's undocumented web GraphQL API with the cookies of a logged-in browser session, so every call runs as that account. It is a fork of [rymalia/bird](https://github.com/rymalia/bird), built from source into a single compiled binary.
 
-## Disclaimer
+X can change endpoints, query IDs, and anti-bot behavior at any time, so any command can break without notice. Posting from it gets an account blocked quickly; the CLI is for reading.
 
-This project uses X/Twitter’s **undocumented** web GraphQL API (and cookie auth). X can change endpoints, query IDs,
-and anti-bot behavior at any time — **expect this to break without notice**.
-
-**Strong recommendation: Do not use bird to tweet. You will hit blocks very quickly. Use it to read tweets.
-Bots are not welcome on X/Twitter. If you absolutely have to, use browser automation instead, or pay for the Twitter API to create tweets.**
-
-## Install
+## Usage
 
 ```bash
-npm install -g @steipete/bird
-# or
-pnpm add -g @steipete/bird
-# or
-bun add -g @steipete/bird
+bird whoami                                    # which account the cookies belong to
+bird check                                     # which credentials were found, and where
 
-# one-shot (no install)
-bunx @steipete/bird whoami
-```
-
-Homebrew (macOS, prebuilt Bun binary):
-
-```bash
-brew install steipete/tap/bird
-```
-
-## Quickstart
-
-```bash
-# Show the logged-in account
-bird whoami
-
-# Discover command help
-bird help whoami
-
-# Read a tweet (URL or ID)
 bird read https://x.com/user/status/1234567890123456789
-bird 1234567890123456789 --json
-
-# Thread + replies
-bird thread https://x.com/user/status/1234567890123456789
-bird replies 1234567890123456789
+bird 1234567890123456789 --json                # shorthand for read
+bird thread 1234567890123456789 --author-chain --json
 bird replies 1234567890123456789 --max-pages 3 --json
-bird thread 1234567890123456789 --max-pages 3 --json
 
-# Search + mentions
-bird search "from:steipete" -n 5
-bird mentions -n 5
-bird mentions --user @steipete -n 5
+bird search "from:a OR from:b -filter:replies" -n 40 --json
+bird mentions --user @handle -n 5
+bird user-tweets @handle -n 50 --json
+bird profile @handle --json
+bird about @handle
 
-# User tweets (profile timeline)
-bird user-tweets @steipete -n 20
-bird user-tweets @steipete -n 50 --json
-
-# User profile (bio, counts, location, website, join date)
-bird profile @steipete
-bird profile @steipete --json
-
-# Direct messages (read-only)
-bird dms -n 20
-bird dms --json
-bird dm @steipete -n 20
-bird dm 1234567890-0987654321 --cursor 1234567890123456789
-
-# Bookmarks
-bird bookmarks -n 5
-bird bookmarks --folder-id 123456789123456789 -n 5 # https://x.com/i/bookmarks/<folder-id>
-bird bookmarks --all --json
-bird bookmarks --all --max-pages 2 --json
-bird bookmarks --include-parent --json
+bird home -n 20                                # For You; --following for the Following feed
+bird likes --all --max-pages 5 --json
+bird bookmarks --folder-id 123456789123456789 -n 5
+bird bookmarks --all --include-parent --json
 bird unbookmark 1234567890123456789
-bird unbookmark https://x.com/user/status/1234567890123456789
 
-# Likes
-bird likes -n 5
+bird lists --member-of
+bird list-timeline https://x.com/i/lists/1234567890 --max-pages 3 --json
+bird following --all --count 100 --max-pages 5 --json
+bird followers --user 12345678 -n 10
 
-# Raw single-page capture (Likes or TweetDetail) for archive integrations
-bird capture-page likes --user-id 2917296176 --count 20 --capture-dir ./captures --request-id task-1
+bird dms -n 20                                 # read-only; never marks messages read
+bird dm @handle -n 20
+
+bird news --ai-only --with-tweets -n 10        # alias: trending
+
+bird capture-page likes --user-id 12345678 --count 20 --capture-dir ./captures --request-id task-1
 bird capture-page detail --tweet-id 1234567890123456789 --capture-dir ./captures --request-id task-2
 
-# News and trending topics (AI-curated from Explore tabs)
-bird news --ai-only -n 10
-bird news --sports -n 5
-
-# Lists
-bird list-timeline 1234567890 -n 20
-bird list-timeline https://x.com/i/lists/1234567890 --all --json
-bird list-timeline 1234567890 --max-pages 3 --json
-
-# Following (who you follow)
-bird following -n 20
-bird following --user 12345678 -n 10  # by user ID
-
-# Followers (who follows you)
-bird followers -n 20
-bird followers --user 12345678 -n 10  # by user ID
-
-# Refresh GraphQL query IDs cache (no rebuild)
-bird query-ids --fresh
+bird query-ids --fresh                         # re-scrape GraphQL query IDs
 ```
 
-## News & Trending
+`bird help <command>` and `bird <command> --help` list every flag. The commands:
 
-Fetch AI-curated news and trending topics from X's Explore page tabs:
+| Command | What it does |
+| --- | --- |
+| `read`, `replies`, `thread` | One tweet, its replies, or its conversation. `thread` filters with `--author-chain` (the author's connected self-replies), `--author-only`, `--rooted-thread` (root through the focal tweet and its descendants), and `--thread-meta` (adds `isThread`, `threadPosition`, `hasSelfReplies`, `threadRootId`). |
+| `search`, `mentions` | `SearchTimeline` results, 20 tweets a page. |
+| `user-tweets`, `profile`, `about` | A profile timeline, the full profile, and the account's origin and location details. |
+| `home` | The For You or Following feed. |
+| `likes`, `bookmarks`, `unbookmark` | The account's likes and bookmarks (optionally one bookmark folder, with thread-expansion flags), and bookmark removal. |
+| `lists`, `list-timeline` | Owned or member-of lists, and a list's timeline. |
+| `following`, `followers`, `follow`, `unfollow` | The follow graph of the account or of `--user <id>`, and follow changes. |
+| `dms`, `dm` | The DM inbox and one conversation, oldest message first, paged backward with `--cursor`. |
+| `news` | Items from the Explore tabs (For You, News, Sports, Entertainment by default; `--trending-only` and per-tab flags select others), deduplicated by headline. |
+| `tweet`, `reply` | Posts through GraphQL `CreateTweet`, falling back to the legacy `statuses/update.json` endpoint on error 226. `--media` attaches up to 4 images or GIFs, or 1 video, each with an optional `--alt`. |
+| `capture-page` | One raw `Likes`, `Bookmarks`, or `TweetDetail` page, written to a capture directory for archive integrations (below). |
+| `query-ids`, `whoami`, `check` | GraphQL query-ID cache, the logged-in account, and credential sources. |
 
-```bash
-# Fetch 10 news items from all tabs (default: For You, News, Sports, Entertainment)
-bird news -n 10
-
-# Fetch only AI-curated news (filters out regular trends)
-bird news --ai-only -n 20
-
-# Fetch from specific tabs
-bird news --news-only --ai-only -n 10
-bird news --sports -n 15
-bird news --entertainment --ai-only -n 5
-
-# Include related tweets for each news item
-bird news --with-tweets --tweets-per-item 3 -n 10
-
-# Combine multiple tab filters
-bird news --sports --entertainment -n 20
-
-# JSON output
-bird news --json -n 5
-bird news --json-full --ai-only -n 10  # includes raw API response
-```
-
-Tab options (can be combined):
-- `--for-you` — Fetch from For You tab only
-- `--news-only` — Fetch from News tab only
-- `--sports` — Fetch from Sports tab only
-- `--entertainment` — Fetch from Entertainment tab only
-- `--trending-only` — Fetch from Trending tab only
-
-By default, the command fetches from For You, News, Sports, and Entertainment tabs (Trending excluded to reduce noise). Headlines are automatically deduplicated across tabs.
-
-## Library
-
-`bird` can be used as a library (same GraphQL client as the CLI):
-
-```ts
-import { TwitterClient, resolveCredentials } from '@steipete/bird';
-
-const { cookies } = await resolveCredentials({ cookieSource: 'safari' });
-const client = new TwitterClient({ cookies });
-
-// Search for tweets
-const searchResult = await client.search('from:steipete', 50);
-
-// Fetch news and trending topics from all tabs (default: For You, News, Sports, Entertainment)
-const newsResult = await client.getNews(10, { aiOnly: true });
-
-// Fetch from specific tabs with related tweets
-const sportsNews = await client.getNews(10, {
-  aiOnly: true,
-  withTweets: true,
-  tabs: ['sports', 'entertainment']
-});
-```
-
-Account details (About profile):
-
-```ts
-const aboutResult = await client.getUserAboutAccount('steipete');
-if (aboutResult.success && aboutResult.aboutProfile) {
-  console.log(aboutResult.aboutProfile.accountBasedIn);
-}
-```
-
-Fields:
-- `accountBasedIn`
-- `source`
-- `createdCountryAccurate`
-- `locationAccurate`
-- `learnMoreUrl`
-
-## Commands
-
-- `bird tweet "<text>"` — post a new tweet.
-- `bird reply <tweet-id-or-url> "<text>"` — reply to a tweet using its ID or URL.
-- `bird help [command]` — show help (or help for a subcommand).
-- `bird query-ids [--fresh] [--json]` — inspect or refresh cached GraphQL query IDs.
-- `bird home [-n count] [--following] [--json] [--json-full]` — fetch your home timeline (For You) or Following feed.
-- `bird read <tweet-id-or-url> [--json]` — fetch tweet content as text or JSON.
-- `bird <tweet-id-or-url> [--json]` — shorthand for `read` when only a URL or ID is provided.
-- `bird replies <tweet-id-or-url> [--all] [--max-pages n] [--cursor string] [--delay ms] [--json]` — list replies to a tweet.
-- `bird thread <tweet-id-or-url> [--all] [--max-pages n] [--cursor string] [--delay ms] [--author-chain] [--author-only] [--rooted-thread] [--thread-meta] [--json]` — show the full conversation thread; `--author-chain` filters to the author's connected self-reply chain; `--author-only` includes all tweets from the target tweet's author; `--rooted-thread` keeps the reply chain from root through the target and descendants; `--thread-meta` adds thread position metadata fields.
-- `bird search "<query>" [-n count] [--all] [--max-pages n] [--cursor string] [--json]` — search for tweets matching a query; `--max-pages` requires `--all` or `--cursor`.
-- `bird mentions [-n count] [--user @handle] [--json]` — find tweets mentioning a user (defaults to the authenticated user).
-- `bird user-tweets <@handle> [-n count] [--cursor string] [--max-pages n] [--delay ms] [--json]` — get tweets from a user's profile timeline.
-- `bird bookmarks [-n count] [--folder-id id] [--all] [--max-pages n] [--cursor string] [--expand-root-only] [--author-chain] [--author-only] [--full-chain-only] [--include-ancestor-branches] [--include-parent] [--thread-meta] [--sort-chronological] [--json]` — list your bookmarked tweets (or a specific bookmark folder); expansion flags control thread context; `--max-pages` requires `--all` or `--cursor`.
-- `bird unbookmark <tweet-id-or-url...>` — remove one or more bookmarks by tweet ID or URL.
-- `bird likes [-n count] [--all] [--max-pages n] [--cursor string] [--json] [--json-full]` — list your liked tweets; `--max-pages` requires `--all` or `--cursor`.
-- `bird capture-page likes --user-id <id> [--count n] [--cursor string] --capture-dir <dir> --request-id <id> [--max-attempts n] [--min-delay-ms n] [--not-before iso]` — capture one raw Likes GraphQL page. `--user-id` is required (no hidden current-user lookup).
-- `bird capture-page detail --tweet-id <id> [--cursor string] --capture-dir <dir> --request-id <id> [--max-attempts n] [--min-delay-ms n] [--not-before iso]` — capture one raw TweetDetail GraphQL page.
-- `bird news [-n count] [--ai-only] [--with-tweets] [--tweets-per-item n] [--for-you] [--news-only] [--sports] [--entertainment] [--trending-only] [--json]` — fetch news and trending topics from X's Explore tabs.
-- `bird trending` — alias for `news` command.
-- `bird lists [--member-of] [-n count] [--json]` — list your lists (owned or memberships).
-- `bird list-timeline <list-id-or-url> [-n count] [--all] [--max-pages n] [--cursor string] [--json]` — get tweets from a list timeline; `--max-pages` implies `--all`.
-- `bird following [--user <userId>] [-n count] [--cursor string] [--all] [--max-pages n] [--json]` — list users that you (or another user) follow; `--max-pages` requires `--all`.
-- `bird followers [--user <userId>] [-n count] [--cursor string] [--all] [--max-pages n] [--json]` — list users that follow you (or another user); `--max-pages` requires `--all`.
-- `bird profile <@handle> [--json]` — show a user's full profile (bio, counts, location, website, join date).
-- `bird about <@handle> [--json]` — get account origin and location information for a user.
-- `bird dms [-n count] [--json]` — list Direct Message inbox conversations.
-- `bird dm <conversation-id-or-@handle> [-n count] [--cursor <max_id>] [--json]` — show messages in a DM conversation (newest last); resolves `@handle` to a 1:1 conversation when possible.
-- `bird whoami` — print which Twitter account your cookies belong to.
-- `bird check` — show which credentials are available and where they were sourced from.
-
-Bookmarks flags:
-- `--expand-root-only`: expand threads only when the bookmark is a root tweet.
-- `--author-chain`: keep only the bookmarked author's connected self-reply chain.
-- `--author-only`: include all tweets from the bookmarked author within the thread.
-- `--full-chain-only`: keep the entire reply chain connected to the bookmarked tweet (all authors).
-- `--include-ancestor-branches`: include sibling branches for ancestors when using `--full-chain-only`.
-- `--include-parent`: include the direct parent tweet for non-root bookmarks.
-- `--thread-meta`: add thread metadata fields to each tweet.
-- `--sort-chronological`: sort output globally oldest to newest (default preserves bookmark order).
-
-Thread flags:
-- `--author-chain`: filter to the connected self-reply chain anchored at the focal tweet.
-- `--author-only`: include all tweets from the focal tweet's author.
-- `--rooted-thread`: keep the full reply chain from root through the focal tweet and its descendants.
-- `--thread-meta`: add thread metadata fields (`isThread`, `threadPosition`, `hasSelfReplies`, `threadRootId`).
-
-Global options:
-- `--auth-token <token>`: set the `auth_token` cookie manually.
-- `--ct0 <token>`: set the `ct0` cookie manually.
-- `--cookie-source <safari|chrome|firefox>`: choose browser cookie source (repeatable; order matters).
-- `--chrome-profile <name>`: Chrome profile name for cookie extraction (e.g., `Default`, `Profile 2`).
-- `--chrome-profile-dir <path>`: Chrome/Chromium profile directory or cookie DB path for cookie extraction.
-- `--firefox-profile <name>`: Firefox profile for cookie extraction.
-- `--cookie-timeout <ms>`: cookie extraction timeout for keychain/OS helpers (milliseconds).
-- `--timeout <ms>`: abort requests after the given timeout (milliseconds).
-- `--quote-depth <n>`: max quoted tweet depth in JSON output (default: 1; 0 disables).
-- `--plain`: stable output (no emoji, no color).
-- `--no-emoji`: disable emoji output.
-- `--no-color`: disable ANSI colors (or set `NO_COLOR=1`).
-- `--media <path>`: attach media file (repeatable, up to 4 images or 1 video).
-- `--alt <text>`: alt text for the corresponding `--media` (repeatable).
-
-## Authentication (GraphQL)
-
-GraphQL mode uses your existing X/Twitter web session (no password prompt). It sends requests to internal
-X endpoints and authenticates via cookies (`auth_token`, `ct0`).
-
-Write operations:
-- `tweet`/`reply` primarily use GraphQL (`CreateTweet`).
-- If GraphQL returns error `226` (“automated request”), `bird` falls back to the legacy `statuses/update.json` endpoint.
-
-`bird` resolves credentials in this order:
-
-1. CLI flags: `--auth-token`, `--ct0`
-2. Environment variables: `AUTH_TOKEN`, `CT0` (fallback: `TWITTER_AUTH_TOKEN`, `TWITTER_CT0`)
-3. Browser cookies via `@steipete/sweet-cookie` (override via `--cookie-source` order)
-
-Browser cookie sources:
-- Safari: `~/Library/Cookies/Cookies.binarycookies` (fallback: `~/Library/Containers/com.apple.Safari/Data/Library/Cookies/Cookies.binarycookies`)
-- Chrome: `~/Library/Application Support/Google/Chrome/<Profile>/Cookies`
-- Firefox: `~/Library/Application Support/Firefox/Profiles/<profile>/cookies.sqlite`
-  - For Chromium variants (Arc/Brave/etc), pass a profile directory or cookie DB via `--chrome-profile-dir`.
-
-## Config (JSON5)
-
-Config precedence: CLI flags > env vars > project config > global config.
-
-- Global: `~/.config/bird/config.json5`
-- Project: `./.birdrc.json5`
-
-Example `~/.config/bird/config.json5`:
-
-```json5
-{
-  // Cookie source order for browser extraction (string or array)
-  cookieSource: ["firefox", "safari"],
-  chromeProfileDir: "/path/to/Chromium/Profile",
-  firefoxProfile: "default-release",
-  cookieTimeoutMs: 30000,
-  timeoutMs: 20000,
-  quoteDepth: 1
-}
-```
-
-Environment shortcuts:
-- `BIRD_TIMEOUT_MS`
-- `BIRD_COOKIE_TIMEOUT_MS`
-- `BIRD_QUOTE_DEPTH`
+Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous page, and `--max-pages N` caps the run. `--max-pages` needs `--all` or `--cursor` on `search`, `likes`, and `bookmarks`, needs `--all` on `following` and `followers`, and implies `--all` on `list-timeline`.
 
 ## Output
 
-- `--json` prints raw tweet objects for read/replies/thread/search/mentions/user-tweets/bookmarks/likes.
-- When using `--json` with pagination (`--all`, `--cursor`, `--max-pages`, or for `user-tweets` when `-n > 20`), output is `{ tweets, nextCursor }`.
-- `read` returns full text for Notes and Articles when present.
-- Use `--plain` for stable, script-friendly output (no emoji, no color).
-- `capture-page` writes append-only `capture-<attemptId>.json` files (unmodified decoded response body plus allowlisted quota/retry/content headers) and prints one JSON manifest to stdout. The manifest includes required `attemptCount` (GraphQL request attempts, including attempts that receive no response). Diagnostics go to stderr. Exit `0` on `ok`, `1` on `error`, `2` on `paused`. Request cookies and authorization headers are excluded from captures.
+- Default output is human-readable; `--plain` drops emoji and color for stable script output.
+- `--json` prints tweet objects (`id`, `text`, `author {username, name}`, `authorId`, `createdAt`, `replyCount`, `retweetCount`, `likeCount`, `conversationId`, `inReplyToStatusId`, and when present `quotedTweet`, `media`, `article`), user objects, list objects, or news items. Tweet-list commands print a bare array, or `{ tweets, nextCursor }` when `--all`, `--cursor`, or `--max-pages` is set or `user-tweets -n` exceeds 20; `read` prints one tweet object; paginated `following` and `followers` print `{ users, nextCursor }`.
+- `--json-full` adds the raw API payload under `_raw` on tweet commands.
+- `read` returns the full text of Notes and Articles.
+- Paid ads are dropped from parsed timelines.
+- Exit codes: `0` success, `1` runtime error or invalid usage; some commands exit `2` for an invalid flag value. `capture-page`'s exits are under Raw page capture.
 
-### Raw page library
+### Raw page capture
 
-`TwitterClient.captureLikesPage` and `TwitterClient.captureTweetDetailPage` expose the same single-page transport as `capture-page`. Optional `beforeAttempt` runs before every selected GraphQL attempt (including 404 fallbacks, POST fallback, and feature repairs). Optional `onResponse` runs after each HTTP response and before JSON parse/retry; a persistence failure aborts immediately. Query-ID discovery and optional library `getCurrentUser` lookup (when `userId` is omitted) are not selected-endpoint attempts.
+`capture-page` fetches exactly one GraphQL page, writes each HTTP attempt as an append-only `capture-<attemptId>.json` (the unmodified response body plus allowlisted quota, retry, and content headers; never cookies or authorization headers), and prints one JSON manifest to stdout: `schemaVersion`, `requestId`, `operation`, `outcome` (`ok`, `paused`, `error`), `responses`, `attemptCount`, `finalResponse` (the last response's file), and on failure `error`, `errorKind`, `retryAt`. Diagnostics go to stderr. It exits `0` on `ok`, `1` on `error` or invalid usage, and `2` on `paused`; a 429 or quota signal pauses with a `retryAt` rather than retrying.
 
 ### Response archive
 
-Every Twitter response bird receives is also saved, whichever command fetched it, as one gzip file under `~/.local/share/bird/archive/YYYY/MM/DD/`. Each file holds the time, method, URL, status, rate-limit headers, and raw body. DMs and account settings are never saved, request headers are never stored, and a failed save never fails the command. Set `BIRD_ARCHIVE_DIR` to a path to move it, or to `off` to disable it.
+Every API response except DMs and account settings, whichever command fetched it, is also saved as one gzip file at `~/.local/share/bird/archive/YYYY/MM/DD/<time>-<operation>-<id>.json.gz`, holding `archivedAt`, `method`, `url`, `status`, `rateLimit`, and the raw `body` as a string. Request headers are never stored, and a failed save warns on stderr without failing the command. `BIRD_ARCHIVE_DIR` moves the archive; `off` disables it.
 
-### JSON Schema
+## Credentials and config
 
-When using `--json`, tweet objects include:
+Credentials resolve in this order: `--auth-token` and `--ct0`; the `AUTH_TOKEN` and `CT0` environment variables (or `TWITTER_AUTH_TOKEN`, `TWITTER_CT0`); then browser cookies from Safari, Chrome, or Firefox, in the order `--cookie-source` gives. Chromium variants such as Brave and Arc read from a profile directory or cookie database passed with `--chrome-profile-dir`; Brave's keychain entry is supported.
 
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | string | Tweet ID |
-| `text` | string | Full tweet text (includes Note/Article content when present) |
-| `author` | object | `{ username, name }` |
-| `authorId` | string? | Author's user ID |
-| `createdAt` | string | Timestamp |
-| `replyCount` | number | Number of replies |
-| `retweetCount` | number | Number of retweets |
-| `likeCount` | number | Number of likes |
-| `conversationId` | string | Thread conversation ID |
-| `inReplyToStatusId` | string? | Parent tweet ID (present if this is a reply) |
-| `quotedTweet` | object? | Embedded quote tweet (same schema; depth controlled by `--quote-depth`) |
+Settings come from CLI flags, then environment variables (`BIRD_TIMEOUT_MS`, `BIRD_COOKIE_TIMEOUT_MS`, `BIRD_QUOTE_DEPTH`), then `./.birdrc.json5`, then `~/.config/bird/config.json5`:
 
-When using `--json` with `following`/`followers`, user objects include:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | string | User ID |
-| `username` | string | Username/handle |
-| `name` | string | Display name |
-| `description` | string? | User bio |
-| `followersCount` | number? | Followers count |
-| `followingCount` | number? | Following count |
-| `isBlueVerified` | boolean? | Blue verified flag |
- | `profileImageUrl` | string? | Profile image URL |
- | `createdAt` | string? | Account creation timestamp |
-
-When using `--json` with `news`/`trending`, news objects include:
-
-| Field | Type | Description |
-|-------|------|-------------|
-| `id` | string | Unique identifier for the news item |
-| `headline` | string | News headline or trend title |
-| `category` | string? | Category (e.g., "AI · Technology", "Trending", "News") |
-| `timeAgo` | string? | Relative time (e.g., "2h ago") |
-| `postCount` | number? | Number of posts |
-| `description` | string? | Item description |
-| `url` | string? | URL to the trend or news article |
-| `tweets` | array? | Related tweets (only when `--with-tweets` is used) |
-| `_raw` | object? | Raw API response (only when `--json-full` is used) |
-
-
-## Query IDs (GraphQL)
-
-X rotates GraphQL “query IDs” frequently. Each GraphQL operation is addressed as:
-
-- `operationName` (e.g. `TweetDetail`, `CreateTweet`)
-- `queryId` (rotating ID baked into X’s web client bundles)
-
-`bird` ships with a baseline mapping in `src/lib/query-ids.json` (copied into `dist/` on build). At runtime,
-it can refresh that mapping by scraping X’s public web client bundles and caching the result on disk.
-
-Runtime cache:
-- Default path: `~/.config/bird/query-ids-cache.json`
-- Override path: `BIRD_QUERY_IDS_CACHE=/path/to/file.json`
-- TTL: 24h (stale cache is still used, but marked “not fresh”)
-
-Auto-recovery:
-- On GraphQL `404` (query ID invalid), `bird` forces a refresh once and retries.
-- For `TweetDetail`/`SearchTimeline`, `bird` also rotates through a small set of known fallback IDs to reduce
-  breakage while refreshing.
-
-Refresh on demand:
-
-```bash
-bird query-ids --fresh
+```json5
+{
+  cookieSource: ["chrome"],
+  chromeProfile: "Default",
+  cookieTimeoutMs: 30000,
+  timeoutMs: 20000,
+  quoteDepth: 1,
+}
 ```
 
-Exit codes:
-- `0`: success
-- `1`: runtime error (network/auth/etc)
-- `2`: invalid usage/validation (e.g. bad `--user` handle)
+## Query IDs and feature flags
 
-## Version
+X addresses each GraphQL operation by a rotating query ID baked into its web bundles. A baseline map ships in `src/lib/query-ids.json`; at runtime `bird` scrapes the current IDs into `~/.config/bird/query-ids-cache.json` (24-hour TTL; `BIRD_QUERY_IDS_CACHE` moves it). A 404 forces one refresh and a retry, and several operations also rotate through known fallback IDs. When X rejects a request for missing feature flags (error 336), `bird` saves the flags it names as runtime overrides and retries, at most twice.
 
-`bird --version` prints `package.json` version plus current git sha when available, e.g. `0.3.0 (3df7969b)`.
+## Limits
 
-## Media uploads
+X advertises a request limit per endpoint per 15-minute window (for example `UserTweets` 50, `SearchTimeline` 187, `TweetDetail` 300, `HomeTimeline` 500), and each archived response records the live values. A command can cost several requests: `user-tweets` looks up the handle on every call, and every page is a request. A search query is capped at 512 characters.
 
-- Attach media with `--media` (repeatable) and optional `--alt` per item.
-- Up to 4 images/GIFs, or 1 video (no mixing). Supported: jpg, jpeg, png, webp, gif, mp4, mov.
-- Images/GIFs + 1 video supported (uploads via Twitter legacy upload endpoint + cookies; video may take longer to process).
+## Architecture
 
-Example:
-
-```bash
-bird tweet "hi" --media img.png --alt "desc"
+```mermaid
+flowchart LR
+  CLI["src/cli.ts + src/cli/program.ts"] --> Cmds["src/commands/*"]
+  Cmds --> Client["TwitterClient (src/lib/twitter-client*.ts)"]
+  Client --> Fetch["fetchWithTimeout"]
+  Fetch --> X["x.com GraphQL / v1.1"]
+  Fetch --> Archive["response archive"]
+  Client --> Parse["twitter-client-utils: mapTweetResult, parseTweetsFromInstructions"]
+  Cmds --> Out["src/lib/output.ts"]
+  Cmds --> Capture["capture-page: capture files + manifest"]
 ```
 
-## Development
-
-```bash
-cd ~/Projects/bird
-pnpm install
-pnpm run build       # dist/ + bun binary
-pnpm run build:dist  # dist/ only
-pnpm run build:binary
-
-pnpm run dev tweet "Test"
-pnpm run dev -- --plain check
-pnpm test
-pnpm run lint
-```
-
-## Notes
-
-- GraphQL uses internal X endpoints and can be rate limited (429).
-- Query IDs rotate; refresh at runtime with `bird query-ids --fresh` (or update the baked baseline via `pnpm run graphql:update`).
+The entry point parses arguments and builds the command program; each command resolves credentials and calls `TwitterClient`, which is composed from one module per API area (timelines, search, users, lists, posting, DMs, and so on). Every API request goes through one fetch method that applies the timeout and archives the response. Shared parsers turn GraphQL timeline instructions into tweet and user objects, and the output module renders them as text or JSON. `capture-page` bypasses parsing and persists raw pages for the knowledge-base Twitter integration, which runs the binary as a subprocess.
