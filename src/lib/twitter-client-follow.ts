@@ -1,6 +1,22 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import type {
+  AbstractConstructor,
+  Mixin,
+  QueryIdAttemptResult,
+  TwitterClientBase,
+} from "./twitter-client-base.js";
+import {
+  finishCandidate,
+  nextCandidate,
+  settleQueryIdAttempt,
+  tryQueryIdCandidates,
+} from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import type { FollowMutationResult } from "./twitter-client-types.js";
+
+interface FollowedUser {
+  userId: string | undefined;
+  username: string | undefined;
+}
 
 export interface TwitterClientFollowMethods {
   follow(userId: string): Promise<FollowMutationResult>;
@@ -142,70 +158,51 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
         user_id: userId,
       };
 
-      const tryOnce = async () => {
-        let lastError: string | undefined;
-        let had404 = false;
-        const queryIds = await this.getFollowQueryIds(follow);
+      const tryOnce = async () =>
+        settleQueryIdAttempt(
+          await tryQueryIdCandidates<QueryIdAttemptResult<FollowedUser>>({
+            queryIds: await this.getFollowQueryIds(follow),
+            send: (queryId) =>
+              this.fetchWithTimeout(`${TWITTER_API_BASE}/${queryId}/${operationName}`, {
+                method: "POST",
+                headers: this.getHeaders(),
+                body: JSON.stringify({ variables, queryId }),
+              }),
+            handle: async (response, { had404 }) => {
+              if (!response.ok) {
+                const text = await response.text();
+                return nextCandidate(`HTTP ${response.status}: ${text.slice(0, 200)}`);
+              }
 
-        for (const queryId of queryIds) {
-          const url = `${TWITTER_API_BASE}/${queryId}/${operationName}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "POST",
-              headers: this.getHeaders(),
-              body: JSON.stringify({ variables, queryId }),
-            });
-
-            if (response.status === 404) {
-              had404 = true;
-              lastError = "HTTP 404";
-              continue;
-            }
-
-            if (!response.ok) {
-              const text = await response.text();
-              lastError = `HTTP ${response.status}: ${text.slice(0, 200)}`;
-              continue;
-            }
-
-            const data = (await response.json()) as {
-              data?: {
-                user?: {
-                  result?: {
-                    rest_id?: string;
-                    legacy?: {
-                      screen_name?: string;
+              const data = (await response.json()) as {
+                data?: {
+                  user?: {
+                    result?: {
+                      rest_id?: string;
+                      legacy?: {
+                        screen_name?: string;
+                      };
                     };
                   };
                 };
+                errors?: Array<{ message: string }>;
               };
-              errors?: Array<{ message: string }>;
-            };
 
-            if (data.errors && data.errors.length > 0) {
-              lastError = data.errors.map((e) => e.message).join(", ");
-              continue;
-            }
+              if (data.errors && data.errors.length > 0) {
+                return nextCandidate(data.errors.map((e) => e.message).join(", "));
+              }
 
-            const result = data.data?.user?.result;
-            return {
-              success: true as const,
-              userId: result?.rest_id,
-              username: result?.legacy?.screen_name,
-              had404,
-            };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? `Unknown error during ${operationName}`,
-          had404,
-        };
-      };
+              const result = data.data?.user?.result;
+              return finishCandidate({
+                success: true as const,
+                userId: result?.rest_id,
+                username: result?.legacy?.screen_name,
+                had404,
+              });
+            },
+          }),
+          `Unknown error during ${operationName}`,
+        );
 
       const firstAttempt = await tryOnce();
       if (firstAttempt.success) {
@@ -225,11 +222,15 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
     }
 
     private async getFollowQueryIds(follow: boolean): Promise<string[]> {
-      const primary = await this.getQueryId(follow ? "CreateFriendship" : "DestroyFriendship");
-      const fallbacks = follow
-        ? ["8h9JVdV8dlSyqyRDJEPCsA", "OPwKc1HXnBT_bWXfAlo-9g"]
-        : ["ppXWuagMNXgvzx6WoXBW0Q", "8h9JVdV8dlSyqyRDJEPCsA"];
-      return Array.from(new Set([primary, ...fallbacks]));
+      return follow
+        ? this.getQueryIdCandidates("CreateFriendship", [
+            "8h9JVdV8dlSyqyRDJEPCsA",
+            "OPwKc1HXnBT_bWXfAlo-9g",
+          ])
+        : this.getQueryIdCandidates("DestroyFriendship", [
+            "ppXWuagMNXgvzx6WoXBW0Q",
+            "8h9JVdV8dlSyqyRDJEPCsA",
+          ]);
     }
   }
 

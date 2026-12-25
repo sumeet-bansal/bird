@@ -1,4 +1,14 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import type {
+  AbstractConstructor,
+  Mixin,
+  QueryIdAttemptResult,
+  TwitterClientBase,
+} from "./twitter-client-base.js";
+import {
+  finishCandidate,
+  settleQueryIdAttempt,
+  tryQueryIdCandidates,
+} from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildUserTweetsFeatures } from "./twitter-client-features.js";
 import type { GraphqlTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
@@ -41,9 +51,8 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
 ): Mixin<TBase, TwitterClientUserTweetsMethods> {
   abstract class TwitterClientUserTweets extends Base {
     private async getUserTweetsQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("UserTweets");
       // Fallback query ID observed from web client
-      return Array.from(new Set([primary, "Wms1GvIiHXAPBaCr9KblaA"]));
+      return this.getQueryIdCandidates("UserTweets", ["Wms1GvIiHXAPBaCr9KblaA"]);
     }
 
     /**
@@ -82,8 +91,6 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
       const effectiveMaxPages = Math.min(hardMaxPages, maxPages ?? computedMaxPages);
 
       const fetchPage = async (pageCount: number, pageCursor?: string) => {
-        let lastError: string | undefined;
-        let had404 = false;
         const queryIds = await this.getUserTweetsQueryIds();
 
         const variables = {
@@ -105,28 +112,23 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
           fieldToggles: JSON.stringify(fieldToggles),
         });
 
-        for (const queryId of queryIds) {
-          const url = `${TWITTER_API_BASE}/${queryId}/UserTweets?${params.toString()}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "GET",
-              headers: this.getHeaders(),
-            });
-
-            if (response.status === 404) {
-              had404 = true;
-              lastError = `HTTP ${response.status}`;
-              continue;
-            }
-
+        const sequence = await tryQueryIdCandidates<
+          QueryIdAttemptResult<{ tweets: TweetData[]; cursor: string | undefined }>
+        >({
+          queryIds,
+          send: (queryId) =>
+            this.fetchWithTimeout(
+              `${TWITTER_API_BASE}/${queryId}/UserTweets?${params.toString()}`,
+              { method: "GET", headers: this.getHeaders() },
+            ),
+          handle: async (response, { had404 }) => {
             if (!response.ok) {
               const text = await response.text();
-              return {
-                success: false as const,
+              return finishCandidate({
+                success: false,
                 error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
                 had404,
-              };
+              });
             }
 
             const data = (await response.json()) as {
@@ -192,11 +194,11 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
                 errorMsg.includes("User has been suspended") ||
                 errorMsg.includes("User not found")
               ) {
-                return { success: false as const, error: errorMsg, had404 };
+                return finishCandidate({ success: false, error: errorMsg, had404 });
               }
               // Some errors are non-fatal if we got data
               if (!data.data?.user?.result?.timeline?.timeline?.instructions) {
-                return { success: false as const, error: errorMsg, had404 };
+                return finishCandidate({ success: false, error: errorMsg, had404 });
               }
             }
 
@@ -207,17 +209,15 @@ export function withUserTweets<TBase extends AbstractConstructor<TwitterClientBa
             });
             const pageCursorValue = extractCursorFromInstructions(instructions);
 
-            return { success: true as const, tweets: pageTweets, cursor: pageCursorValue, had404 };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? "Unknown error fetching user tweets",
-          had404,
-        };
+            return finishCandidate({
+              success: true,
+              tweets: pageTweets,
+              cursor: pageCursorValue,
+              had404,
+            });
+          },
+        });
+        return settleQueryIdAttempt(sequence, "Unknown error fetching user tweets");
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {

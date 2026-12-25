@@ -1,4 +1,14 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import type {
+  AbstractConstructor,
+  Mixin,
+  QueryIdAttemptResult,
+  TwitterClientBase,
+} from "./twitter-client-base.js";
+import {
+  finishCandidate,
+  settleQueryIdAttempt,
+  tryQueryIdCandidates,
+} from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildSearchFeatures } from "./twitter-client-features.js";
 import type { SearchResult, TweetData } from "./twitter-client-types.js";
@@ -91,47 +101,43 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
       const { includeRaw = false, maxPages } = options;
 
       const fetchPage = async (pageCount: number, pageCursor?: string) => {
-        let lastError: string | undefined;
-        let had404 = false;
         const queryIds = await this.getSearchTimelineQueryIds();
 
-        for (const queryId of queryIds) {
-          const variables = {
-            rawQuery: query,
-            count: pageCount,
-            querySource: "typed_query",
-            product: "Latest",
-            ...(pageCursor ? { cursor: pageCursor } : {}),
-          };
+        const variables = {
+          rawQuery: query,
+          count: pageCount,
+          querySource: "typed_query",
+          product: "Latest",
+          ...(pageCursor ? { cursor: pageCursor } : {}),
+        };
 
-          const params = new URLSearchParams({
-            variables: JSON.stringify(variables),
-          });
+        const params = new URLSearchParams({
+          variables: JSON.stringify(variables),
+        });
 
-          const url = `${TWITTER_API_BASE}/${queryId}/SearchTimeline?${params.toString()}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "POST",
-              headers: this.getHeaders(),
-              body: JSON.stringify({ features, queryId }),
-            });
-
-            if (response.status === 404) {
-              had404 = true;
-              lastError = `HTTP ${response.status}`;
-              continue;
-            }
-
+        const sequence = await tryQueryIdCandidates<
+          QueryIdAttemptResult<{ tweets: TweetData[]; cursor: string | undefined }>
+        >({
+          queryIds,
+          send: (queryId) =>
+            this.fetchWithTimeout(
+              `${TWITTER_API_BASE}/${queryId}/SearchTimeline?${params.toString()}`,
+              {
+                method: "POST",
+                headers: this.getHeaders(),
+                body: JSON.stringify({ features, queryId }),
+              },
+            ),
+          handle: async (response, { had404 }) => {
             if (!response.ok) {
               const text = await response.text();
               const shouldRefreshQueryIds =
                 (response.status === 400 || response.status === 422) && isQueryIdMismatch(text);
-              return {
-                success: false as const,
+              return finishCandidate({
+                success: false,
                 error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
                 had404: had404 || shouldRefreshQueryIds,
-              };
+              });
             }
 
             const data = (await response.json()) as {
@@ -181,11 +187,11 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
               const shouldRefreshQueryIds = data.errors.some(
                 (error) => error?.extensions?.code === "GRAPHQL_VALIDATION_FAILED",
               );
-              return {
-                success: false as const,
+              return finishCandidate({
+                success: false,
                 error: data.errors.map((e) => e.message).join(", "),
                 had404: had404 || shouldRefreshQueryIds,
-              };
+              });
             }
 
             const instructions =
@@ -196,17 +202,15 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
             });
             const pageNextCursor = extractCursorFromInstructions(instructions);
 
-            return { success: true as const, tweets: pageTweets, cursor: pageNextCursor, had404 };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? "Unknown error fetching search results",
-          had404,
-        };
+            return finishCandidate({
+              success: true,
+              tweets: pageTweets,
+              cursor: pageNextCursor,
+              had404,
+            });
+          },
+        });
+        return settleQueryIdAttempt(sequence, "Unknown error fetching search results");
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {

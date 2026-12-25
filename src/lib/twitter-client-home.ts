@@ -1,4 +1,14 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import type {
+  AbstractConstructor,
+  Mixin,
+  QueryIdAttemptResult,
+  TwitterClientBase,
+} from "./twitter-client-base.js";
+import {
+  finishCandidate,
+  settleQueryIdAttempt,
+  tryQueryIdCandidates,
+} from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildHomeTimelineFeatures } from "./twitter-client-features.js";
 import type { GraphqlTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
@@ -29,13 +39,11 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
 ): Mixin<TBase, TwitterClientHomeMethods> {
   abstract class TwitterClientHome extends Base {
     private async getHomeTimelineQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("HomeTimeline");
-      return Array.from(new Set([primary, "edseUwk9sP5Phz__9TIRnA"]));
+      return this.getQueryIdCandidates("HomeTimeline", ["edseUwk9sP5Phz__9TIRnA"]);
     }
 
     private async getHomeLatestTimelineQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("HomeLatestTimeline");
-      return Array.from(new Set([primary, "iOEZpOdfekFsxSlPQCQtPg"]));
+      return this.getQueryIdCandidates("HomeLatestTimeline", ["iOEZpOdfekFsxSlPQCQtPg"]);
     }
 
     /**
@@ -71,49 +79,42 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
       let cursor: string | undefined;
 
       const fetchPage = async (pageCount: number, pageCursor?: string) => {
-        let lastError: string | undefined;
-        let had404 = false;
         const queryIds =
           operation === "HomeTimeline"
             ? await this.getHomeTimelineQueryIds()
             : await this.getHomeLatestTimelineQueryIds();
 
-        for (const queryId of queryIds) {
-          const variables = {
-            count: pageCount,
-            includePromotedContent: true,
-            latestControlAvailable: true,
-            requestContext: "launch",
-            withCommunity: true,
-            ...(pageCursor ? { cursor: pageCursor } : {}),
-          };
+        const variables = {
+          count: pageCount,
+          includePromotedContent: true,
+          latestControlAvailable: true,
+          requestContext: "launch",
+          withCommunity: true,
+          ...(pageCursor ? { cursor: pageCursor } : {}),
+        };
 
-          const params = new URLSearchParams({
-            variables: JSON.stringify(variables),
-            features: JSON.stringify(features),
-          });
+        const params = new URLSearchParams({
+          variables: JSON.stringify(variables),
+          features: JSON.stringify(features),
+        });
 
-          const url = `${TWITTER_API_BASE}/${queryId}/${operation}?${params.toString()}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "GET",
-              headers: this.getHeaders(),
-            });
-
-            if (response.status === 404) {
-              had404 = true;
-              lastError = `HTTP ${response.status}`;
-              continue;
-            }
-
+        const sequence = await tryQueryIdCandidates<
+          QueryIdAttemptResult<{ tweets: TweetData[]; cursor: string | undefined }>
+        >({
+          queryIds,
+          send: (queryId) =>
+            this.fetchWithTimeout(
+              `${TWITTER_API_BASE}/${queryId}/${operation}?${params.toString()}`,
+              { method: "GET", headers: this.getHeaders() },
+            ),
+          handle: async (response, { had404 }) => {
             if (!response.ok) {
               const text = await response.text();
-              return {
-                success: false as const,
+              return finishCandidate({
+                success: false,
                 error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
                 had404,
-              };
+              });
             }
 
             const data = (await response.json()) as {
@@ -139,11 +140,11 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
 
             if (data.errors && data.errors.length > 0) {
               const errorMessage = data.errors.map((e) => e.message).join(", ");
-              return {
-                success: false as const,
+              return finishCandidate({
+                success: false,
                 error: errorMessage,
                 had404: had404 || isQueryIdMismatch(data.errors),
-              };
+              });
             }
 
             const instructions = data.data?.home?.home_timeline_urt?.instructions;
@@ -153,17 +154,15 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
             });
             const nextCursor = extractCursorFromInstructions(instructions);
 
-            return { success: true as const, tweets: pageTweets, cursor: nextCursor, had404 };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? "Unknown error fetching home timeline",
-          had404,
-        };
+            return finishCandidate({
+              success: true,
+              tweets: pageTweets,
+              cursor: nextCursor,
+              had404,
+            });
+          },
+        });
+        return settleQueryIdAttempt(sequence, "Unknown error fetching home timeline");
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {

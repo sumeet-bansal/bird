@@ -1,5 +1,15 @@
-import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
-import { truncateErrorBody } from "./twitter-client-base.js";
+import type {
+  AbstractConstructor,
+  Mixin,
+  QueryIdAttemptResult,
+  TwitterClientBase,
+} from "./twitter-client-base.js";
+import {
+  finishCandidate,
+  settleQueryIdAttempt,
+  truncateErrorBody,
+  tryQueryIdCandidates,
+} from "./twitter-client-base.js";
 import {
   SETTINGS_NAME_REGEX,
   SETTINGS_SCREEN_NAME_REGEX,
@@ -37,13 +47,11 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
 ): Mixin<TBase, TwitterClientUserMethods> {
   abstract class TwitterClientUsers extends Base {
     private async getFollowingQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("Following");
-      return Array.from(new Set([primary, "BEkNpEt5pNETESoqMsTEGA"]));
+      return this.getQueryIdCandidates("Following", ["BEkNpEt5pNETESoqMsTEGA"]);
     }
 
     private async getFollowersQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("Followers");
-      return Array.from(new Set([primary, "kuFUYP9eV1FPoEy4N-pi7w"]));
+      return this.getQueryIdCandidates("Followers", ["kuFUYP9eV1FPoEy4N-pi7w"]);
     }
 
     private parseUsersFromRestResponse(users: RestUser[] | undefined): TwitterUser[] {
@@ -334,76 +342,61 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
           features: JSON.stringify(features),
         });
 
-        const tryOnce = async () => {
-          let lastError: string | undefined;
-          let had404 = false;
-          const queryIds = await this.getFollowingQueryIds();
+        const tryOnce = async () =>
+          settleQueryIdAttempt(
+            await tryQueryIdCandidates<
+              QueryIdAttemptResult<{ users: TwitterUser[]; nextCursor: string | undefined }>
+            >({
+              queryIds: await this.getFollowingQueryIds(),
+              send: (queryId) =>
+                this.fetchWithTimeout(
+                  `${TWITTER_API_BASE}/${queryId}/Following?${params.toString()}`,
+                  { method: "GET", headers: this.getHeaders() },
+                ),
+              handle: async (response, { had404 }) => {
+                if (!response.ok) {
+                  const text = await response.text();
+                  return finishCandidate({
+                    success: false,
+                    error: `HTTP ${response.status}: ${truncateErrorBody(text)}`,
+                    had404,
+                  });
+                }
 
-          for (const queryId of queryIds) {
-            const url = `${TWITTER_API_BASE}/${queryId}/Following?${params.toString()}`;
-
-            try {
-              const response = await this.fetchWithTimeout(url, {
-                method: "GET",
-                headers: this.getHeaders(),
-              });
-
-              if (response.status === 404) {
-                had404 = true;
-                lastError = `HTTP ${response.status}`;
-                continue;
-              }
-
-              if (!response.ok) {
-                const text = await response.text();
-                return {
-                  success: false as const,
-                  error: `HTTP ${response.status}: ${truncateErrorBody(text)}`,
-                  had404,
-                };
-              }
-
-              const data = (await response.json()) as {
-                data?: {
-                  user?: {
-                    result?: {
-                      timeline?: {
+                const data = (await response.json()) as {
+                  data?: {
+                    user?: {
+                      result?: {
                         timeline?: {
-                          instructions?: Array<{ type?: string; entries?: Array<unknown> }>;
+                          timeline?: {
+                            instructions?: Array<{ type?: string; entries?: Array<unknown> }>;
+                          };
                         };
                       };
                     };
                   };
+                  errors?: Array<{ message: string }>;
                 };
-                errors?: Array<{ message: string }>;
-              };
 
-              if (data.errors && data.errors.length > 0) {
-                return {
-                  success: false as const,
-                  error: data.errors.map((e) => e.message).join(", "),
-                  had404,
-                };
-              }
+                if (data.errors && data.errors.length > 0) {
+                  return finishCandidate({
+                    success: false,
+                    error: data.errors.map((e) => e.message).join(", "),
+                    had404,
+                  });
+                }
 
-              const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
-              const users = parseUsersFromInstructions(instructions);
-              const nextCursor = extractCursorFromInstructions(
-                instructions as Array<{ entries?: Array<{ content?: unknown }> }> | undefined,
-              );
+                const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
+                const users = parseUsersFromInstructions(instructions);
+                const nextCursor = extractCursorFromInstructions(
+                  instructions as Array<{ entries?: Array<{ content?: unknown }> }> | undefined,
+                );
 
-              return { success: true as const, users, nextCursor, had404 };
-            } catch (error) {
-              lastError = error instanceof Error ? error.message : String(error);
-            }
-          }
-
-          return {
-            success: false as const,
-            error: lastError ?? "Unknown error fetching following",
-            had404,
-          };
-        };
+                return finishCandidate({ success: true, users, nextCursor, had404 });
+              },
+            }),
+            "Unknown error fetching following",
+          );
 
         const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce);
         if (result.success) {
@@ -445,76 +438,61 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
           features: JSON.stringify(features),
         });
 
-        const tryOnce = async () => {
-          let lastError: string | undefined;
-          let had404 = false;
-          const queryIds = await this.getFollowersQueryIds();
+        const tryOnce = async () =>
+          settleQueryIdAttempt(
+            await tryQueryIdCandidates<
+              QueryIdAttemptResult<{ users: TwitterUser[]; nextCursor: string | undefined }>
+            >({
+              queryIds: await this.getFollowersQueryIds(),
+              send: (queryId) =>
+                this.fetchWithTimeout(
+                  `${TWITTER_API_BASE}/${queryId}/Followers?${params.toString()}`,
+                  { method: "GET", headers: this.getHeaders() },
+                ),
+              handle: async (response, { had404 }) => {
+                if (!response.ok) {
+                  const text = await response.text();
+                  return finishCandidate({
+                    success: false,
+                    error: `HTTP ${response.status}: ${truncateErrorBody(text)}`,
+                    had404,
+                  });
+                }
 
-          for (const queryId of queryIds) {
-            const url = `${TWITTER_API_BASE}/${queryId}/Followers?${params.toString()}`;
-
-            try {
-              const response = await this.fetchWithTimeout(url, {
-                method: "GET",
-                headers: this.getHeaders(),
-              });
-
-              if (response.status === 404) {
-                had404 = true;
-                lastError = `HTTP ${response.status}`;
-                continue;
-              }
-
-              if (!response.ok) {
-                const text = await response.text();
-                return {
-                  success: false as const,
-                  error: `HTTP ${response.status}: ${truncateErrorBody(text)}`,
-                  had404,
-                };
-              }
-
-              const data = (await response.json()) as {
-                data?: {
-                  user?: {
-                    result?: {
-                      timeline?: {
+                const data = (await response.json()) as {
+                  data?: {
+                    user?: {
+                      result?: {
                         timeline?: {
-                          instructions?: Array<{ type?: string; entries?: Array<unknown> }>;
+                          timeline?: {
+                            instructions?: Array<{ type?: string; entries?: Array<unknown> }>;
+                          };
                         };
                       };
                     };
                   };
+                  errors?: Array<{ message: string }>;
                 };
-                errors?: Array<{ message: string }>;
-              };
 
-              if (data.errors && data.errors.length > 0) {
-                return {
-                  success: false as const,
-                  error: data.errors.map((e) => e.message).join(", "),
-                  had404,
-                };
-              }
+                if (data.errors && data.errors.length > 0) {
+                  return finishCandidate({
+                    success: false,
+                    error: data.errors.map((e) => e.message).join(", "),
+                    had404,
+                  });
+                }
 
-              const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
-              const users = parseUsersFromInstructions(instructions);
-              const nextCursor = extractCursorFromInstructions(
-                instructions as Array<{ entries?: Array<{ content?: unknown }> }> | undefined,
-              );
+                const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
+                const users = parseUsersFromInstructions(instructions);
+                const nextCursor = extractCursorFromInstructions(
+                  instructions as Array<{ entries?: Array<{ content?: unknown }> }> | undefined,
+                );
 
-              return { success: true as const, users, nextCursor, had404 };
-            } catch (error) {
-              lastError = error instanceof Error ? error.message : String(error);
-            }
-          }
-
-          return {
-            success: false as const,
-            error: lastError ?? "Unknown error fetching followers",
-            had404,
-          };
-        };
+                return finishCandidate({ success: true, users, nextCursor, had404 });
+              },
+            }),
+            "Unknown error fetching followers",
+          );
 
         const { result, refreshed } = await this.withRefreshedQueryIdsOn404(tryOnce);
         if (result.success) {

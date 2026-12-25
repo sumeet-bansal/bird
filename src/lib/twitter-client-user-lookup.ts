@@ -1,9 +1,26 @@
 import { normalizeHandle } from "./normalize-handle.js";
-import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
-import { truncateErrorBody } from "./twitter-client-base.js";
+import type {
+  AbstractConstructor,
+  Mixin,
+  QueryIdAttemptResult,
+  TwitterClientBase,
+} from "./twitter-client-base.js";
+import {
+  finishCandidate,
+  nextCandidate,
+  QueryIdSequenceOutcome,
+  settleQueryIdAttempt,
+  truncateErrorBody,
+  tryQueryIdCandidates,
+} from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildUserProfileFeatures } from "./twitter-client-features.js";
-import type { AboutAccountResult, TwitterUser, UserProfileResult } from "./twitter-client-types.js";
+import type {
+  AboutAccountProfile,
+  AboutAccountResult,
+  TwitterUser,
+  UserProfileResult,
+} from "./twitter-client-types.js";
 
 /** Result of username to userId lookup */
 export interface UserLookupResult {
@@ -59,26 +76,17 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
         fieldToggles: JSON.stringify(fieldToggles),
       });
 
-      let lastError: string | undefined;
-
-      for (const queryId of queryIds) {
-        const url = `${TWITTER_API_BASE}/${queryId}/UserByScreenName?${params.toString()}`;
-
-        try {
-          const response = await this.fetchWithTimeout(url, {
-            method: "GET",
-            headers: this.getHeaders(),
-          });
-
+      const sequence = await tryQueryIdCandidates<UserLookupResult>({
+        queryIds,
+        send: (queryId) =>
+          this.fetchWithTimeout(
+            `${TWITTER_API_BASE}/${queryId}/UserByScreenName?${params.toString()}`,
+            { method: "GET", headers: this.getHeaders() },
+          ),
+        handle: async (response) => {
           if (!response.ok) {
             const text = await response.text();
-            if (response.status === 404) {
-              // Try next query ID
-              lastError = `HTTP ${response.status}`;
-              continue;
-            }
-            lastError = `HTTP ${response.status}: ${text.slice(0, 200)}`;
-            continue;
+            return nextCandidate(`HTTP ${response.status}: ${text.slice(0, 200)}`);
           }
 
           const data = (await response.json()) as {
@@ -103,7 +111,10 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
 
           // Check for user not found
           if (data.data?.user?.result?.__typename === "UserUnavailable") {
-            return { success: false, error: `User @${screenName} not found or unavailable` };
+            return finishCandidate({
+              success: false,
+              error: `User @${screenName} not found or unavailable`,
+            });
           }
 
           const userResult = data.data?.user?.result;
@@ -112,26 +123,28 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
           const name = userResult?.legacy?.name ?? userResult?.core?.name;
 
           if (userId && username) {
-            return {
+            return finishCandidate({
               success: true,
               userId,
               username,
               name,
-            };
+            });
           }
 
           if (data.errors && data.errors.length > 0) {
-            lastError = data.errors.map((e) => e.message).join(", ");
-            continue;
+            return nextCandidate(data.errors.map((e) => e.message).join(", "));
           }
 
-          lastError = "Could not parse user data from response";
-        } catch (error) {
-          lastError = error instanceof Error ? error.message : String(error);
-        }
-      }
+          return nextCandidate("Could not parse user data from response");
+        },
+      });
 
-      return { success: false, error: lastError ?? "Unknown error looking up user" };
+      switch (sequence.outcome) {
+        case QueryIdSequenceOutcome.Finished:
+          return sequence.result;
+        case QueryIdSequenceOutcome.Exhausted:
+          return { success: false, error: sequence.lastError ?? "Unknown error looking up user" };
+      }
     }
 
     /**
@@ -206,15 +219,11 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
     }
 
     private async getUserByScreenNameQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("UserByScreenName");
-      return Array.from(
-        new Set([
-          primary,
-          "xc8f1g7BYqr6VTzTbvNlGw",
-          "qW5u-DAuXpMEG0zA1F7UGQ",
-          "sLVLhk0bGj3MVFEKTdax1w",
-        ]),
-      );
+      return this.getQueryIdCandidates("UserByScreenName", [
+        "xc8f1g7BYqr6VTzTbvNlGw",
+        "qW5u-DAuXpMEG0zA1F7UGQ",
+        "sLVLhk0bGj3MVFEKTdax1w",
+      ]);
     }
 
     /**
@@ -245,129 +254,112 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
           fieldToggles: JSON.stringify(fieldToggles),
         });
 
-        const tryOnce = async () => {
-          let lastError: string | undefined;
-          let had404 = false;
-          const queryIds = await this.getUserByScreenNameQueryIds();
-
-          for (const queryId of queryIds) {
-            const url = `${TWITTER_API_BASE}/${queryId}/UserByScreenName?${params.toString()}`;
-
-            try {
-              const response = await this.fetchWithTimeout(url, {
-                method: "GET",
-                headers: this.getHeaders(),
-              });
-
-              if (!response.ok) {
-                const text = await response.text();
-                if (response.status === 404) {
-                  had404 = true;
-                  lastError = `HTTP ${response.status}`;
-                  continue;
+        const tryOnce = async () =>
+          settleQueryIdAttempt(
+            await tryQueryIdCandidates<QueryIdAttemptResult<{ user: TwitterUser }>>({
+              queryIds: await this.getUserByScreenNameQueryIds(),
+              send: (queryId) =>
+                this.fetchWithTimeout(
+                  `${TWITTER_API_BASE}/${queryId}/UserByScreenName?${params.toString()}`,
+                  { method: "GET", headers: this.getHeaders() },
+                ),
+              handle: async (response, { had404 }) => {
+                if (!response.ok) {
+                  const text = await response.text();
+                  return finishCandidate({
+                    success: false,
+                    error: `HTTP ${response.status}: ${truncateErrorBody(text)}`,
+                    had404,
+                  });
                 }
-                return {
-                  success: false as const,
-                  error: `HTTP ${response.status}: ${truncateErrorBody(text)}`,
-                  had404,
-                };
-              }
 
-              const data = (await response.json()) as {
-                data?: {
-                  user?: {
-                    result?: {
-                      __typename?: string;
-                      rest_id?: string;
-                      is_blue_verified?: boolean;
-                      legacy?: {
-                        screen_name?: string;
-                        name?: string;
-                        description?: string;
-                        followers_count?: number;
-                        friends_count?: number;
-                        statuses_count?: number;
-                        created_at?: string;
-                        location?: string;
-                        url?: string;
-                        profile_image_url_https?: string;
-                        entities?: {
-                          url?: {
-                            urls?: Array<{ url?: string; expanded_url?: string }>;
+                const data = (await response.json()) as {
+                  data?: {
+                    user?: {
+                      result?: {
+                        __typename?: string;
+                        rest_id?: string;
+                        is_blue_verified?: boolean;
+                        legacy?: {
+                          screen_name?: string;
+                          name?: string;
+                          description?: string;
+                          followers_count?: number;
+                          friends_count?: number;
+                          statuses_count?: number;
+                          created_at?: string;
+                          location?: string;
+                          url?: string;
+                          profile_image_url_https?: string;
+                          entities?: {
+                            url?: {
+                              urls?: Array<{ url?: string; expanded_url?: string }>;
+                            };
                           };
                         };
-                      };
-                      core?: {
-                        screen_name?: string;
-                        name?: string;
-                        created_at?: string;
-                      };
-                      location?: {
-                        location?: string;
-                      };
-                      avatar?: {
-                        image_url?: string;
+                        core?: {
+                          screen_name?: string;
+                          name?: string;
+                          created_at?: string;
+                        };
+                        location?: {
+                          location?: string;
+                        };
+                        avatar?: {
+                          image_url?: string;
+                        };
                       };
                     };
                   };
+                  errors?: Array<{ message: string }>;
                 };
-                errors?: Array<{ message: string }>;
-              };
 
-              if (data.data?.user?.result?.__typename === "UserUnavailable") {
-                return {
-                  success: false as const,
-                  error: `User @${cleanUsername} not found or unavailable`,
-                  had404,
+                if (data.data?.user?.result?.__typename === "UserUnavailable") {
+                  return finishCandidate({
+                    success: false,
+                    error: `User @${cleanUsername} not found or unavailable`,
+                    had404,
+                  });
+                }
+
+                if (data.errors && data.errors.length > 0) {
+                  return finishCandidate({
+                    success: false,
+                    error: data.errors.map((e) => e.message).join(", "),
+                    had404,
+                  });
+                }
+
+                const result = data.data?.user?.result;
+                const userId = result?.rest_id;
+                const screenName = result?.legacy?.screen_name ?? result?.core?.screen_name;
+
+                if (!result || !userId || !screenName) {
+                  return nextCandidate("Could not parse user data from response");
+                }
+
+                const legacy = result.legacy;
+                const websiteUrl = legacy?.entities?.url?.urls?.[0]?.expanded_url ?? legacy?.url;
+                const user: TwitterUser = {
+                  id: userId,
+                  username: screenName,
+                  name: legacy?.name ?? result.core?.name ?? screenName,
+                  description: legacy?.description || undefined,
+                  followersCount: legacy?.followers_count,
+                  followingCount: legacy?.friends_count,
+                  tweetsCount: legacy?.statuses_count,
+                  location: legacy?.location || result.location?.location || undefined,
+                  websiteUrl: websiteUrl || undefined,
+                  isBlueVerified: result.is_blue_verified,
+                  profileImageUrl: legacy?.profile_image_url_https ?? result.avatar?.image_url,
+                  createdAt: legacy?.created_at ?? result.core?.created_at,
                 };
-              }
 
-              if (data.errors && data.errors.length > 0) {
-                return {
-                  success: false as const,
-                  error: data.errors.map((e) => e.message).join(", "),
-                  had404,
-                };
-              }
-
-              const result = data.data?.user?.result;
-              const userId = result?.rest_id;
-              const screenName = result?.legacy?.screen_name ?? result?.core?.screen_name;
-
-              if (!result || !userId || !screenName) {
-                lastError = "Could not parse user data from response";
-                continue;
-              }
-
-              const legacy = result.legacy;
-              const websiteUrl = legacy?.entities?.url?.urls?.[0]?.expanded_url ?? legacy?.url;
-              const user: TwitterUser = {
-                id: userId,
-                username: screenName,
-                name: legacy?.name ?? result.core?.name ?? screenName,
-                description: legacy?.description || undefined,
-                followersCount: legacy?.followers_count,
-                followingCount: legacy?.friends_count,
-                tweetsCount: legacy?.statuses_count,
-                location: legacy?.location || result.location?.location || undefined,
-                websiteUrl: websiteUrl || undefined,
-                isBlueVerified: result.is_blue_verified,
-                profileImageUrl: legacy?.profile_image_url_https ?? result.avatar?.image_url,
-                createdAt: legacy?.created_at ?? result.core?.created_at,
-              };
-
-              return { success: true as const, user, had404 };
-            } catch (error) {
-              lastError = error instanceof Error ? error.message : String(error);
-            }
-          }
-
-          return {
-            success: false as const,
-            error: lastError ?? "Unknown error fetching user profile",
-            had404,
-          };
-        };
+                return finishCandidate({ success: true, user, had404 });
+              },
+            }),
+            "Unknown error fetching user profile",
+          );
 
         const { result } = await this.withRefreshedQueryIdsOn404(tryOnce);
         if (result.success) {
@@ -378,8 +370,7 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
     }
 
     private async getAboutAccountQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("AboutAccountQuery");
-      return Array.from(new Set([primary, "zs_jFPFT78rBpXv9Z3U2YQ"]));
+      return this.getQueryIdCandidates("AboutAccountQuery", ["zs_jFPFT78rBpXv9Z3U2YQ"]);
     }
 
     /**
@@ -400,81 +391,62 @@ export function withUserLookup<TBase extends AbstractConstructor<TwitterClientBa
         variables: JSON.stringify(variables),
       });
 
-      const tryOnce = async () => {
-        let lastError: string | undefined;
-        let had404 = false;
-        const queryIds = await this.getAboutAccountQueryIds();
-
-        for (const queryId of queryIds) {
-          const url = `${TWITTER_API_BASE}/${queryId}/AboutAccountQuery?${params.toString()}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "GET",
-              headers: this.getHeaders(),
-            });
-
-            if (!response.ok) {
-              const text = await response.text();
-              if (response.status === 404) {
-                had404 = true;
-                lastError = `HTTP ${response.status}`;
-                continue;
+      const tryOnce = async () =>
+        settleQueryIdAttempt(
+          await tryQueryIdCandidates<QueryIdAttemptResult<{ aboutProfile: AboutAccountProfile }>>({
+            queryIds: await this.getAboutAccountQueryIds(),
+            send: (queryId) =>
+              this.fetchWithTimeout(
+                `${TWITTER_API_BASE}/${queryId}/AboutAccountQuery?${params.toString()}`,
+                { method: "GET", headers: this.getHeaders() },
+              ),
+            handle: async (response, { had404 }) => {
+              if (!response.ok) {
+                const text = await response.text();
+                return nextCandidate(`HTTP ${response.status}: ${text.slice(0, 200)}`);
               }
-              lastError = `HTTP ${response.status}: ${text.slice(0, 200)}`;
-              continue;
-            }
 
-            const data = (await response.json()) as {
-              data?: {
-                user_result_by_screen_name?: {
-                  result?: {
-                    about_profile?: {
-                      account_based_in?: string;
-                      source?: string;
-                      created_country_accurate?: boolean;
-                      location_accurate?: boolean;
-                      learn_more_url?: string;
+              const data = (await response.json()) as {
+                data?: {
+                  user_result_by_screen_name?: {
+                    result?: {
+                      about_profile?: {
+                        account_based_in?: string;
+                        source?: string;
+                        created_country_accurate?: boolean;
+                        location_accurate?: boolean;
+                        learn_more_url?: string;
+                      };
                     };
                   };
                 };
+                errors?: Array<{ message: string }>;
               };
-              errors?: Array<{ message: string }>;
-            };
 
-            if (data.errors && data.errors.length > 0) {
-              lastError = data.errors.map((e) => e.message).join(", ");
-              continue;
-            }
+              if (data.errors && data.errors.length > 0) {
+                return nextCandidate(data.errors.map((e) => e.message).join(", "));
+              }
 
-            const aboutProfile = data.data?.user_result_by_screen_name?.result?.about_profile;
-            if (!aboutProfile) {
-              lastError = "Missing about_profile in response";
-              continue;
-            }
+              const aboutProfile = data.data?.user_result_by_screen_name?.result?.about_profile;
+              if (!aboutProfile) {
+                return nextCandidate("Missing about_profile in response");
+              }
 
-            return {
-              success: true as const,
-              aboutProfile: {
-                accountBasedIn: aboutProfile.account_based_in,
-                source: aboutProfile.source,
-                createdCountryAccurate: aboutProfile.created_country_accurate,
-                locationAccurate: aboutProfile.location_accurate,
-                learnMoreUrl: aboutProfile.learn_more_url,
-              },
-              had404,
-            };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? "Unknown error fetching account details",
-          had404,
-        };
-      };
+              return finishCandidate({
+                success: true,
+                aboutProfile: {
+                  accountBasedIn: aboutProfile.account_based_in,
+                  source: aboutProfile.source,
+                  createdCountryAccurate: aboutProfile.created_country_accurate,
+                  locationAccurate: aboutProfile.location_accurate,
+                  learnMoreUrl: aboutProfile.learn_more_url,
+                },
+                had404,
+              });
+            },
+          }),
+          "Unknown error fetching account details",
+        );
 
       const { result } = await this.withRefreshedQueryIdsOn404(tryOnce);
       if (result.success) {

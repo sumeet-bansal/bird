@@ -1,7 +1,17 @@
 // ABOUTME: Mixin for Twitter Lists GraphQL operations.
 // ABOUTME: Provides methods to fetch user's owned lists, memberships, and list timelines.
 
-import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import type {
+  AbstractConstructor,
+  Mixin,
+  QueryIdAttemptResult,
+  TwitterClientBase,
+} from "./twitter-client-base.js";
+import {
+  finishCandidate,
+  settleQueryIdAttempt,
+  tryQueryIdCandidates,
+} from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildListsFeatures } from "./twitter-client-features.js";
 import type {
@@ -115,18 +125,15 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
 ): Mixin<TBase, TwitterClientListMethods> {
   abstract class TwitterClientLists extends Base {
     private async getListOwnershipsQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("ListOwnerships");
-      return Array.from(new Set([primary, "wQcOSjSQ8NtgxIwvYl1lMg"]));
+      return this.getQueryIdCandidates("ListOwnerships", ["wQcOSjSQ8NtgxIwvYl1lMg"]);
     }
 
     private async getListMembershipsQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("ListMemberships");
-      return Array.from(new Set([primary, "BlEXXdARdSeL_0KyKHHvvg"]));
+      return this.getQueryIdCandidates("ListMemberships", ["BlEXXdARdSeL_0KyKHHvvg"]);
     }
 
     private async getListTimelineQueryIds(): Promise<string[]> {
-      const primary = await this.getQueryId("ListLatestTweetsTimeline");
-      return Array.from(new Set([primary, "2TemLyqrMpTeAmysdbnVqw"]));
+      return this.getQueryIdCandidates("ListLatestTweetsTimeline", ["2TemLyqrMpTeAmysdbnVqw"]);
     }
 
     /**
@@ -152,81 +159,67 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
         features: JSON.stringify(features),
       });
 
-      const tryOnce = async () => {
-        let lastError: string | undefined;
-        let had404 = false;
-        const queryIds = await this.getListOwnershipsQueryIds();
+      const tryOnce = async () =>
+        settleQueryIdAttempt(
+          await tryQueryIdCandidates<QueryIdAttemptResult<{ lists: TwitterList[] }>>({
+            queryIds: await this.getListOwnershipsQueryIds(),
+            send: (queryId) =>
+              this.fetchWithTimeout(
+                `${TWITTER_API_BASE}/${queryId}/ListOwnerships?${params.toString()}`,
+                {
+                  method: "GET",
+                  headers: this.getHeaders(),
+                },
+              ),
+            handle: async (response, { had404 }) => {
+              if (!response.ok) {
+                const text = await response.text();
+                return finishCandidate({
+                  success: false,
+                  error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+                  had404,
+                });
+              }
 
-        for (const queryId of queryIds) {
-          const url = `${TWITTER_API_BASE}/${queryId}/ListOwnerships?${params.toString()}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "GET",
-              headers: this.getHeaders(),
-            });
-
-            if (response.status === 404) {
-              had404 = true;
-              lastError = `HTTP ${response.status}`;
-              continue;
-            }
-
-            if (!response.ok) {
-              const text = await response.text();
-              return {
-                success: false as const,
-                error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
-                had404,
-              };
-            }
-
-            const data = (await response.json()) as {
-              data?: {
-                user?: {
-                  result?: {
-                    timeline?: {
+              const data = (await response.json()) as {
+                data?: {
+                  user?: {
+                    result?: {
                       timeline?: {
-                        instructions?: Array<{
-                          entries?: Array<{
-                            content?: {
-                              itemContent?: {
-                                list?: GraphqlListResult;
+                        timeline?: {
+                          instructions?: Array<{
+                            entries?: Array<{
+                              content?: {
+                                itemContent?: {
+                                  list?: GraphqlListResult;
+                                };
                               };
-                            };
+                            }>;
                           }>;
-                        }>;
+                        };
                       };
                     };
                   };
                 };
+                errors?: Array<{ message: string }>;
               };
-              errors?: Array<{ message: string }>;
-            };
 
-            if (data.errors && data.errors.length > 0) {
-              return {
-                success: false as const,
-                error: data.errors.map((e) => e.message).join(", "),
-                had404,
-              };
-            }
+              if (data.errors && data.errors.length > 0) {
+                return finishCandidate({
+                  success: false,
+                  error: data.errors.map((e) => e.message).join(", "),
+                  had404,
+                });
+              }
 
-            const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
-            const lists = parseListsFromInstructions(instructions);
+              const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
+              const lists = parseListsFromInstructions(instructions);
 
-            return { success: true as const, lists, had404 };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? "Unknown error fetching owned lists",
-          had404,
-        };
-      };
+              return finishCandidate({ success: true, lists, had404 });
+            },
+          }),
+          "Unknown error fetching owned lists",
+        );
 
       const firstAttempt = await tryOnce();
       if (firstAttempt.success) {
@@ -268,81 +261,67 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
         features: JSON.stringify(features),
       });
 
-      const tryOnce = async () => {
-        let lastError: string | undefined;
-        let had404 = false;
-        const queryIds = await this.getListMembershipsQueryIds();
+      const tryOnce = async () =>
+        settleQueryIdAttempt(
+          await tryQueryIdCandidates<QueryIdAttemptResult<{ lists: TwitterList[] }>>({
+            queryIds: await this.getListMembershipsQueryIds(),
+            send: (queryId) =>
+              this.fetchWithTimeout(
+                `${TWITTER_API_BASE}/${queryId}/ListMemberships?${params.toString()}`,
+                {
+                  method: "GET",
+                  headers: this.getHeaders(),
+                },
+              ),
+            handle: async (response, { had404 }) => {
+              if (!response.ok) {
+                const text = await response.text();
+                return finishCandidate({
+                  success: false,
+                  error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
+                  had404,
+                });
+              }
 
-        for (const queryId of queryIds) {
-          const url = `${TWITTER_API_BASE}/${queryId}/ListMemberships?${params.toString()}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "GET",
-              headers: this.getHeaders(),
-            });
-
-            if (response.status === 404) {
-              had404 = true;
-              lastError = `HTTP ${response.status}`;
-              continue;
-            }
-
-            if (!response.ok) {
-              const text = await response.text();
-              return {
-                success: false as const,
-                error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
-                had404,
-              };
-            }
-
-            const data = (await response.json()) as {
-              data?: {
-                user?: {
-                  result?: {
-                    timeline?: {
+              const data = (await response.json()) as {
+                data?: {
+                  user?: {
+                    result?: {
                       timeline?: {
-                        instructions?: Array<{
-                          entries?: Array<{
-                            content?: {
-                              itemContent?: {
-                                list?: GraphqlListResult;
+                        timeline?: {
+                          instructions?: Array<{
+                            entries?: Array<{
+                              content?: {
+                                itemContent?: {
+                                  list?: GraphqlListResult;
+                                };
                               };
-                            };
+                            }>;
                           }>;
-                        }>;
+                        };
                       };
                     };
                   };
                 };
+                errors?: Array<{ message: string }>;
               };
-              errors?: Array<{ message: string }>;
-            };
 
-            if (data.errors && data.errors.length > 0) {
-              return {
-                success: false as const,
-                error: data.errors.map((e) => e.message).join(", "),
-                had404,
-              };
-            }
+              if (data.errors && data.errors.length > 0) {
+                return finishCandidate({
+                  success: false,
+                  error: data.errors.map((e) => e.message).join(", "),
+                  had404,
+                });
+              }
 
-            const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
-            const lists = parseListsFromInstructions(instructions);
+              const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
+              const lists = parseListsFromInstructions(instructions);
 
-            return { success: true as const, lists, had404 };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? "Unknown error fetching list memberships",
-          had404,
-        };
-      };
+              return finishCandidate({ success: true, lists, had404 });
+            },
+          }),
+          "Unknown error fetching list memberships",
+        );
 
       const firstAttempt = await tryOnce();
       if (firstAttempt.success) {
@@ -400,8 +379,6 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
       const { includeRaw = false, maxPages } = options;
 
       const fetchPage = async (pageCount: number, pageCursor?: string) => {
-        let lastError: string | undefined;
-        let had404 = false;
         const queryIds = await this.getListTimelineQueryIds();
 
         const variables = {
@@ -415,28 +392,23 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
           features: JSON.stringify(features),
         });
 
-        for (const queryId of queryIds) {
-          const url = `${TWITTER_API_BASE}/${queryId}/ListLatestTweetsTimeline?${params.toString()}`;
-
-          try {
-            const response = await this.fetchWithTimeout(url, {
-              method: "GET",
-              headers: this.getHeaders(),
-            });
-
-            if (response.status === 404) {
-              had404 = true;
-              lastError = `HTTP ${response.status}`;
-              continue;
-            }
-
+        const sequence = await tryQueryIdCandidates<
+          QueryIdAttemptResult<{ tweets: TweetData[]; cursor: string | undefined }>
+        >({
+          queryIds,
+          send: (queryId) =>
+            this.fetchWithTimeout(
+              `${TWITTER_API_BASE}/${queryId}/ListLatestTweetsTimeline?${params.toString()}`,
+              { method: "GET", headers: this.getHeaders() },
+            ),
+          handle: async (response, { had404 }) => {
             if (!response.ok) {
               const text = await response.text();
-              return {
-                success: false as const,
+              return finishCandidate({
+                success: false,
                 error: `HTTP ${response.status}: ${text.slice(0, 200)}`,
                 had404,
-              };
+              });
             }
 
             const data = (await response.json()) as {
@@ -463,11 +435,11 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
             };
 
             if (data.errors && data.errors.length > 0) {
-              return {
-                success: false as const,
+              return finishCandidate({
+                success: false,
                 error: data.errors.map((e) => e.message).join(", "),
                 had404,
-              };
+              });
             }
 
             const instructions = data.data?.list?.tweets_timeline?.timeline?.instructions;
@@ -477,17 +449,15 @@ export function withLists<TBase extends AbstractConstructor<TwitterClientBase>>(
             });
             const pageNextCursor = extractCursorFromInstructions(instructions);
 
-            return { success: true as const, tweets: pageTweets, cursor: pageNextCursor, had404 };
-          } catch (error) {
-            lastError = error instanceof Error ? error.message : String(error);
-          }
-        }
-
-        return {
-          success: false as const,
-          error: lastError ?? "Unknown error fetching list timeline",
-          had404,
-        };
+            return finishCandidate({
+              success: true,
+              tweets: pageTweets,
+              cursor: pageNextCursor,
+              had404,
+            });
+          },
+        });
+        return settleQueryIdAttempt(sequence, "Unknown error fetching list timeline");
       };
 
       const fetchWithRefresh = async (pageCount: number, pageCursor?: string) => {
