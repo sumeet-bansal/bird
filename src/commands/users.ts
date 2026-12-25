@@ -1,40 +1,31 @@
 import type { Command } from "commander";
 import type { CliContext } from "../cli/shared.js";
 import { normalizeHandle } from "../lib/normalize-handle.js";
+import { appendUnique } from "../lib/paginate-cursor.js";
 import { LabelKind, StatusKind } from "../lib/output.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 import type { AboutAccountProfile, TwitterUser } from "../lib/twitter-client-types.js";
 
 function formatUserProfile(user: TwitterUser, ctx: CliContext): string[] {
   const verified = user.isBlueVerified ? " ✓" : "";
-  const lines: string[] = [`@${user.username} (${user.name})${verified}`];
-  if (user.description) {
-    lines.push(`  ${user.description}`);
-  }
-  if (user.location) {
-    lines.push(`📍 ${user.location}`);
-  }
-  if (user.websiteUrl) {
-    lines.push(`🌐 ${user.websiteUrl}`);
-  }
-  if (user.createdAt) {
-    lines.push(`📅 Joined ${user.createdAt}`);
-  }
-  const counts: string[] = [];
-  if (user.followersCount !== undefined) {
-    counts.push(`${user.followersCount.toLocaleString()} followers`);
-  }
-  if (user.followingCount !== undefined) {
-    counts.push(`${user.followingCount.toLocaleString()} following`);
-  }
-  if (user.tweetsCount !== undefined) {
-    counts.push(`${user.tweetsCount.toLocaleString()} tweets`);
-  }
-  if (counts.length > 0) {
-    lines.push(`${ctx.p(StatusKind.Info)}${counts.join(" · ")}`);
-  }
-  lines.push(`🔗 https://x.com/${user.username}`);
-  return lines;
+  const counts = [
+    ...(user.followersCount !== undefined
+      ? [`${user.followersCount.toLocaleString()} followers`]
+      : []),
+    ...(user.followingCount !== undefined
+      ? [`${user.followingCount.toLocaleString()} following`]
+      : []),
+    ...(user.tweetsCount !== undefined ? [`${user.tweetsCount.toLocaleString()} tweets`] : []),
+  ];
+  return [
+    `@${user.username} (${user.name})${verified}`,
+    ...(user.description ? [`  ${user.description}`] : []),
+    ...(user.location ? [`📍 ${user.location}`] : []),
+    ...(user.websiteUrl ? [`🌐 ${user.websiteUrl}`] : []),
+    ...(user.createdAt ? [`📅 Joined ${user.createdAt}`] : []),
+    ...(counts.length > 0 ? [`${ctx.p(StatusKind.Info)}${counts.join(" · ")}`] : []),
+    `🔗 https://x.com/${user.username}`,
+  ];
 }
 
 function formatAboutProfile(
@@ -42,23 +33,18 @@ function formatAboutProfile(
   ctx: CliContext,
   handle: string,
 ): string[] {
-  const lines: string[] = [`${ctx.p(StatusKind.Info)}Account information for @${handle}:`];
-  if (profile.accountBasedIn) {
-    lines.push(`  Account based in: ${profile.accountBasedIn}`);
-  }
-  if (profile.createdCountryAccurate !== undefined) {
-    lines.push(`  Creation country accurate: ${profile.createdCountryAccurate ? "Yes" : "No"}`);
-  }
-  if (profile.locationAccurate !== undefined) {
-    lines.push(`  Location accurate: ${profile.locationAccurate ? "Yes" : "No"}`);
-  }
-  if (profile.source) {
-    lines.push(`${ctx.l(LabelKind.Source)}${profile.source}`);
-  }
-  if (profile.learnMoreUrl) {
-    lines.push(`  Learn more: ${profile.learnMoreUrl}`);
-  }
-  return lines;
+  return [
+    `${ctx.p(StatusKind.Info)}Account information for @${handle}:`,
+    ...(profile.accountBasedIn ? [`  Account based in: ${profile.accountBasedIn}`] : []),
+    ...(profile.createdCountryAccurate !== undefined
+      ? [`  Creation country accurate: ${profile.createdCountryAccurate ? "Yes" : "No"}`]
+      : []),
+    ...(profile.locationAccurate !== undefined
+      ? [`  Location accurate: ${profile.locationAccurate ? "Yes" : "No"}`]
+      : []),
+    ...(profile.source ? [`${ctx.l(LabelKind.Source)}${profile.source}`] : []),
+    ...(profile.learnMoreUrl ? [`  Learn more: ${profile.learnMoreUrl}`] : []),
+  ];
 }
 
 type PagedUsersResult = {
@@ -159,8 +145,7 @@ async function runUserListCommand(
   const userId = await resolveUserIdOrExit(client, cmdOpts.user, ctx);
 
   if (cmdOpts.all) {
-    const allUsers: TwitterUser[] = [];
-    const seen = new Set<string>();
+    let allUsers: TwitterUser[] = [];
     let cursor: string | undefined = cmdOpts.cursor;
     let pageNum = 0;
     let nextCursor: string | undefined;
@@ -178,14 +163,9 @@ async function runUserListCommand(
         process.exit(1);
       }
 
-      let added = 0;
-      for (const user of result.users) {
-        if (!seen.has(user.id)) {
-          seen.add(user.id);
-          allUsers.push(user);
-          added += 1;
-        }
-      }
+      const merged = appendUnique(allUsers, result.users, (user) => user.id);
+      const added = merged.length - allUsers.length;
+      allUsers = merged;
 
       const pageCursor = result.nextCursor;
       if (!pageCursor || result.users.length === 0 || added === 0 || pageCursor === cursor) {
@@ -199,7 +179,7 @@ async function runUserListCommand(
       }
 
       cursor = pageCursor;
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await Bun.sleep(1000);
     }
 
     if (cmdOpts.json) {

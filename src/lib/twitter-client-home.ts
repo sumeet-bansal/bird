@@ -1,4 +1,5 @@
 import { decodeResponse } from "./decode.js";
+import { appendUnique } from "./paginate-cursor.js";
 import { HomeTimelineResponseSchema } from "./timeline-response-schemas.js";
 import type {
   AbstractConstructor,
@@ -77,8 +78,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
       const { includeRaw = false } = options;
       const features = buildHomeTimelineFeatures();
       const pageSize = 20;
-      const seen = new Set<string>();
-      const tweets: TweetData[] = [];
+      let tweets: TweetData[] = [];
       let cursor: string | undefined;
 
       const fetchPage = async (pageCount: number, pageCursor?: string) => {
@@ -159,18 +159,9 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
           return { success: false, error: page.error };
         }
 
-        let added = 0;
-        for (const tweet of page.tweets) {
-          if (seen.has(tweet.id)) {
-            continue;
-          }
-          seen.add(tweet.id);
-          tweets.push(tweet);
-          added += 1;
-          if (tweets.length >= count) {
-            break;
-          }
-        }
+        const merged = appendUnique(tweets, page.tweets, (tweet) => tweet.id, count);
+        const added = merged.length - tweets.length;
+        tweets = merged;
 
         if (!page.cursor || page.cursor === cursor || page.tweets.length === 0 || added === 0) {
           break;

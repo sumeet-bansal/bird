@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { decodeResponse, decodeText, validate } from "./decode.js";
 import { GraphqlErrorsEnvelopeSchema, TimelineInstructionSchema } from "./graphql-schemas.js";
+import { appendUnique } from "./paginate-cursor.js";
 import type {
   AbstractConstructor,
   Mixin,
@@ -139,8 +140,7 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
     ): Promise<SearchResult> {
       const features = buildSearchFeatures();
       const pageSize = 20;
-      const seen = new Set<string>();
-      const tweets: TweetData[] = [];
+      let tweets: TweetData[] = [];
       let cursor: string | undefined = options.cursor;
       let nextCursor: string | undefined;
       let pagesFetched = 0;
@@ -234,18 +234,9 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
         }
         pagesFetched += 1;
 
-        let added = 0;
-        for (const tweet of page.tweets) {
-          if (seen.has(tweet.id)) {
-            continue;
-          }
-          seen.add(tweet.id);
-          tweets.push(tweet);
-          added += 1;
-          if (!unlimited && tweets.length >= limit) {
-            break;
-          }
-        }
+        const merged = appendUnique(tweets, page.tweets, (tweet) => tweet.id, limit);
+        const added = merged.length - tweets.length;
+        tweets = merged;
 
         const pageCursor = page.cursor;
         if (!pageCursor || pageCursor === cursor || page.tweets.length === 0 || added === 0) {

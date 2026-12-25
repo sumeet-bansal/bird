@@ -8,6 +8,7 @@ import {
   filterAuthorChain,
   filterAuthorOnly,
   filterFullChain,
+  sortByCreatedAt,
 } from "../lib/thread-filters.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 import type { TweetData, TweetWithMeta } from "../lib/twitter-client-types.js";
@@ -168,40 +169,34 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
           return threadResult.tweets;
         };
 
+        const expandBookmark = (
+          bookmark: TweetData,
+          isRoot: boolean,
+          threadTweets: TweetData[] | null,
+        ): TweetData[] => {
+          if (!shouldAttemptExpand || (expandRootOnly && !isRoot) || !threadTweets) {
+            return [bookmark];
+          }
+          if (filterAuthorChainFlag) {
+            return filterAuthorChain(threadTweets, bookmark);
+          }
+          const chainTweets = filterFullChainFlag
+            ? filterFullChain(threadTweets, bookmark, { includeAncestorBranches })
+            : threadTweets;
+          return filterAuthorOnlyFlag ? filterAuthorOnly(chainTweets, bookmark) : chainTweets;
+        };
+
         const delayBetweenExpansionsMs = 1000;
 
-        for (let index = 0; index < bookmarks.length; index += 1) {
-          const bookmark = bookmarks[index];
+        // Threads are fetched one bookmark at a time, with a pause between fetches.
+        for (const [index, bookmark] of bookmarks.entries()) {
           const isRoot = !bookmark.inReplyToStatusId;
-          let threadTweets: TweetData[] | null = null;
-
-          if (shouldFetchThread) {
-            if (!expandRootOnly || isRoot || includeMeta) {
-              if (index > 0) {
-                await new Promise((resolve) => setTimeout(resolve, delayBetweenExpansionsMs));
-              }
-              threadTweets = await fetchThread(bookmark);
-            }
+          const fetchesThread = shouldFetchThread && (!expandRootOnly || isRoot || includeMeta);
+          if (fetchesThread && index > 0) {
+            await Bun.sleep(delayBetweenExpansionsMs);
           }
-
-          let outputTweets: TweetData[] = [bookmark];
-
-          if (shouldAttemptExpand) {
-            if (expandRootOnly && !isRoot) {
-              outputTweets = [bookmark];
-            } else if (threadTweets) {
-              if (filterAuthorChainFlag) {
-                outputTweets = filterAuthorChain(threadTweets, bookmark);
-              } else {
-                outputTweets = filterFullChainFlag
-                  ? filterFullChain(threadTweets, bookmark, { includeAncestorBranches })
-                  : threadTweets;
-                if (filterAuthorOnlyFlag) {
-                  outputTweets = filterAuthorOnly(outputTweets, bookmark);
-                }
-              }
-            }
-          }
+          const threadTweets = fetchesThread ? await fetchThread(bookmark) : null;
+          const outputTweets = expandBookmark(bookmark, isRoot, threadTweets);
 
           if (includeParent && bookmark.inReplyToStatusId) {
             const alreadyIncluded = outputTweets.some(
@@ -227,28 +222,20 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
           expandedResults.push(...outputTweets);
         }
 
-        let finalResults: Array<TweetData | TweetWithMeta> = expandedResults;
-        if (includeMeta) {
-          finalResults = expandedResults.map((tweet) => {
-            const cacheKey = tweet.conversationId ?? tweet.id;
-            let conversationTweets = threadCache.get(cacheKey);
-            if (!conversationTweets) {
-              conversationTweets = [tweet];
-            }
-            return addThreadMetadata(tweet, conversationTweets);
-          });
-        }
+        const finalResults: Array<TweetData | TweetWithMeta> = includeMeta
+          ? expandedResults.map((tweet) =>
+              addThreadMetadata(
+                tweet,
+                threadCache.get(tweet.conversationId ?? tweet.id) ?? [tweet],
+              ),
+            )
+          : expandedResults;
 
-        const uniqueTweets = Array.from(
+        // Each id keeps the position of its first occurrence and the value of its last.
+        const dedupedTweets = Array.from(
           new Map(finalResults.map((tweet) => [tweet.id, tweet])).values(),
         );
-        if (useChronologicalSort) {
-          uniqueTweets.sort((a, b) => {
-            const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
-            const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
-            return aTime - bTime;
-          });
-        }
+        const uniqueTweets = useChronologicalSort ? sortByCreatedAt(dedupedTweets) : dedupedTweets;
 
         const emptyMessage = folderId ? "No bookmarks found in folder." : "No bookmarks found.";
         const isJson = Boolean(cmdOpts.json || cmdOpts.jsonFull);

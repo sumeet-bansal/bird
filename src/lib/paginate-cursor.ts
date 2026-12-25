@@ -1,3 +1,18 @@
+import { uniqBy } from "es-toolkit";
+
+/**
+ * `items` followed by each item of `page` whose key `items` and the earlier page items don't
+ * already hold, in order, capped at `limit` items.
+ */
+export function appendUnique<T>(
+  items: readonly T[],
+  page: readonly T[],
+  getKey: (item: T) => string,
+  limit = Number.POSITIVE_INFINITY,
+): T[] {
+  return uniqBy([...items, ...page], getKey).slice(0, limit);
+}
+
 export type CursorPage<T> =
   | {
       success: true;
@@ -31,8 +46,7 @@ export async function paginateCursor<T>(opts: {
   fetchPage: (cursor?: string) => Promise<CursorPage<T>>;
 }): Promise<CursorPaginationResult<T>> {
   const { maxPages, pageDelayMs = 1000 } = opts;
-  const seen = new Set<string>();
-  const items: T[] = [];
+  let items: T[] = [];
   let cursor: string | undefined = opts.cursor;
   let pagesFetched = 0;
 
@@ -50,14 +64,7 @@ export async function paginateCursor<T>(opts: {
     }
     pagesFetched += 1;
 
-    for (const item of page.items) {
-      const key = opts.getKey(item);
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      items.push(item);
-    }
+    items = appendUnique(items, page.items, opts.getKey);
 
     const pageCursor = page.cursor;
     if (!pageCursor || pageCursor === cursor) {

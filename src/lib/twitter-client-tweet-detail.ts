@@ -6,6 +6,7 @@ import {
   TimelineInstructionSchema,
 } from "./graphql-schemas.js";
 import { paginateCursor } from "./paginate-cursor.js";
+import { sortByCreatedAt } from "./thread-filters.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildArticleFeatures, buildArticleFieldToggles } from "./twitter-client-features.js";
@@ -345,13 +346,7 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
 
       const target = tweets.find((t) => t.id === tweetId);
       const rootId = target?.conversationId || tweetId;
-      const thread = tweets.filter((tweet) => tweet.conversationId === rootId);
-
-      thread.sort((a, b) => {
-        const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
-        const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
-        return aTime - bTime;
-      });
+      const thread = sortByCreatedAt(tweets.filter((tweet) => tweet.conversationId === rootId));
 
       return { success: true, tweets: thread };
     }
@@ -445,11 +440,7 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
         },
       });
 
-      const sortedTweets = (result.items ?? []).slice().sort((a, b) => {
-        const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
-        const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
-        return aTime - bTime;
-      });
+      const sortedTweets = sortByCreatedAt(result.items ?? []);
 
       if (result.success) {
         return { success: true, tweets: sortedTweets, nextCursor: result.nextCursor };

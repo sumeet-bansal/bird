@@ -48,29 +48,15 @@ function cookieHeader(authToken: string, ct0: string): string {
   return `auth_token=${authToken}; ct0=${ct0}`;
 }
 
-function buildEmpty(): TwitterCookies {
-  return { authToken: null, ct0: null, cookieHeader: null, source: null };
-}
-
-function readEnvCookie(
-  cookies: TwitterCookies,
-  keys: readonly string[],
-  field: "authToken" | "ct0",
-): void {
-  if (cookies[field]) {
-    return;
-  }
+/** The first of `keys` set to a non-blank value in the environment, with that value trimmed. */
+function readEnvCookie(keys: readonly string[]): { key: string; value: string } | undefined {
   for (const key of keys) {
     const value = normalizeValue(process.env[key]);
-    if (!value) {
-      continue;
+    if (value) {
+      return { key, value };
     }
-    cookies[field] = value;
-    if (!cookies.source) {
-      cookies.source = `env ${key}`;
-    }
-    break;
   }
+  return undefined;
 }
 
 function resolveSources(cookieSource?: CookieSource | CookieSource[]): CookieSource[] {
@@ -140,9 +126,6 @@ async function readTwitterCookiesFromBrowser(options: {
   firefoxProfile?: string;
   cookieTimeoutMs?: number;
 }): Promise<CookieExtractionResult> {
-  const warnings: string[] = [];
-  const out = buildEmpty();
-
   const { cookies, warnings: providerWarnings } = await getCookies({
     url: TWITTER_URL,
     origins: TWITTER_ORIGINS,
@@ -153,26 +136,26 @@ async function readTwitterCookiesFromBrowser(options: {
     firefoxProfile: options.firefoxProfile,
     timeoutMs: options.cookieTimeoutMs,
   });
-  warnings.push(...providerWarnings);
 
-  const authToken = pickCookieValue(cookies, "auth_token");
-  const ct0 = pickCookieValue(cookies, "ct0");
-  if (authToken) {
-    out.authToken = authToken;
+  const authToken = pickCookieValue(cookies, "auth_token") || null;
+  const ct0 = pickCookieValue(cookies, "ct0") || null;
+
+  if (authToken && ct0) {
+    return {
+      cookies: {
+        authToken,
+        ct0,
+        cookieHeader: cookieHeader(authToken, ct0),
+        source: labelForSource(options.source, options),
+      },
+      warnings: [...providerWarnings],
+    };
   }
-  if (ct0) {
-    out.ct0 = ct0;
-  }
 
-  if (out.authToken && out.ct0) {
-    out.cookieHeader = cookieHeader(out.authToken, out.ct0);
-    out.source = labelForSource(options.source, options);
-    return { cookies: out, warnings };
-  }
-
-  warnings.push(missingCookiesWarning(options.source));
-
-  return { cookies: out, warnings };
+  return {
+    cookies: { authToken, ct0, cookieHeader: null, source: null },
+    warnings: [...providerWarnings, missingCookiesWarning(options.source)],
+  };
 }
 
 export async function extractCookiesFromSafari(): Promise<CookieExtractionResult> {
@@ -199,8 +182,6 @@ export async function resolveCredentials(options: {
   firefoxProfile?: string;
   cookieTimeoutMs?: number;
 }): Promise<CookieExtractionResult> {
-  const warnings: string[] = [];
-  const cookies = buildEmpty();
   const cookieTimeoutMs =
     typeof options.cookieTimeoutMs === "number" &&
     Number.isFinite(options.cookieTimeoutMs) &&
@@ -210,25 +191,25 @@ export async function resolveCredentials(options: {
         ? DEFAULT_COOKIE_TIMEOUT_MS
         : undefined;
 
-  if (options.authToken) {
-    cookies.authToken = options.authToken;
-    cookies.source = "CLI argument";
-  }
-  if (options.ct0) {
-    cookies.ct0 = options.ct0;
-    if (!cookies.source) {
-      cookies.source = "CLI argument";
-    }
-  }
+  const envAuthToken = options.authToken
+    ? undefined
+    : readEnvCookie(["AUTH_TOKEN", "TWITTER_AUTH_TOKEN"]);
+  const envCt0 = options.ct0 ? undefined : readEnvCookie(["CT0", "TWITTER_CT0"]);
+  const authToken = options.authToken || envAuthToken?.value || null;
+  const ct0 = options.ct0 || envCt0?.value || null;
+  const envKey = envAuthToken?.key ?? envCt0?.key;
+  const sourceLabel =
+    options.authToken || options.ct0 ? "CLI argument" : envKey ? `env ${envKey}` : null;
 
-  readEnvCookie(cookies, ["AUTH_TOKEN", "TWITTER_AUTH_TOKEN"], "authToken");
-  readEnvCookie(cookies, ["CT0", "TWITTER_CT0"], "ct0");
-
-  if (cookies.authToken && cookies.ct0) {
-    cookies.cookieHeader = cookieHeader(cookies.authToken, cookies.ct0);
-    return { cookies, warnings };
+  if (authToken && ct0) {
+    return {
+      cookies: { authToken, ct0, cookieHeader: cookieHeader(authToken, ct0), source: sourceLabel },
+      warnings: [],
+    };
   }
 
+  // Browsers are read one at a time, in order, stopping at the first with both cookies.
+  const warnings: string[] = [];
   const sourcesToTry = resolveSources(options.cookieSource);
   for (const source of sourcesToTry) {
     const res = await readTwitterCookiesFromBrowser({
@@ -243,19 +224,20 @@ export async function resolveCredentials(options: {
     }
   }
 
-  if (!cookies.authToken) {
-    warnings.push(
-      "Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox",
-    );
-  }
-  if (!cookies.ct0) {
-    warnings.push(
-      "Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox",
-    );
-  }
-  if (cookies.authToken && cookies.ct0) {
-    cookies.cookieHeader = cookieHeader(cookies.authToken, cookies.ct0);
-  }
-
-  return { cookies, warnings };
+  return {
+    cookies: { authToken, ct0, cookieHeader: null, source: sourceLabel },
+    warnings: [
+      ...warnings,
+      ...(authToken
+        ? []
+        : [
+            "Missing auth_token - provide via --auth-token, AUTH_TOKEN env var, or login to x.com in Safari/Chrome/Firefox",
+          ]),
+      ...(ct0
+        ? []
+        : [
+            "Missing ct0 - provide via --ct0, CT0 env var, or login to x.com in Safari/Chrome/Firefox",
+          ]),
+    ],
+  };
 }

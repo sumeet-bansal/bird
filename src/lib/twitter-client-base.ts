@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { uniq } from "es-toolkit";
 import { archiveResponse } from "./response-archive.js";
 import { addFeatureOverrides } from "./runtime-features.js";
 import { runtimeQueryIds } from "./runtime-query-ids.js";
+import { sleep } from "./sleep.js";
 import {
   type OperationName,
   QUERY_IDS,
@@ -53,7 +55,7 @@ export function parseMissingFeatureFlags(error: string): string[] | null {
 
 /** A candidate list: the operation's current query ID first, then its known fallbacks, deduped. */
 export function queryIdCandidates(primary: string, fallbacks: readonly string[]): string[] {
-  return Array.from(new Set([primary, ...fallbacks]));
+  return uniq([primary, ...fallbacks]);
 }
 
 /** What a caller's handler makes of one candidate's non-404 response. */
@@ -203,7 +205,7 @@ export abstract class TwitterClientBase {
   protected abstract getCurrentUser(): Promise<CurrentUserResult>;
 
   protected async sleep(ms: number): Promise<void> {
-    await new Promise((resolve) => setTimeout(resolve, ms));
+    await sleep(ms);
   }
 
   protected async getQueryId(operationName: OperationName): Promise<string> {

@@ -103,8 +103,6 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
           process.exit(2);
         }
 
-        let query: string | null = fromUserOpt.query;
-
         const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
         for (const warning of warnings) {
@@ -118,18 +116,18 @@ export function registerSearchCommands(program: Command, ctx: CliContext): void 
 
         const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
 
-        if (!query) {
+        const currentUserQuery = async (): Promise<string> => {
           const who = await client.getCurrentUser();
           const handle = normalizeHandle(who.user?.username);
-          if (handle) {
-            query = `@${handle}`;
-          } else {
+          if (!handle) {
             console.error(
               `${ctx.p(StatusKind.Err)}Could not determine current user (${who.error ?? "Unknown error"}). Use --user <handle>.`,
             );
             process.exit(1);
           }
-        }
+          return `@${handle}`;
+        };
+        const query = fromUserOpt.query || (await currentUserQuery());
 
         const includeRaw = cmdOpts.jsonFull ?? false;
         const result = await client.search(query, count, { includeRaw });

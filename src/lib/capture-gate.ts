@@ -1,9 +1,10 @@
+import { sleep } from "./sleep.js";
 import type {
   BeforeAttemptDecision,
   BeforeAttemptGate,
   CapturedResponse,
 } from "./twitter-client-page-request.js";
-import { parseRetryAt } from "./twitter-client-page-request.js";
+import { CONSERVATIVE_RETRY_DELAY_MS, parseRetryAt } from "./twitter-client-page-request.js";
 
 export type CaptureGateOptions = {
   maxAttempts: number;
@@ -12,12 +13,6 @@ export type CaptureGateOptions = {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 };
-
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
 
 export class CaptureAttemptGate {
   private attemptCount = 0;
@@ -35,19 +30,19 @@ export class CaptureAttemptGate {
     this.notBefore = options.notBefore;
     this.notBeforeKind = options.notBefore ? "not_before" : undefined;
     this.now = options.now ?? Date.now;
-    this.sleep = options.sleep ?? defaultSleep;
+    this.sleep = options.sleep ?? sleep;
   }
 
   observeResponse(response: CapturedResponse): void {
     const remaining = response.headers["x-rate-limit-remaining"];
     const retryAt = parseRetryAt(response.headers, this.now());
     if (response.status === 429) {
-      this.notBefore = retryAt ?? new Date(this.now() + 60_000);
+      this.notBefore = retryAt ?? new Date(this.now() + CONSERVATIVE_RETRY_DELAY_MS);
       this.notBeforeKind = "rate_limited";
       return;
     }
     if (remaining === "0") {
-      this.notBefore = retryAt ?? new Date(this.now() + 60_000);
+      this.notBefore = retryAt ?? new Date(this.now() + CONSERVATIVE_RETRY_DELAY_MS);
       this.notBeforeKind = "quota_exhausted";
     }
   }

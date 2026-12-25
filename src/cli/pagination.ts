@@ -60,13 +60,11 @@ export function parsePaginationFlags(
     cmdOpts.all || cmdOpts.cursor || (maxPagesImpliesPagination && maxPages.value !== undefined),
   );
 
-  let pageDelayMs: number | undefined;
-  if (includeDelay) {
-    const delay = parseNonNegativeIntFlag(cmdOpts.delay, "--delay", defaultDelayMs);
-    if (!delay.ok) {
-      return delay;
-    }
-    pageDelayMs = delay.value;
+  const delay = includeDelay
+    ? parseNonNegativeIntFlag(cmdOpts.delay, "--delay", defaultDelayMs)
+    : undefined;
+  if (delay && !delay.ok) {
+    return delay;
   }
 
   return {
@@ -74,6 +72,6 @@ export function parsePaginationFlags(
     usePagination,
     maxPages: maxPages.value,
     cursor: cmdOpts.cursor,
-    pageDelayMs,
+    pageDelayMs: delay?.value,
   };
 }

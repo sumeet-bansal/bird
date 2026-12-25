@@ -1,13 +1,28 @@
 import { z } from "zod";
 import { decodeResponse, type ShapeSchema, summarizeIssues, validate } from "./decode.js";
 import { GraphqlErrorsEnvelopeSchema, TimelineInstructionSchema } from "./graphql-schemas.js";
+import { appendUnique } from "./paginate-cursor.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildExploreFeatures } from "./twitter-client-features.js";
 import type { SearchResult, TweetData } from "./twitter-client-types.js";
 
-const POST_COUNT_REGEX = /[\d.]+[KMB]?\s*posts?/i;
-const POST_COUNT_MATCH_REGEX = /([\d.]+)([KMB]?)\s*posts?/i;
+const POST_COUNT_REGEX = /([\d.]+)([KMB]?)\s*posts?/i;
+const POST_COUNT_MULTIPLIERS: Readonly<Record<string, number>> = {
+  K: 1000,
+  M: 1_000_000,
+  B: 1_000_000_000,
+};
+
+/** The post count in text such as "12.5K posts", or undefined when the text holds none. */
+function parsePostCount(text: string): number | undefined {
+  const match = text.match(POST_COUNT_REGEX);
+  if (!match) {
+    return undefined;
+  }
+  const multiplier = POST_COUNT_MULTIPLIERS[match[2]?.toUpperCase() ?? ""] ?? 1;
+  return Math.round(Number.parseFloat(match[1]) * multiplier);
+}
 
 // Timeline IDs for different Explore tabs
 const TIMELINE_IDS = {
@@ -167,8 +182,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
         console.error(`[getNews] Fetching from tabs: ${tabs.join(", ")}`);
       }
 
-      const allItems: NewsItem[] = [];
-      const seenHeadlines = new Set<string>();
+      let allItems: NewsItem[] = [];
 
       // Fetch from each tab
       for (const tab of tabs) {
@@ -181,12 +195,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
           const tabItems = await this.fetchTimelineTab(tab, timelineId, count, aiOnly, includeRaw);
 
           // Deduplicate across tabs
-          for (const item of tabItems) {
-            if (!seenHeadlines.has(item.headline)) {
-              seenHeadlines.add(item.headline);
-              allItems.push(item);
-            }
-          }
+          allItems = appendUnique(allItems, tabItems, (item) => item.headline);
 
           if (debug) {
             console.error(
@@ -405,66 +414,31 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
 
       seenHeadlines.add(headline);
 
-      let postCount: number | undefined;
-      let timeAgo: string | undefined;
-      let category = "Trending";
+      // Parse social context for metadata: each "·"-separated part is a time, a post count, or
+      // the category, and the last part of each kind wins.
+      const socialText = itemContent.social_context?.text;
+      const parts = socialText ? socialText.split("·").map((s) => s.trim()) : [];
+      const timeAgo = parts.findLast((part) => part.includes("ago"));
+      const postCountPart = parts.findLast(
+        (part) => !part.includes("ago") && POST_COUNT_REGEX.test(part),
+      );
+      const socialCategory =
+        parts.findLast((part) => !part.includes("ago") && !POST_COUNT_REGEX.test(part)) ??
+        "Trending";
 
-      // Parse social context for metadata
-      const socialCtx = itemContent.social_context;
-      if (socialCtx?.text) {
-        const socialContextText = socialCtx.text;
-        const parts = socialContextText.split("·").map((s) => s.trim());
+      // Trend metadata's post count overrides the social context's
+      const metaDescription = trendMetadata?.meta_description;
+      const postCount =
+        (metaDescription ? parsePostCount(metaDescription) : undefined) ??
+        (postCountPart === undefined ? undefined : parsePostCount(postCountPart));
 
-        for (const part of parts) {
-          if (part.includes("ago")) {
-            timeAgo = part;
-          } else if (part.match(POST_COUNT_REGEX)) {
-            const match = part.match(POST_COUNT_MATCH_REGEX);
-            if (match) {
-              let num = Number.parseFloat(match[1]);
-              const suffix = match[2]?.toUpperCase();
+      const category =
+        trendMetadata?.domain_context &&
+        (socialCategory === "Trending" || socialCategory === "News")
+          ? trendMetadata.domain_context
+          : socialCategory;
 
-              if (suffix === "K") {
-                num *= 1000;
-              } else if (suffix === "M") {
-                num *= 1_000_000;
-              } else if (suffix === "B") {
-                num *= 1_000_000_000;
-              }
-
-              postCount = Math.round(num);
-            }
-          } else {
-            category = part;
-          }
-        }
-      }
-
-      // Parse trend metadata
-      if (trendMetadata?.meta_description) {
-        const metaDesc = trendMetadata.meta_description;
-        const postMatch = metaDesc.match(POST_COUNT_MATCH_REGEX);
-        if (postMatch) {
-          let num = Number.parseFloat(postMatch[1]);
-          const suffix = postMatch[2]?.toUpperCase();
-
-          if (suffix === "K") {
-            num *= 1000;
-          } else if (suffix === "M") {
-            num *= 1_000_000;
-          } else if (suffix === "B") {
-            num *= 1_000_000_000;
-          }
-
-          postCount = Math.round(num);
-        }
-      }
-
-      if (trendMetadata?.domain_context && (category === "Trending" || category === "News")) {
-        category = trendMetadata.domain_context;
-      }
-
-      const item: NewsItem = {
+      return {
         id: trendUrl ?? (entryId ? `${entryId}-${headline}` : `${source}-${headline}`),
         headline,
         category: isAiNews ? `AI · ${category}` : category,
@@ -472,13 +446,8 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
         postCount,
         description: itemContent.description ?? undefined,
         url: trendUrl,
+        ...(includeRaw ? { _raw: itemContent } : {}),
       };
-
-      if (includeRaw) {
-        item._raw = itemContent;
-      }
-
-      return item;
     }
 
     private async enrichWithTweets(

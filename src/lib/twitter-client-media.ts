@@ -76,7 +76,6 @@ export function withMedia<TBase extends AbstractConstructor<TwitterClientBase>>(
         }
 
         const chunkSize = 5 * 1024 * 1024;
-        let segmentIndex = 0;
         for (let offset = 0; offset < input.data.byteLength; offset += chunkSize) {
           const chunk = input.data.slice(
             offset,
@@ -85,7 +84,7 @@ export function withMedia<TBase extends AbstractConstructor<TwitterClientBase>>(
           const form = new FormData();
           form.set("command", "APPEND");
           form.set("media_id", mediaId);
-          form.set("segment_index", String(segmentIndex));
+          form.set("segment_index", String(offset / chunkSize));
           form.set("media", new Blob([chunk], { type: input.mimeType }), "media");
 
           const appendResp = await this.fetchWithTimeout(TWITTER_UPLOAD_URL, {
@@ -98,7 +97,6 @@ export function withMedia<TBase extends AbstractConstructor<TwitterClientBase>>(
             const text = await appendResp.text();
             return { success: false, error: `HTTP ${appendResp.status}: ${text.slice(0, 200)}` };
           }
-          segmentIndex += 1;
         }
 
         const finalizeParams = new URLSearchParams({ command: "FINALIZE", media_id: mediaId });

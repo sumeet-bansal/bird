@@ -37,13 +37,10 @@ function printNewsItems(
       console.log(`  ${ctx.colors.muted(item.description)}`);
     }
 
-    const meta: string[] = [];
-    if (item.timeAgo) {
-      meta.push(item.timeAgo);
-    }
-    if (item.postCount) {
-      meta.push(`${formatPostCount(item.postCount)} posts`);
-    }
+    const meta = [
+      ...(item.timeAgo ? [item.timeAgo] : []),
+      ...(item.postCount ? [`${formatPostCount(item.postCount)} posts`] : []),
+    ];
     if (meta.length > 0) {
       console.log(`  ${ctx.colors.muted(meta.join(" | "))}`);
     }
@@ -129,22 +126,14 @@ export function registerNewsCommand(program: Command, ctx: CliContext): void {
         }
 
         // Determine which tabs to fetch from
-        const tabs: ExploreTab[] = [];
-        if (cmdOpts.forYou) {
-          tabs.push("forYou");
-        }
-        if (cmdOpts.newsOnly) {
-          tabs.push("news");
-        }
-        if (cmdOpts.sports) {
-          tabs.push("sports");
-        }
-        if (cmdOpts.entertainment) {
-          tabs.push("entertainment");
-        }
-        if (cmdOpts.trendingOnly) {
-          tabs.push("trending");
-        }
+        const tabSelections: Array<[boolean | undefined, ExploreTab]> = [
+          [cmdOpts.forYou, "forYou"],
+          [cmdOpts.newsOnly, "news"],
+          [cmdOpts.sports, "sports"],
+          [cmdOpts.entertainment, "entertainment"],
+          [cmdOpts.trendingOnly, "trending"],
+        ];
+        const tabs = tabSelections.flatMap(([selected, tab]) => (selected ? [tab] : []));
 
         // If no specific tabs selected, use defaults (all tabs except trending)
         const tabsToFetch = tabs.length > 0 ? tabs : undefined;

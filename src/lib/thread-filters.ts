@@ -1,7 +1,8 @@
 import type { TweetData, TweetWithMeta } from "./twitter-client-types.js";
 
-const sortByCreatedAt = (tweets: TweetData[]): TweetData[] =>
-  tweets.slice().sort((a, b) => {
+/** The tweets oldest first; a tweet without `createdAt` sorts as the epoch, and ties keep their order. */
+export const sortByCreatedAt = <T extends TweetData>(tweets: readonly T[]): T[] =>
+  tweets.toSorted((a, b) => {
     const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
     const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
     return aTime - bTime;
@@ -57,6 +58,7 @@ export function filterFullChain(
   options: { includeAncestorBranches?: boolean } = {},
 ): TweetData[] {
   const byId = new Map(tweets.map((tweet) => [tweet.id, tweet]));
+  // A Map rather than es-toolkit `groupBy`, whose plain-object result loses a `__proto__` key.
   const repliesByParent = new Map<string, TweetData[]>();
 
   for (const tweet of tweets) {
@@ -117,6 +119,16 @@ export function filterFullChain(
   return sortByCreatedAt(tweets.filter((tweet) => chainIds.has(tweet.id)));
 }
 
+function threadPositionOf(
+  isRoot: boolean,
+  hasSelfReplies: boolean,
+): TweetWithMeta["threadPosition"] {
+  if (isRoot) {
+    return hasSelfReplies ? "root" : "standalone";
+  }
+  return hasSelfReplies ? "middle" : "end";
+}
+
 export function addThreadMetadata(
   tweet: TweetData,
   allConversationTweets: TweetData[],
@@ -127,17 +139,7 @@ export function addThreadMetadata(
   );
 
   const isRoot = !tweet.inReplyToStatusId;
-  let threadPosition: "root" | "middle" | "end" | "standalone";
-
-  if (isRoot && !hasSelfReplies) {
-    threadPosition = "standalone";
-  } else if (isRoot && hasSelfReplies) {
-    threadPosition = "root";
-  } else if (!isRoot && hasSelfReplies) {
-    threadPosition = "middle";
-  } else {
-    threadPosition = "end";
-  }
+  const threadPosition = threadPositionOf(isRoot, hasSelfReplies);
 
   return {
     ...tweet,

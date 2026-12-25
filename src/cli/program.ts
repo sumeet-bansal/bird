@@ -69,10 +69,7 @@ export function createProgram(ctx: CliContext): Command {
     styleDescriptionText: (t) => ctx.colors.muted(t),
   });
 
-  const collect = (value: string, previous: string[] = []): string[] => {
-    previous.push(value);
-    return previous;
-  };
+  const collect = (value: string, previous: string[] = []): string[] => [...previous, value];
 
   program.addHelpText(
     "beforeAll",

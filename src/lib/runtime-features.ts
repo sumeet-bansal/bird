@@ -144,13 +144,8 @@ export function loadFeatureOverrides(): NormalizedFeatureOverrides {
   const base = normalizeOverrides(defaultOverrides);
   const fromFile = readOverridesFromFile(resolveFeaturesCachePath());
   const fromEnv = readOverridesFromEnv();
-  let merged = base;
-  if (fromFile) {
-    merged = mergeOverrides(merged, fromFile);
-  }
-  if (fromEnv) {
-    merged = mergeOverrides(merged, fromEnv);
-  }
+  const withFile = fromFile ? mergeOverrides(base, fromFile) : base;
+  const merged = fromEnv ? mergeOverrides(withFile, fromEnv) : withFile;
   cachedOverrides = merged;
   return merged;
 }

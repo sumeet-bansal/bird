@@ -1,8 +1,10 @@
+import { uniq, uniqBy } from "es-toolkit";
 import { summarizeIssues, validate } from "./decode.js";
 import {
   type ContentBlock,
   type ContentState,
   type ContentStateEntityValue,
+  type GraphqlMediaEntity,
   type GraphqlTweetResult,
   type TimelineEntry,
   type TimelineInstruction,
@@ -32,48 +34,29 @@ export function firstText(...values: Array<string | undefined | null>): string |
   return undefined;
 }
 
-function collectTextFields(value: unknown, keys: Set<string>, output: string[]): void {
-  if (!value) {
-    return;
-  }
-  if (typeof value === "string") {
-    return;
+/** The article fields whose string values `collectTextFields` gathers. */
+const ARTICLE_TEXT_KEYS: ReadonlySet<string> = new Set(["text", "title"]);
+
+function collectTextFields(value: unknown, keys: ReadonlySet<string>): string[] {
+  if (!value || typeof value === "string") {
+    return [];
   }
 
   if (Array.isArray(value)) {
-    for (const item of value) {
-      collectTextFields(item, keys, output);
-    }
-    return;
+    return value.flatMap((item) => collectTextFields(item, keys));
   }
 
   if (typeof value === "object") {
-    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
-      if (keys.has(key)) {
-        if (typeof nested === "string") {
-          const trimmed = nested.trim();
-          if (trimmed) {
-            output.push(trimmed);
-          }
-          continue;
-        }
+    return Object.entries(value as Record<string, unknown>).flatMap(([key, nested]) => {
+      if (keys.has(key) && typeof nested === "string") {
+        const trimmed = nested.trim();
+        return trimmed ? [trimmed] : [];
       }
-      collectTextFields(nested, keys, output);
-    }
+      return collectTextFields(nested, keys);
+    });
   }
-}
 
-function uniqueOrdered(values: string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const value of values) {
-    if (seen.has(value)) {
-      continue;
-    }
-    seen.add(value);
-    result.push(value);
-  }
-  return result;
+  return [];
 }
 
 // ============================================================================
@@ -92,118 +75,69 @@ export function renderContentState(
   }
 
   // Build entity lookup map from array/object formats
-  const entityMap = new Map<number, ContentStateEntityValue>();
   const rawEntityMap = contentState.entityMap ?? [];
-  if (Array.isArray(rawEntityMap)) {
-    for (const entry of rawEntityMap) {
-      const key = Number.parseInt(entry.key ?? "", 10);
-      if (!Number.isNaN(key) && entry.value) {
-        entityMap.set(key, entry.value);
-      }
-    }
-  } else {
-    for (const [key, value] of Object.entries(rawEntityMap)) {
-      const keyNumber = Number.parseInt(key, 10);
-      if (!Number.isNaN(keyNumber)) {
-        entityMap.set(keyNumber, value);
-      }
-    }
-  }
+  const entityMap = new Map<number, ContentStateEntityValue>(
+    Array.isArray(rawEntityMap)
+      ? rawEntityMap.flatMap((entry): Array<[number, ContentStateEntityValue]> => {
+          const key = Number.parseInt(entry.key ?? "", 10);
+          return !Number.isNaN(key) && entry.value ? [[key, entry.value]] : [];
+        })
+      : Object.entries(rawEntityMap).flatMap(
+          ([key, value]): Array<[number, ContentStateEntityValue]> => {
+            const keyNumber = Number.parseInt(key, 10);
+            return Number.isNaN(keyNumber) ? [] : [[keyNumber, value]];
+          },
+        ),
+  );
 
-  const outputLines: string[] = [];
+  // An ordered-list item's number is its position in the current run of consecutive
+  // ordered-list items; any other block ends the run.
   let orderedListCounter = 0;
-  let previousBlockType: string | undefined;
-
-  for (const block of contentState.blocks) {
-    // Reset ordered list counter when leaving ordered list context
-    if (block.type !== "ordered-list-item" && previousBlockType === "ordered-list-item") {
-      orderedListCounter = 0;
-    }
-
-    switch (block.type) {
-      case "unstyled": {
-        // Plain paragraph - just output text with any inline formatting
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(text);
-        }
-        break;
-      }
-
-      case "header-one": {
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(`# ${text}`);
-        }
-        break;
-      }
-
-      case "header-two": {
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(`## ${text}`);
-        }
-        break;
-      }
-
-      case "header-three": {
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(`### ${text}`);
-        }
-        break;
-      }
-
-      case "unordered-list-item": {
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(`- ${text}`);
-        }
-        break;
-      }
-
-      case "ordered-list-item": {
-        orderedListCounter++;
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(`${orderedListCounter}. ${text}`);
-        }
-        break;
-      }
-
-      case "blockquote": {
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(`> ${text}`);
-        }
-        break;
-      }
-
-      case "atomic": {
-        // Atomic blocks are placeholders for embedded entities
-        const entityContent = renderAtomicBlock(block, entityMap);
-        if (entityContent) {
-          outputLines.push(entityContent);
-        }
-        break;
-      }
-
-      case null:
-      case undefined:
-      default: {
-        // Fallback: just output the text
-        const text = renderBlockText(block, entityMap);
-        if (text) {
-          outputLines.push(text);
-        }
-      }
-    }
-
-    previousBlockType = block.type ?? undefined;
-  }
+  const outputLines = contentState.blocks.flatMap((block) => {
+    orderedListCounter = block.type === "ordered-list-item" ? orderedListCounter + 1 : 0;
+    const line = renderBlockLine(block, entityMap, orderedListCounter);
+    return line ? [line] : [];
+  });
 
   const result = outputLines.join("\n\n");
   return result.trim() || undefined;
+}
+
+/** One block's output line, or undefined when it renders nothing. */
+function renderBlockLine(
+  block: ContentBlock,
+  entityMap: Map<number, ContentStateEntityValue>,
+  orderedListNumber: number,
+): string | undefined {
+  switch (block.type) {
+    case "unstyled":
+      // Plain paragraph - just output text with any inline formatting
+      return renderBlockText(block, entityMap) || undefined;
+    case "header-one":
+      return prefixed("# ", renderBlockText(block, entityMap));
+    case "header-two":
+      return prefixed("## ", renderBlockText(block, entityMap));
+    case "header-three":
+      return prefixed("### ", renderBlockText(block, entityMap));
+    case "unordered-list-item":
+      return prefixed("- ", renderBlockText(block, entityMap));
+    case "ordered-list-item":
+      return prefixed(`${orderedListNumber}. `, renderBlockText(block, entityMap));
+    case "blockquote":
+      return prefixed("> ", renderBlockText(block, entityMap));
+    case "atomic":
+      // Atomic blocks are placeholders for embedded entities
+      return renderAtomicBlock(block, entityMap) || undefined;
+    case null:
+    case undefined:
+    default:
+      // Fallback: just output the text
+      return renderBlockText(block, entityMap) || undefined;
+  }
+}
+
+function prefixed(prefix: string, text: string): string | undefined {
+  return text ? `${prefix}${text}` : undefined;
 }
 
 function entityAt(
@@ -220,8 +154,6 @@ function renderBlockText(
   block: ContentBlock,
   entityMap: Map<number, ContentStateEntityValue>,
 ): string {
-  let text = block.text ?? "";
-
   // Handle LINK entities by appending URL in markdown format
   // Process in reverse order to not mess up offsets
   const linkRanges = (block.entityRanges ?? [])
@@ -229,16 +161,19 @@ function renderBlockText(
       const entity = entityAt(entityMap, range.key);
       return entity?.type === "LINK" && entity.data?.url;
     })
-    .sort((a, b) => (b.offset ?? 0) - (a.offset ?? 0));
+    .toSorted((a, b) => (b.offset ?? 0) - (a.offset ?? 0));
 
-  for (const range of linkRanges) {
+  const text = linkRanges.reduce((current, range) => {
     const entity = entityAt(entityMap, range.key);
     if (entity?.data?.url && typeof range.offset === "number" && typeof range.length === "number") {
-      const linkText = text.slice(range.offset, range.offset + range.length);
+      const linkText = current.slice(range.offset, range.offset + range.length);
       const markdownLink = `[${linkText}](${entity.data.url})`;
-      text = text.slice(0, range.offset) + markdownLink + text.slice(range.offset + range.length);
+      return (
+        current.slice(0, range.offset) + markdownLink + current.slice(range.offset + range.length)
+      );
     }
-  }
+    return current;
+  }, block.text ?? "");
 
   return text.trim();
 }
@@ -342,7 +277,7 @@ export function extractArticleText(result: GraphqlTweetResult | undefined): stri
   }
 
   // Fallback to plain text extraction for articles without rich content_state
-  let body = firstText(
+  const plainBody = firstText(
     articleResult.plain_text,
     article.plain_text,
     articleResult.body?.text,
@@ -365,26 +300,29 @@ export function extractArticleText(result: GraphqlTweetResult | undefined): stri
     article.rich_text?.text,
   );
 
-  if (body && title && body.trim() === title.trim()) {
-    body = undefined;
-  }
-
-  if (!body) {
-    const collected: string[] = [];
-    collectTextFields(articleResult, new Set(["text", "title"]), collected);
-    collectTextFields(article, new Set(["text", "title"]), collected);
-    const unique = uniqueOrdered(collected);
-    const filtered = title ? unique.filter((value) => value !== title) : unique;
-    if (filtered.length > 0) {
-      body = filtered.join("\n\n");
-    }
-  }
+  const distinctBody =
+    plainBody && title && plainBody.trim() === title.trim() ? undefined : plainBody;
+  const body = distinctBody ?? collectedArticleBody(articleResult, article, title);
 
   if (title && body && !body.startsWith(title)) {
     return `${title}\n\n${body}`;
   }
 
   return body ?? title;
+}
+
+/** The article's text and title fields joined, minus the title, for articles with no body field. */
+function collectedArticleBody(
+  articleResult: unknown,
+  article: unknown,
+  title: string | undefined,
+): string | undefined {
+  const unique = uniq([
+    ...collectTextFields(articleResult, ARTICLE_TEXT_KEYS),
+    ...collectTextFields(article, ARTICLE_TEXT_KEYS),
+  ]);
+  const filtered = title ? unique.filter((value) => value !== title) : unique;
+  return filtered.length > 0 ? filtered.join("\n\n") : undefined;
 }
 
 function extractNoteTweetText(result: GraphqlTweetResult | undefined): string | undefined {
@@ -438,61 +376,56 @@ export function extractMedia(result: GraphqlTweetResult | undefined): TweetMedia
     return undefined;
   }
 
-  const media: TweetMedia[] = [];
-
-  for (const item of rawMedia) {
+  const media = rawMedia.flatMap((item): TweetMedia[] => {
     if (!item.type || !item.media_url_https) {
-      continue;
+      return [];
     }
-
-    const mediaItem: TweetMedia = {
-      type: item.type,
-      url: item.media_url_https,
-    };
 
     // Get dimensions from largest available size
     const sizes = item.sizes;
-    if (sizes?.large) {
-      mediaItem.width = sizes.large.w ?? undefined;
-      mediaItem.height = sizes.large.h ?? undefined;
-    } else if (sizes?.medium) {
-      mediaItem.width = sizes.medium.w ?? undefined;
-      mediaItem.height = sizes.medium.h ?? undefined;
-    }
+    const dimensions = sizes?.large ?? sizes?.medium;
 
-    // For thumbnails/previews
-    if (sizes?.small) {
-      mediaItem.previewUrl = `${item.media_url_https}:small`;
-    }
-
-    // Extract video URL for video/animated_gif
-    if ((item.type === "video" || item.type === "animated_gif") && item.video_info?.variants) {
-      // Prefer highest bitrate MP4, fall back to first MP4 when bitrate is missing.
-      const mp4Variants = item.video_info.variants.filter(
-        (v): v is { bitrate?: number; content_type: string; url: string } =>
-          v.content_type === "video/mp4" && typeof v.url === "string",
-      );
-      const mp4WithBitrate = mp4Variants
-        .filter(
-          (v): v is { bitrate: number; content_type: string; url: string } =>
-            typeof v.bitrate === "number",
-        )
-        .sort((a, b) => b.bitrate - a.bitrate);
-      const selectedVariant = mp4WithBitrate[0] ?? mp4Variants[0];
-
-      if (selectedVariant) {
-        mediaItem.videoUrl = selectedVariant.url;
-      }
-
-      if (typeof item.video_info.duration_millis === "number") {
-        mediaItem.durationMs = item.video_info.duration_millis;
-      }
-    }
-
-    media.push(mediaItem);
-  }
+    return [
+      {
+        type: item.type,
+        url: item.media_url_https,
+        ...(dimensions
+          ? { width: dimensions.w ?? undefined, height: dimensions.h ?? undefined }
+          : {}),
+        // For thumbnails/previews
+        ...(sizes?.small ? { previewUrl: `${item.media_url_https}:small` } : {}),
+        ...videoFields(item),
+      },
+    ];
+  });
 
   return media.length > 0 ? media : undefined;
+}
+
+/** The video URL and duration of a video or animated GIF; empty for any other media. */
+function videoFields(item: GraphqlMediaEntity): Pick<TweetMedia, "videoUrl" | "durationMs"> {
+  if ((item.type !== "video" && item.type !== "animated_gif") || !item.video_info?.variants) {
+    return {};
+  }
+  // Prefer highest bitrate MP4, fall back to first MP4 when bitrate is missing.
+  const mp4Variants = item.video_info.variants.filter(
+    (v): v is { bitrate?: number; content_type: string; url: string } =>
+      v.content_type === "video/mp4" && typeof v.url === "string",
+  );
+  const mp4WithBitrate = mp4Variants
+    .filter(
+      (v): v is { bitrate: number; content_type: string; url: string } =>
+        typeof v.bitrate === "number",
+    )
+    .toSorted((a, b) => b.bitrate - a.bitrate);
+  const selectedVariant = mp4WithBitrate[0] ?? mp4Variants[0];
+
+  return {
+    ...(selectedVariant ? { videoUrl: selectedVariant.url } : {}),
+    ...(typeof item.video_info.duration_millis === "number"
+      ? { durationMs: item.video_info.duration_millis }
+      : {}),
+  };
 }
 
 function unwrapTweetResult(
@@ -537,18 +470,16 @@ export function mapTweetResult(
     return undefined;
   }
 
-  let quotedTweet: TweetData | undefined;
-  if (quoteDepth > 0) {
-    const quotedResult = unwrapTweetResult(result.quoted_status_result?.result);
-    if (quotedResult) {
-      quotedTweet = mapTweetResult(quotedResult, { quoteDepth: quoteDepth - 1, includeRaw });
-    }
-  }
+  const quotedResult =
+    quoteDepth > 0 ? unwrapTweetResult(result.quoted_status_result?.result) : undefined;
+  const quotedTweet = quotedResult
+    ? mapTweetResult(quotedResult, { quoteDepth: quoteDepth - 1, includeRaw })
+    : undefined;
 
   const media = extractMedia(result);
   const article = extractArticleMetadata(result);
 
-  const tweetData: TweetData = {
+  return {
     id: result.rest_id,
     text,
     createdAt: result.legacy?.created_at ?? undefined,
@@ -565,13 +496,8 @@ export function mapTweetResult(
     quotedTweet,
     media,
     article,
+    ...(includeRaw ? { _raw: result } : {}),
   };
-
-  if (includeRaw) {
-    tweetData._raw = result;
-  }
-
-  return tweetData;
 }
 
 /**
@@ -620,24 +546,16 @@ export function findTweetInInstructions(
 }
 
 function collectTweetResultsFromEntry(entry: TimelineEntry): GraphqlTweetResult[] {
-  const results: GraphqlTweetResult[] = [];
-  const pushResult = (result: GraphqlTweetResult | null | undefined) => {
-    if (result?.rest_id) {
-      results.push(result);
-    }
-  };
-
   const content = entry.content;
-  pushResult(content?.itemContent?.tweet_results?.result);
-  pushResult(content?.item?.itemContent?.tweet_results?.result);
-
-  for (const item of content?.items ?? []) {
-    pushResult(item.item?.itemContent?.tweet_results?.result);
-    pushResult(item.itemContent?.tweet_results?.result);
-    pushResult(item.content?.itemContent?.tweet_results?.result);
-  }
-
-  return results;
+  return [
+    content?.itemContent?.tweet_results?.result,
+    content?.item?.itemContent?.tweet_results?.result,
+    ...(content?.items ?? []).flatMap((item) => [
+      item.item?.itemContent?.tweet_results?.result,
+      item.itemContent?.tweet_results?.result,
+      item.content?.itemContent?.tweet_results?.result,
+    ]),
+  ].filter((result): result is GraphqlTweetResult => Boolean(result?.rest_id));
 }
 
 export interface ParseTweetsOptions {
@@ -655,26 +573,15 @@ export function parseTweetsFromInstructions(
       : quoteDepthOrOptions;
   const { quoteDepth, includeRaw = false } = options;
 
-  const tweets: TweetData[] = [];
-  const seen = new Set<string>();
-
-  for (const entry of decodedEntriesOf(instructions)) {
+  const tweets = decodedEntriesOf(instructions)
     // Paid ads; nothing downstream can tell them from organic tweets once parsed.
-    if (entry.entryId?.startsWith("promoted-")) {
-      continue;
-    }
-    const results = collectTweetResultsFromEntry(entry);
-    for (const result of results) {
+    .filter((entry) => !entry.entryId?.startsWith("promoted-"))
+    .flatMap((entry) => collectTweetResultsFromEntry(entry))
+    .flatMap((result) => {
       const mapped = mapTweetResult(result, { quoteDepth, includeRaw });
-      if (!mapped || seen.has(mapped.id)) {
-        continue;
-      }
-      seen.add(mapped.id);
-      tweets.push(mapped);
-    }
-  }
-
-  return tweets;
+      return mapped ? [mapped] : [];
+    });
+  return uniqBy(tweets, (tweet) => tweet.id);
 }
 
 export function extractCursorFromInstructions(
@@ -693,9 +600,7 @@ export function extractCursorFromInstructions(
 export function parseUsersFromInstructions(
   instructions: TimelineInstruction[] | null | undefined,
 ): TwitterUser[] {
-  const users: TwitterUser[] = [];
-
-  for (const entry of decodedEntriesOf(instructions)) {
+  return decodedEntriesOf(instructions).flatMap((entry): TwitterUser[] => {
     const rawUserResult = entry.content?.itemContent?.user_results?.result;
     const userResult =
       rawUserResult?.__typename === "UserWithVisibilityResults" && rawUserResult.user
@@ -703,28 +608,29 @@ export function parseUsersFromInstructions(
         : rawUserResult;
 
     if (!userResult || userResult.__typename !== "User") {
-      continue;
+      return [];
     }
 
     const legacy = userResult.legacy;
     const core = userResult.core;
     const username = legacy?.screen_name ?? core?.screen_name;
     if (!userResult.rest_id || !username) {
-      continue;
+      return [];
     }
 
-    users.push({
-      id: userResult.rest_id,
-      username,
-      name: legacy?.name ?? core?.name ?? username,
-      description: legacy?.description ?? undefined,
-      followersCount: legacy?.followers_count ?? undefined,
-      followingCount: legacy?.friends_count ?? undefined,
-      isBlueVerified: userResult.is_blue_verified ?? undefined,
-      profileImageUrl: legacy?.profile_image_url_https ?? userResult.avatar?.image_url ?? undefined,
-      createdAt: legacy?.created_at ?? core?.created_at ?? undefined,
-    });
-  }
-
-  return users;
+    return [
+      {
+        id: userResult.rest_id,
+        username,
+        name: legacy?.name ?? core?.name ?? username,
+        description: legacy?.description ?? undefined,
+        followersCount: legacy?.followers_count ?? undefined,
+        followingCount: legacy?.friends_count ?? undefined,
+        isBlueVerified: userResult.is_blue_verified ?? undefined,
+        profileImageUrl:
+          legacy?.profile_image_url_https ?? userResult.avatar?.image_url ?? undefined,
+        createdAt: legacy?.created_at ?? core?.created_at ?? undefined,
+      },
+    ];
+  });
 }

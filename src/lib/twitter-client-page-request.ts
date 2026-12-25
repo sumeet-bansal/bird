@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { uniq } from "es-toolkit";
 import { addFeatureOverrides } from "./runtime-features.js";
 import { parseMissingFeatureFlags, truncateErrorBody } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
@@ -222,14 +223,14 @@ export async function resolveLikesQueryIds(
   getQueryId: (name: "Likes") => Promise<string>,
 ): Promise<string[]> {
   const primary = await getQueryId("Likes");
-  return Array.from(new Set([primary, LIKES_FALLBACK_QUERY_ID]));
+  return uniq([primary, LIKES_FALLBACK_QUERY_ID]);
 }
 
 export async function resolveBookmarksQueryIds(
   getQueryId: (name: "Bookmarks") => Promise<string>,
 ): Promise<string[]> {
   const primary = await getQueryId("Bookmarks");
-  return Array.from(new Set([primary, ...BOOKMARKS_FALLBACK_QUERY_IDS]));
+  return uniq([primary, ...BOOKMARKS_FALLBACK_QUERY_IDS]);
 }
 
 export function pickCaptureHeaders(

@@ -230,35 +230,31 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           );
         }
 
-        let filteredTweets: TweetData[] = result.tweets ?? [];
         const allConversationTweets: TweetData[] = result.tweets ?? [];
-
-        if (useAuthorChain || useAuthorOnly || useRootedThread) {
-          const focalTweet = allConversationTweets.find((t) => t.id === tweetId);
-          if (focalTweet) {
-            if (useAuthorChain) {
-              filteredTweets = filterAuthorChain(allConversationTweets, focalTweet);
-            } else {
-              if (useRootedThread) {
-                filteredTweets = filterFullChain(allConversationTweets, focalTweet);
-              }
-              if (useAuthorOnly) {
-                filteredTweets = filterAuthorOnly(filteredTweets, focalTweet);
-              }
-            }
-          } else {
-            console.error(
-              `${ctx.p(StatusKind.Warn)}Focal tweet ${tweetId} not found in thread results; filter flags have no effect.`,
-            );
-          }
-        }
-
-        let finalTweets: Array<TweetData | TweetWithMeta> = filteredTweets;
-        if (useThreadMeta) {
-          finalTweets = filteredTweets.map((tweet) =>
-            addThreadMetadata(tweet, allConversationTweets),
+        const filtersActive = useAuthorChain || useAuthorOnly || useRootedThread;
+        const focalTweet = filtersActive
+          ? allConversationTweets.find((t) => t.id === tweetId)
+          : undefined;
+        if (filtersActive && !focalTweet) {
+          console.error(
+            `${ctx.p(StatusKind.Warn)}Focal tweet ${tweetId} not found in thread results; filter flags have no effect.`,
           );
         }
+
+        const filterFromFocal = (focal: TweetData): TweetData[] => {
+          if (useAuthorChain) {
+            return filterAuthorChain(allConversationTweets, focal);
+          }
+          const rootedTweets = useRootedThread
+            ? filterFullChain(allConversationTweets, focal)
+            : allConversationTweets;
+          return useAuthorOnly ? filterAuthorOnly(rootedTweets, focal) : rootedTweets;
+        };
+        const filteredTweets = focalTweet ? filterFromFocal(focalTweet) : allConversationTweets;
+
+        const finalTweets: Array<TweetData | TweetWithMeta> = useThreadMeta
+          ? filteredTweets.map((tweet) => addThreadMetadata(tweet, allConversationTweets))
+          : filteredTweets;
         // --- End thread filter flags ---
 
         const isJson = Boolean(cmdOpts.json || cmdOpts.jsonFull);

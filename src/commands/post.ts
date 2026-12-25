@@ -24,6 +24,17 @@ async function uploadMediaOrExit(
   return uploaded;
 }
 
+function loadMediaOrExit(ctx: CliContext, opts: { media?: string[]; alt?: string[] }): MediaSpec[] {
+  try {
+    return ctx.loadMedia({ media: opts.media ?? [], alts: opts.alt ?? [] });
+  } catch (error) {
+    console.error(
+      `${ctx.p(StatusKind.Err)}${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
+  }
+}
+
 export function registerPostCommands(program: Command, ctx: CliContext): void {
   program
     .command("tweet")
@@ -33,15 +44,7 @@ export function registerPostCommands(program: Command, ctx: CliContext): void {
       const opts = program.opts();
       const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
       const quoteDepth = ctx.resolveQuoteDepthFromOptions(opts);
-      let media: MediaSpec[] = [];
-      try {
-        media = ctx.loadMedia({ media: opts.media ?? [], alts: opts.alt ?? [] });
-      } catch (error) {
-        console.error(
-          `${ctx.p(StatusKind.Err)}${error instanceof Error ? error.message : String(error)}`,
-        );
-        process.exit(1);
-      }
+      const media = loadMediaOrExit(ctx, opts);
 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
 
@@ -80,15 +83,7 @@ export function registerPostCommands(program: Command, ctx: CliContext): void {
       const opts = program.opts();
       const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
       const quoteDepth = ctx.resolveQuoteDepthFromOptions(opts);
-      let media: MediaSpec[] = [];
-      try {
-        media = ctx.loadMedia({ media: opts.media ?? [], alts: opts.alt ?? [] });
-      } catch (error) {
-        console.error(
-          `${ctx.p(StatusKind.Err)}${error instanceof Error ? error.message : String(error)}`,
-        );
-        process.exit(1);
-      }
+      const media = loadMediaOrExit(ctx, opts);
       const tweetId = ctx.extractTweetId(tweetIdOrUrl);
 
       const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);

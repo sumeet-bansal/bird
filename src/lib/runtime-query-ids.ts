@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
+import { uniq } from "es-toolkit";
 import { z } from "zod";
 import { decodeText } from "./decode.js";
 
@@ -161,18 +162,17 @@ async function writeSnapshotToDisk(
 }
 
 async function discoverBundles(fetchImpl: typeof fetch): Promise<string[]> {
-  const bundles = new Set<string>();
+  // Pages are fetched one at a time; a page that fails contributes nothing.
+  let bundles: string[] = [];
   for (const page of DISCOVERY_PAGES) {
     try {
       const html = await fetchText(fetchImpl, page);
-      for (const match of html.matchAll(BUNDLE_URL_REGEX)) {
-        bundles.add(match[0]);
-      }
+      bundles = [...bundles, ...Array.from(html.matchAll(BUNDLE_URL_REGEX), (match) => match[0])];
     } catch {
       // ignore discovery page failures; other pages often work
     }
   }
-  const discovered = [...bundles];
+  const discovered = uniq(bundles);
   if (discovered.length === 0) {
     throw new Error("No client bundles discovered; x.com layout may have changed.");
   }
@@ -314,13 +314,12 @@ export function createRuntimeQueryIdStore(
         return current ?? null;
       }
 
-      const ids: Record<string, string> = {};
-      for (const name of operationNames) {
-        const entry = discovered.get(name);
-        if (entry?.queryId) {
-          ids[name] = entry.queryId;
-        }
-      }
+      const ids: Record<string, string> = Object.fromEntries(
+        operationNames.flatMap((name): Array<[string, string]> => {
+          const queryId = discovered.get(name)?.queryId;
+          return queryId ? [[name, queryId]] : [];
+        }),
+      );
 
       const snapshot: RuntimeQueryIdSnapshot = {
         fetchedAt: new Date().toISOString(),

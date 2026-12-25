@@ -117,10 +117,7 @@ function parseCookieSource(value: string): CookieSource {
 export const collectCookieSource = (
   value: string,
   previous: CookieSource[] = [],
-): CookieSource[] => {
-  previous.push(parseCookieSource(value));
-  return previous;
-};
+): CookieSource[] => [...previous, parseCookieSource(value)];
 
 function resolveCookieSourceOrder(input: BirdConfig["cookieSource"]): CookieSource[] | undefined {
   if (input === undefined) {
@@ -351,8 +348,7 @@ export function createCliContext(
     if (opts.media.length === 0) {
       return [];
     }
-    const specs: MediaSpec[] = [];
-    for (const [index, path] of opts.media.entries()) {
+    const specs = opts.media.map((path, index): MediaSpec => {
       const mime = detectMime(path);
       if (!mime) {
         throw new Error(
@@ -360,8 +356,8 @@ export function createCliContext(
         );
       }
       const buffer = readFileSync(path);
-      specs.push({ path, mime, buffer, alt: opts.alts[index] });
-    }
+      return { path, mime, buffer, alt: opts.alts[index] };
+    });
 
     const videoCount = specs.filter((m) => m.mime.startsWith("video/")).length;
     if (videoCount > 1) {

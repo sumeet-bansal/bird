@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import { sumBy } from "es-toolkit";
 import type { CliContext } from "../cli/shared.js";
 import { StatusKind } from "../lib/output.js";
 import {
@@ -10,16 +11,10 @@ import { runtimeQueryIds } from "../lib/runtime-query-ids.js";
 import { TARGET_QUERY_ID_OPERATIONS } from "../lib/twitter-client-constants.js";
 
 function countFeatureOverrides(overrides: FeatureOverrides): number {
-  let count = 0;
-  if (overrides.global) {
-    count += Object.keys(overrides.global).length;
-  }
-  if (overrides.sets) {
-    for (const setOverrides of Object.values(overrides.sets)) {
-      count += Object.keys(setOverrides).length;
-    }
-  }
-  return count;
+  return (
+    Object.keys(overrides.global ?? {}).length +
+    sumBy(Object.values(overrides.sets ?? {}), (setOverrides) => Object.keys(setOverrides).length)
+  );
 }
 
 export function registerQueryIdsCommand(program: Command, ctx: CliContext): void {

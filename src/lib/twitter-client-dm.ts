@@ -212,15 +212,9 @@ function extractMediaUrls(messageData: DmMessageData | undefined): string[] | un
   if (!attachment) {
     return undefined;
   }
-  const urls: string[] = [];
   const photoUrl = attachment.photo?.media_url_https;
   const videoUrl = attachment.video?.media_url_https;
-  if (photoUrl) {
-    urls.push(photoUrl);
-  }
-  if (videoUrl) {
-    urls.push(videoUrl);
-  }
+  const urls = [...(photoUrl ? [photoUrl] : []), ...(videoUrl ? [videoUrl] : [])];
   return urls.length > 0 ? urls : undefined;
 }
 
@@ -335,43 +329,38 @@ function parseInboxConversations(
     }
   }
 
-  const summaries: DmConversationSummary[] = [];
-  for (const [key, conversation] of decodeIdMap(
-    conversations,
-    DmConversationSchema,
-    "conversation",
-  )) {
-    const id = conversation.conversation_id ?? key;
-    const participants: DmParticipant[] = Array.isArray(conversation.participants)
-      ? conversation.participants
-          .map((p) => (p?.user_id ? mapParticipant(p.user_id, users) : null))
-          .filter((p): p is DmParticipant => p !== null)
-      : [];
+  const summaries = decodeIdMap(conversations, DmConversationSchema, "conversation").map(
+    ([key, conversation]): DmConversationSummary => {
+      const id = conversation.conversation_id ?? key;
+      const participants: DmParticipant[] = Array.isArray(conversation.participants)
+        ? conversation.participants
+            .map((p) => (p?.user_id ? mapParticipant(p.user_id, users) : null))
+            .filter((p): p is DmParticipant => p !== null)
+        : [];
 
-    const last = lastByConversation.get(id);
-    // Null, unlike absent, says the conversation was never read, so it counts as unread.
-    const lastRead = conversation.last_read_event_id;
-    const latestEvent = conversation.sort_event_id ?? conversation.max_entry_id ?? undefined;
-    const unread =
-      lastRead !== undefined && latestEvent !== undefined ? lastRead !== latestEvent : undefined;
+      const last = lastByConversation.get(id);
+      // Null, unlike absent, says the conversation was never read, so it counts as unread.
+      const lastRead = conversation.last_read_event_id;
+      const latestEvent = conversation.sort_event_id ?? conversation.max_entry_id ?? undefined;
+      const unread =
+        lastRead !== undefined && latestEvent !== undefined ? lastRead !== latestEvent : undefined;
 
-    summaries.push({
-      id,
-      type: conversation.type ?? undefined,
-      participants,
-      lastMessageText: last?.text,
-      lastMessageAt: last?.at ?? epochMsToIso(conversation.sort_timestamp),
-      unread,
-    });
-  }
+      return {
+        id,
+        type: conversation.type ?? undefined,
+        participants,
+        lastMessageText: last?.text,
+        lastMessageAt: last?.at ?? epochMsToIso(conversation.sort_timestamp),
+        unread,
+      };
+    },
+  );
 
-  summaries.sort((a, b) => {
+  return summaries.toSorted((a, b) => {
     const aMs = a.lastMessageAt ? Date.parse(a.lastMessageAt) : 0;
     const bMs = b.lastMessageAt ? Date.parse(b.lastMessageAt) : 0;
     return bMs - aMs;
   });
-
-  return summaries;
 }
 
 export function withDirectMessages<TBase extends AbstractConstructor<TwitterClientBase>>(
@@ -441,19 +430,16 @@ export function withDirectMessages<TBase extends AbstractConstructor<TwitterClie
 
         const timeline = data.conversation_timeline;
         const users = decodeUsers(timeline?.users);
-        const messages: DmMessage[] = [];
-        for (const entry of decodeEntries(timeline?.entries)) {
-          const parsed = parseMessageEntry(entry, users);
-          if (parsed) {
-            messages.push(parsed);
-          }
-        }
-
-        messages.sort((a, b) => {
-          const aMs = a.createdAt ? Date.parse(a.createdAt) : 0;
-          const bMs = b.createdAt ? Date.parse(b.createdAt) : 0;
-          return aMs - bMs;
-        });
+        const messages = decodeEntries(timeline?.entries)
+          .flatMap((entry) => {
+            const parsed = parseMessageEntry(entry, users);
+            return parsed ? [parsed] : [];
+          })
+          .toSorted((a, b) => {
+            const aMs = a.createdAt ? Date.parse(a.createdAt) : 0;
+            const bMs = b.createdAt ? Date.parse(b.createdAt) : 0;
+            return aMs - bMs;
+          });
 
         return {
           success: true,

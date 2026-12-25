@@ -35,18 +35,13 @@ function fsyncDirectory(fs: PersistFs, dirPath: string): void {
   }
 }
 
+/** `dirPath` and each ancestor that does not exist yet, deepest first. */
 function collectAbsentDirectories(fs: PersistFs, dirPath: string): string[] {
-  const absent: string[] = [];
-  let current = dirPath;
-  while (!fs.existsSync(current)) {
-    absent.push(current);
-    const parent = path.dirname(current);
-    if (parent === current) {
-      break;
-    }
-    current = parent;
+  if (fs.existsSync(dirPath)) {
+    return [];
   }
-  return absent;
+  const parent = path.dirname(dirPath);
+  return parent === dirPath ? [dirPath] : [dirPath, ...collectAbsentDirectories(fs, parent)];
 }
 
 function fsyncNewDirectoryEntries(fs: PersistFs, createdDirs: string[]): void {
