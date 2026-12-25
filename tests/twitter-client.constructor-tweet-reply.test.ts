@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, expectFailure, expectSuccess, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  expectFailure,
+  expectSuccess,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -43,23 +49,25 @@ describe("TwitterClient tweet", () => {
   });
 
   it("should post a tweet successfully", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        data: {
-          create_tweet: {
-            tweet_results: {
-              result: {
-                rest_id: "1234567890",
-                legacy: {
-                  full_text: "Hello world!",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        json: async () => ({
+          data: {
+            create_tweet: {
+              tweet_results: {
+                result: {
+                  rest_id: "1234567890",
+                  legacy: {
+                    full_text: "Hello world!",
+                  },
                 },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
@@ -79,20 +87,22 @@ describe("TwitterClient tweet", () => {
   });
 
   it("supports attaching media IDs", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        data: {
-          create_tweet: {
-            tweet_results: {
-              result: {
-                rest_id: "1234567890",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        json: async () => ({
+          data: {
+            create_tweet: {
+              tweet_results: {
+                result: {
+                  rest_id: "1234567890",
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!", ["111", "222"]);
@@ -110,31 +120,37 @@ describe("TwitterClient tweet", () => {
 
   it("retries CreateTweet via /i/api/graphql when operation URL 404s", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-        text: async () => "",
-      })
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-        text: async () => "",
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            create_tweet: {
-              tweet_results: {
-                result: {
-                  rest_id: "1234567890",
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: false,
+          status: 404,
+          text: async () => "",
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: false,
+          status: 404,
+          text: async () => "",
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              create_tweet: {
+                tweet_results: {
+                  result: {
+                    rest_id: "1234567890",
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
@@ -150,12 +166,14 @@ describe("TwitterClient tweet", () => {
   });
 
   it("should handle API errors", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        errors: [{ message: "Rate limit exceeded", code: 88 }],
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        json: async () => ({
+          errors: [{ message: "Rate limit exceeded", code: 88 }],
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Test");
@@ -166,23 +184,27 @@ describe("TwitterClient tweet", () => {
 
   it("falls back to statuses/update.json when CreateTweet returns code 226", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          errors: [
-            {
-              message: "Authorization: This request looks like it might be automated.",
-              code: 226,
-            },
-          ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            errors: [
+              {
+                message: "Authorization: This request looks like it might be automated.",
+                code: 226,
+              },
+            ],
+          }),
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          id_str: "1234567890",
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            id_str: "1234567890",
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
@@ -195,22 +217,26 @@ describe("TwitterClient tweet", () => {
 
   it("surfaces statuses/update.json failure when CreateTweet returns code 226", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          errors: [
-            {
-              message: "Authorization: This request looks like it might be automated.",
-              code: 226,
-            },
-          ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            errors: [
+              {
+                message: "Authorization: This request looks like it might be automated.",
+                code: 226,
+              },
+            ],
+          }),
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 403,
-        text: async () => "Forbidden",
-      });
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: false,
+          status: 403,
+          text: async () => "Forbidden",
+        }),
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
@@ -224,23 +250,27 @@ describe("TwitterClient tweet", () => {
 
   it("surfaces statuses/update.json API errors when CreateTweet returns code 226", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          errors: [
-            {
-              message: "Authorization: This request looks like it might be automated.",
-              code: 226,
-            },
-          ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            errors: [
+              {
+                message: "Authorization: This request looks like it might be automated.",
+                code: 226,
+              },
+            ],
+          }),
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          errors: [{ message: "Nope", code: 999 }],
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            errors: [{ message: "Nope", code: 999 }],
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
@@ -252,21 +282,25 @@ describe("TwitterClient tweet", () => {
 
   it("surfaces statuses/update.json missing id when CreateTweet returns code 226", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          errors: [
-            {
-              message: "Authorization: This request looks like it might be automated.",
-              code: 226,
-            },
-          ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            errors: [
+              {
+                message: "Authorization: This request looks like it might be automated.",
+                code: 226,
+              },
+            ],
+          }),
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({}),
-      });
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({}),
+        }),
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
@@ -277,11 +311,13 @@ describe("TwitterClient tweet", () => {
   });
 
   it("should handle HTTP errors", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 403,
-      text: async () => "Forbidden",
-    });
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: false,
+        status: 403,
+        text: async () => "Forbidden",
+      }),
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Test");
@@ -301,20 +337,22 @@ describe("TwitterClient tweet", () => {
   });
 
   it("should surface missing tweet ID when API responds without rest_id", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        data: {
-          create_tweet: {
-            tweet_results: {
-              result: {
-                legacy: { full_text: "No id" },
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        json: async () => ({
+          data: {
+            create_tweet: {
+              tweet_results: {
+                result: {
+                  legacy: { full_text: "No id" },
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.tweet("Hello world!");
@@ -333,20 +371,22 @@ describe("TwitterClient reply", () => {
   });
 
   it("should post a reply with correct reply_to_tweet_id", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({
-        data: {
-          create_tweet: {
-            tweet_results: {
-              result: {
-                rest_id: "9876543210",
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        json: async () => ({
+          data: {
+            create_tweet: {
+              tweet_results: {
+                result: {
+                  rest_id: "9876543210",
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.reply("This is a reply", "1234567890");
@@ -364,23 +404,27 @@ describe("TwitterClient reply", () => {
 
   it("falls back to statuses/update.json for replies when CreateTweet returns code 226", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          errors: [
-            {
-              message: "Authorization: This request looks like it might be automated.",
-              code: 226,
-            },
-          ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            errors: [
+              {
+                message: "Authorization: This request looks like it might be automated.",
+                code: 226,
+              },
+            ],
+          }),
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          id_str: "999",
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            id_str: "999",
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.reply("This is a reply", "1234567890", ["111", "222"]);

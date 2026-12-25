@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, validCookies } from "./twitter-client-fixtures.js";
+import { asFetch, asGraphqlResponse, validCookies } from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -19,20 +19,28 @@ describe("TwitterClient uploadMedia", () => {
 
   it("uploads an image and sets alt text", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ media_id_string: "999" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({}),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-      });
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({ media_id_string: "999" }),
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({}),
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+        }),
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const data = new Uint8Array([1, 2, 3, 4]);
@@ -74,21 +82,29 @@ describe("TwitterClient uploadMedia", () => {
 
   it("uploads a video and polls processing status", async () => {
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ media_id_string: "777" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ processing_info: { state: "pending", check_after_secs: 0 } }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ processing_info: { state: "succeeded" } }),
-      });
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({ media_id_string: "777" }),
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({ processing_info: { state: "pending", check_after_secs: 0 } }),
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({ processing_info: { state: "succeeded" } }),
+        }),
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const data = new Uint8Array([1, 2, 3, 4, 5]);

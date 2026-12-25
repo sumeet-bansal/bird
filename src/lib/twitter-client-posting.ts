@@ -1,7 +1,29 @@
+import { decodeResponse } from "./decode.js";
+import type { GraphqlError } from "./graphql-schemas.js";
+import { CreateTweetResponseSchema, StatusUpdateResponseSchema } from "./mutation-schemas.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_STATUS_UPDATE_URL } from "./twitter-client-constants.js";
 import { buildTweetCreateFeatures } from "./twitter-client-features.js";
-import type { CreateTweetResponse, TweetResult } from "./twitter-client-types.js";
+import type { TweetResult } from "./twitter-client-types.js";
+
+/** The `variables` of a CreateTweet request. */
+interface CreateTweetVariables {
+  tweet_text: string;
+  reply?: { in_reply_to_tweet_id: string; exclude_reply_user_ids: string[] };
+  dark_request: boolean;
+  media: {
+    media_entities: Array<{ media_id: string; tagged_users: string[] }>;
+    possibly_sensitive: boolean;
+  };
+  semantic_annotation_ids: string[];
+}
+
+/** A `statuses/update.json` request, the CreateTweet fallback. */
+interface StatusUpdateInput {
+  text: string;
+  inReplyToTweetId?: string;
+  mediaIds?: string[];
+}
 
 export interface TwitterClientPostingMethods {
   tweet(text: string, mediaIds?: string[]): Promise<TweetResult>;
@@ -16,7 +38,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
      * Post a new tweet
      */
     async tweet(text: string, mediaIds?: string[]): Promise<TweetResult> {
-      const variables = {
+      const variables: CreateTweetVariables = {
         tweet_text: text,
         dark_request: false,
         media: {
@@ -35,7 +57,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
      * Reply to an existing tweet
      */
     async reply(text: string, replyToTweetId: string, mediaIds?: string[]): Promise<TweetResult> {
-      const variables = {
+      const variables: CreateTweetVariables = {
         tweet_text: text,
         reply: {
           in_reply_to_tweet_id: replyToTweetId,
@@ -55,7 +77,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
     }
 
     private async createTweet(
-      variables: Record<string, unknown>,
+      variables: CreateTweetVariables,
       features: Record<string, boolean>,
     ): Promise<TweetResult> {
       await this.ensureClientUserId();
@@ -75,7 +97,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
           };
         }
 
-        const data = (await response.json()) as CreateTweetResponse;
+        const data = await decodeResponse(response, CreateTweetResponseSchema, "CreateTweet");
 
         if (data.errors && data.errors.length > 0) {
           const fallback = await this.tryStatusUpdateFallback(data.errors, variables);
@@ -108,7 +130,7 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
       }
     }
 
-    private formatErrors(errors: Array<{ message: string; code?: number }>): string {
+    private formatErrors(errors: GraphqlError[]): string {
       return errors
         .map((error) =>
           typeof error.code === "number" ? `${error.message} (${error.code})` : error.message,
@@ -116,58 +138,22 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
         .join(", ");
     }
 
-    private statusUpdateInputFromCreateTweetVariables(variables: Record<string, unknown>): {
-      text: string;
-      inReplyToTweetId?: string;
-      mediaIds?: string[];
-    } | null {
-      const text = typeof variables.tweet_text === "string" ? variables.tweet_text : null;
+    private statusUpdateInputFromCreateTweetVariables(
+      variables: CreateTweetVariables,
+    ): StatusUpdateInput | null {
+      const text = variables.tweet_text;
       if (!text) {
         return null;
       }
-
-      const reply = variables.reply;
-      const inReplyToTweetId =
-        reply &&
-        typeof reply === "object" &&
-        typeof (reply as { in_reply_to_tweet_id?: unknown }).in_reply_to_tweet_id === "string"
-          ? (reply as { in_reply_to_tweet_id: string }).in_reply_to_tweet_id
-          : undefined;
-
-      const media = variables.media;
-      const mediaEntities =
-        media && typeof media === "object"
-          ? (media as { media_entities?: unknown }).media_entities
-          : undefined;
-
-      const mediaIds = Array.isArray(mediaEntities)
-        ? mediaEntities
-            .map((entity) =>
-              entity &&
-              typeof entity === "object" &&
-              "media_id" in (entity as Record<string, unknown>)
-                ? (entity as { media_id?: unknown }).media_id
-                : undefined,
-            )
-            .filter(
-              (value): value is string | number =>
-                typeof value === "string" || typeof value === "number",
-            )
-            .map((value) => String(value))
-        : undefined;
-
+      const mediaIds = variables.media.media_entities.map((entity) => entity.media_id);
       return {
         text,
-        inReplyToTweetId,
-        mediaIds: mediaIds && mediaIds.length > 0 ? mediaIds : undefined,
+        inReplyToTweetId: variables.reply?.in_reply_to_tweet_id,
+        mediaIds: mediaIds.length > 0 ? mediaIds : undefined,
       };
     }
 
-    private async postStatusUpdate(input: {
-      text: string;
-      inReplyToTweetId?: string;
-      mediaIds?: string[];
-    }): Promise<TweetResult> {
+    private async postStatusUpdate(input: StatusUpdateInput): Promise<TweetResult> {
       const params = new URLSearchParams();
       params.set("status", input.text);
       if (input.inReplyToTweetId) {
@@ -194,22 +180,13 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
           return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
         }
 
-        const data = (await response.json()) as {
-          id_str?: string;
-          id?: string | number;
-          errors?: Array<{ message: string; code?: number }>;
-        };
+        const data = await decodeResponse(response, StatusUpdateResponseSchema, "statuses/update");
 
         if (data.errors && data.errors.length > 0) {
           return { success: false, error: this.formatErrors(data.errors) };
         }
 
-        const tweetId =
-          typeof data.id_str === "string"
-            ? data.id_str
-            : data.id !== undefined
-              ? String(data.id)
-              : undefined;
+        const tweetId = data.id_str ?? (data.id !== undefined ? String(data.id) : undefined);
 
         if (tweetId) {
           return { success: true, tweetId };
@@ -221,8 +198,8 @@ export function withPosting<TBase extends AbstractConstructor<TwitterClientBase>
     }
 
     private async tryStatusUpdateFallback(
-      errors: Array<{ message: string; code?: number }>,
-      variables: Record<string, unknown>,
+      errors: GraphqlError[],
+      variables: CreateTweetVariables,
     ): Promise<TweetResult | null> {
       if (!errors.some((error) => error.code === 226)) {
         return null;

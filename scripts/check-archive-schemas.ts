@@ -24,6 +24,15 @@ import {
   TimelineEntrySchema,
   TimelineInstructionSchema,
 } from "../src/lib/graphql-schemas.js";
+import {
+  CreateTweetResponseSchema,
+  FriendshipMutationResponseSchema,
+  FriendshipsRestResponseSchema,
+  MediaUploadInitResponseSchema,
+  MediaUploadProcessingResponseSchema,
+  StatusUpdateResponseSchema,
+  TweetMutationResponseSchema,
+} from "../src/lib/mutation-schemas.js";
 import { archiveDir } from "../src/lib/response-archive.js";
 import {
   BookmarkFolderTimelineResponseSchema,
@@ -52,6 +61,24 @@ const ENVELOPE_SCHEMAS: Partial<Record<string, z.ZodType>> = {
   ListLatestTweetsTimeline: ListLatestTweetsTimelineResponseSchema,
   ListMemberships: ListMembershipsResponseSchema,
   ListOwnerships: ListOwnershipsResponseSchema,
+
+  // Mutations: posting, media, engagement, bookmarks, follow. REST endpoints archive under their
+  // last path segment: `create-json` is friendships/create.json and also media/metadata/create.json,
+  // whose body is empty and so never reaches a schema; every media/upload.json command is
+  // `upload-json`, so its bodies must satisfy both the INIT and the processing read paths.
+  CreateBookmark: TweetMutationResponseSchema,
+  CreateFriendship: FriendshipMutationResponseSchema,
+  CreateRetweet: TweetMutationResponseSchema,
+  CreateTweet: CreateTweetResponseSchema,
+  DeleteBookmark: TweetMutationResponseSchema,
+  DeleteRetweet: TweetMutationResponseSchema,
+  DestroyFriendship: FriendshipMutationResponseSchema,
+  FavoriteTweet: TweetMutationResponseSchema,
+  UnfavoriteTweet: TweetMutationResponseSchema,
+  "create-json": FriendshipsRestResponseSchema,
+  "destroy-json": FriendshipsRestResponseSchema,
+  "update-json": StatusUpdateResponseSchema,
+  "upload-json": z.intersection(MediaUploadInitResponseSchema, MediaUploadProcessingResponseSchema),
 };
 
 /** What `archiveResponse` writes; only `body` is read here. */

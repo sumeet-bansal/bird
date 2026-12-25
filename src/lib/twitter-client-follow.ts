@@ -1,3 +1,8 @@
+import { decodeResponse, decodeText } from "./decode.js";
+import {
+  FriendshipMutationResponseSchema,
+  FriendshipsRestResponseSchema,
+} from "./mutation-schemas.js";
 import type {
   AbstractConstructor,
   Mixin,
@@ -92,9 +97,11 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
 
             // Parse error response
             try {
-              const errorData = JSON.parse(text) as {
-                errors?: Array<{ code: number; message: string }>;
-              };
+              const errorData = decodeText(
+                text,
+                FriendshipsRestResponseSchema,
+                `friendships/${action}`,
+              );
               if (errorData.errors && errorData.errors.length > 0) {
                 const error = errorData.errors[0];
                 // Code 160: Already following / already not following
@@ -123,12 +130,11 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
             continue;
           }
 
-          const data = (await response.json()) as {
-            id_str?: string;
-            screen_name?: string;
-            following?: boolean;
-            errors?: Array<{ message: string; code?: number }>;
-          };
+          const data = await decodeResponse(
+            response,
+            FriendshipsRestResponseSchema,
+            `friendships/${action}`,
+          );
 
           if (data.errors && data.errors.length > 0) {
             lastError = data.errors.map((e) => e.message).join(", ");
@@ -175,19 +181,11 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
                 return nextCandidate(`HTTP ${response.status}: ${text.slice(0, 200)}`);
               }
 
-              const data = (await response.json()) as {
-                data?: {
-                  user?: {
-                    result?: {
-                      rest_id?: string;
-                      legacy?: {
-                        screen_name?: string;
-                      };
-                    };
-                  };
-                };
-                errors?: Array<{ message: string }>;
-              };
+              const data = await decodeResponse(
+                response,
+                FriendshipMutationResponseSchema,
+                operationName,
+              );
 
               if (data.errors && data.errors.length > 0) {
                 return nextCandidate(data.errors.map((e) => e.message).join(", "));
@@ -196,8 +194,8 @@ export function withFollow<TBase extends AbstractConstructor<TwitterClientBase>>
               const result = data.data?.user?.result;
               return finishCandidate({
                 success: true as const,
-                userId: result?.rest_id,
-                username: result?.legacy?.screen_name,
+                userId: result?.rest_id ?? undefined,
+                username: result?.legacy?.screen_name ?? undefined,
                 had404,
               });
             },

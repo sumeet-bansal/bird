@@ -17,13 +17,17 @@ type ResponseLike = {
   text: () => Promise<string>;
 };
 
-const makeResponse = (overrides: Partial<ResponseLike> = {}): ResponseLike => ({
-  ok: true,
-  status: 200,
-  json: async (): Promise<unknown> => ({}),
-  text: async (): Promise<string> => "",
-  ...overrides,
-});
+/** A Response-like double whose body text, unless overridden, is its JSON payload. */
+const makeResponse = (overrides: Partial<ResponseLike> = {}): ResponseLike => {
+  const json = overrides.json ?? (async (): Promise<unknown> => ({}));
+  return {
+    ok: true,
+    status: 200,
+    json,
+    text: async (): Promise<string> => JSON.stringify(await json()),
+    ...overrides,
+  };
+};
 
 describe("TwitterClient upload coverage", () => {
   const originalFetch = global.fetch;

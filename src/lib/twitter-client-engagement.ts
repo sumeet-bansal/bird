@@ -1,6 +1,26 @@
+import { decodeResponse } from "./decode.js";
+import { TweetMutationResponseSchema } from "./mutation-schemas.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import type { OperationName } from "./twitter-client-constants.js";
 import type { BookmarkMutationResult } from "./twitter-client-types.js";
+
+/** The result of a like, retweet, or bookmark mutation's response, from its `errors`. */
+export async function parseTweetMutationResponse(
+  operationName: OperationName,
+  response: Response,
+): Promise<BookmarkMutationResult> {
+  if (!response.ok) {
+    const text = await response.text();
+    return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
+  }
+
+  const data = await decodeResponse(response, TweetMutationResponseSchema, operationName);
+  if (data.errors && data.errors.length > 0) {
+    return { success: false, error: data.errors.map((e) => e.message).join(", ") };
+  }
+
+  return { success: true };
+}
 
 export interface TwitterClientEngagementMethods {
   /** Like a tweet. */
@@ -34,22 +54,9 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
         referer: `https://x.com/i/status/${tweetId}`,
       });
 
-      const parseResponse = async (response: Response): Promise<BookmarkMutationResult> => {
-        if (!response.ok) {
-          const text = await response.text();
-          return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
-        }
-
-        const data = (await response.json()) as { errors?: Array<{ message: string }> };
-        if (data.errors && data.errors.length > 0) {
-          return { success: false, error: data.errors.map((e) => e.message).join(", ") };
-        }
-
-        return { success: true };
-      };
-
       try {
-        return parseResponse(
+        return parseTweetMutationResponse(
+          operationName,
           await this.postGraphqlMutation(operationName, buildBody, buildHeaders),
         );
       } catch (error) {

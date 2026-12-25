@@ -1,4 +1,5 @@
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
+import { parseTweetMutationResponse } from "./twitter-client-engagement.js";
 import type { BookmarkMutationResult } from "./twitter-client-types.js";
 
 export interface TwitterClientBookmarkMethods {
@@ -18,22 +19,9 @@ export function withBookmarks<TBase extends AbstractConstructor<TwitterClientBas
         referer: `https://x.com/i/status/${tweetId}`,
       });
 
-      const parseResponse = async (response: Response): Promise<BookmarkMutationResult> => {
-        if (!response.ok) {
-          const text = await response.text();
-          return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
-        }
-
-        const data = (await response.json()) as { errors?: Array<{ message: string }> };
-        if (data.errors && data.errors.length > 0) {
-          return { success: false, error: data.errors.map((e) => e.message).join(", ") };
-        }
-
-        return { success: true };
-      };
-
       try {
-        return parseResponse(
+        return parseTweetMutationResponse(
+          "DeleteBookmark",
           await this.postGraphqlMutation("DeleteBookmark", buildBody, buildHeaders),
         );
       } catch (error) {

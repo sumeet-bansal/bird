@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { TwitterClient } from "../src/lib/twitter-client.js";
-import { asFetch, expectFailure, validCookies } from "./twitter-client-fixtures.js";
+import {
+  asFetch,
+  asGraphqlResponse,
+  expectFailure,
+  validCookies,
+} from "./twitter-client-fixtures.js";
 
 const originalFetch = global.fetch;
 
@@ -19,11 +24,13 @@ describe("TwitterClient engagement", () => {
 
   describe("like", () => {
     it("successfully likes a tweet", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: { favorite_tweet: "Done" } }),
-      });
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: { favorite_tweet: "Done" } }),
+        }),
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.like("1234567890");
@@ -39,11 +46,13 @@ describe("TwitterClient engagement", () => {
     });
 
     it("returns error on HTTP failure", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 403,
-        text: async () => "Forbidden",
-      });
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: false,
+          status: 403,
+          text: async () => "Forbidden",
+        }),
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.like("1234567890");
@@ -53,13 +62,15 @@ describe("TwitterClient engagement", () => {
     });
 
     it("returns error on GraphQL errors", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          errors: [{ message: "You have already favorited this Tweet." }],
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            errors: [{ message: "You have already favorited this Tweet." }],
+          }),
         }),
-      });
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.like("1234567890");
@@ -70,12 +81,16 @@ describe("TwitterClient engagement", () => {
 
     it("retries on 404 with refreshed query IDs", async () => {
       mockFetch
-        .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "Not found" })
-        .mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({ data: { favorite_tweet: "Done" } }),
-        });
+        .mockResolvedValueOnce(
+          asGraphqlResponse({ ok: false, status: 404, text: async () => "Not found" }),
+        )
+        .mockResolvedValueOnce(
+          asGraphqlResponse({
+            ok: true,
+            status: 200,
+            json: async () => ({ data: { favorite_tweet: "Done" } }),
+          }),
+        );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.like("1234567890");
@@ -87,11 +102,13 @@ describe("TwitterClient engagement", () => {
 
   describe("unlike", () => {
     it("successfully unlikes a tweet", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: { unfavorite_tweet: "Done" } }),
-      });
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: { unfavorite_tweet: "Done" } }),
+        }),
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.unlike("1234567890");
@@ -107,11 +124,13 @@ describe("TwitterClient engagement", () => {
 
   describe("retweet", () => {
     it("successfully retweets a tweet", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: { create_retweet: { retweet_results: { result: {} } } } }),
-      });
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: { create_retweet: { retweet_results: { result: {} } } } }),
+        }),
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.retweet("1234567890");
@@ -127,11 +146,13 @@ describe("TwitterClient engagement", () => {
 
   describe("unretweet", () => {
     it("successfully unretweets a tweet", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: { unretweet: { source_tweet_results: {} } } }),
-      });
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: { unretweet: { source_tweet_results: {} } } }),
+        }),
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.unretweet("1234567890");
@@ -150,11 +171,13 @@ describe("TwitterClient engagement", () => {
 
   describe("bookmark", () => {
     it("successfully bookmarks a tweet", async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: { tweet_bookmark_put: "Done" } }),
-      });
+      mockFetch.mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: { tweet_bookmark_put: "Done" } }),
+        }),
+      );
 
       const client = new TwitterClient({ cookies: validCookies });
       const result = await client.bookmark("1234567890");
