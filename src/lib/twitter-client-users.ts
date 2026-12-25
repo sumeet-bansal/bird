@@ -388,9 +388,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
 
                 const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
                 const users = parseUsersFromInstructions(instructions);
-                const nextCursor = extractCursorFromInstructions(
-                  instructions as Array<{ entries?: Array<{ content?: unknown }> }> | undefined,
-                );
+                const nextCursor = extractCursorFromInstructions(instructions);
 
                 return finishCandidate({ success: true, users, nextCursor, had404 });
               },
@@ -484,9 +482,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
 
                 const instructions = data.data?.user?.result?.timeline?.timeline?.instructions;
                 const users = parseUsersFromInstructions(instructions);
-                const nextCursor = extractCursorFromInstructions(
-                  instructions as Array<{ entries?: Array<{ content?: unknown }> }> | undefined,
-                );
+                const nextCursor = extractCursorFromInstructions(instructions);
 
                 return finishCandidate({ success: true, users, nextCursor, had404 });
               },

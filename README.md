@@ -69,6 +69,7 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 - `--json-full` adds the raw API payload under `_raw` on tweet commands.
 - `read` returns the full text of Notes and Articles.
 - Paid ads are dropped from parsed timelines.
+- A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses.
 - Exit codes: `0` success, `1` runtime error or invalid usage; some commands exit `2` for an invalid flag value. `capture-page`'s exits are under Raw page capture.
 
 ### Raw page capture
@@ -117,4 +118,4 @@ flowchart LR
   Cmds --> Capture["capture-page: capture files + manifest"]
 ```
 
-The entry point parses arguments and builds the command program; each command resolves credentials and calls `TwitterClient`, which is composed from one module per API area (timelines, search, users, lists, posting, DMs, and so on). Every API request goes through one fetch method that applies the timeout and archives the response. Shared parsers turn GraphQL timeline instructions into tweet and user objects, and the output module renders them as text or JSON. `capture-page` bypasses parsing and persists raw pages for the knowledge-base Twitter integration, which runs the binary as a subprocess.
+The entry point parses arguments and builds the command program; each command resolves credentials and calls `TwitterClient`, which is composed from one module per API area (timelines, search, users, lists, posting, DMs, and so on). Every API request goes through one fetch method that applies the timeout and archives the response. Shared parsers decode each timeline entry with the zod schemas in `src/lib/graphql-schemas.ts` and turn them into tweet and user objects, and the output module renders them as text or JSON. `capture-page` bypasses parsing and persists raw pages for the knowledge-base Twitter integration, which runs the binary as a subprocess.
