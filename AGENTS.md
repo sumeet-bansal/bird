@@ -38,7 +38,8 @@ Start with `README.md` → Architecture. What it doesn't say:
 
 | Path | Owns |
 | --- | --- |
-| `src/lib/twitter-client-base.ts` | `fetchWithTimeout`, the one path for X API requests, which archives every response except DMs and account settings; refresh-on-404; the error-336 feature-flag retry loop (`withFeatureHeal`) |
+| `src/lib/twitter-client-base.ts`, `query-id-sequence.ts` | `fetchWithTimeout`, the one path for X API requests, which archives every response except DMs and account settings; the error-336 feature-flag retry loop (`withFeatureHeal`); `withRefreshedQueryIdsOn404`, which refreshes the query IDs and reruns an attempt once after a 404. Reads with fallback IDs run `tryQueryIdCandidates` (`query-id-sequence.ts`) inside it, over a list from `getQueryIdCandidates` (Bookmarks: `capture-page-requests.ts`). Single-ID mutations use `postGraphqlMutation`, which falls back to the generic GraphQL URL. `capture-page` (all three operations) and the ordinary `TweetDetail` and `Likes` reads run their own candidate and refresh loop in `captureGraphqlPage` |
+| `src/lib/decode.ts`, `src/lib/*-schemas.ts`, inline schemas in `twitter-client-{dm,lists,news,search,tweet-detail}.ts` | zod validation of the JSON responses bird acts on; write-result schemas live in `mutation-schemas.ts`, apart from the shared node schemas. `captureGraphqlPage` reads `errors` and instructions from the parsed envelope without a schema, and the `read`, `thread`, `replies`, and `likes` readers decode the envelope it returns. Before changing a schema, read `decisions/2026-12-25-schema-mismatches.md` → Decision and the `ShapeSchema` and `formatIssuePath` comments in `decode.ts` |
 | `src/lib/runtime-query-ids.ts`, `twitter-client-constants.ts` | The scraped query-ID cache, whose bundle scraping fetches outside `fetchWithTimeout` and so isn't archived; the baseline IDs |
 | `src/lib/tweet-mapping.ts`, `timeline-instructions.ts` | `mapTweetResult`, which every tweet maps through; `parseTweetsFromInstructions` for tweet timelines and `parseUsersFromInstructions` for user timelines; `read` finds its focal tweet with `findTweetInInstructions` + `mapTweetResult` |
 | `src/lib/twitter-client-page-request.ts`, `capture-page-requests.ts`, `retry-at.ts`, `capture-gate.ts`, `capture-persist.ts`, `src/commands/capture-page.ts` | The raw single-page capture transport |
@@ -51,10 +52,13 @@ bun install
 bun run check                        # typecheck, lint, knip (unused files, exports, dependencies), format:check, test
 bun test tests/<file>.test.ts        # one file
 bun run format                       # oxfmt --write
+bun scripts/check-archive-schemas.ts # after a schema change; --operation <Name>, --per-operation <N>
 ```
+
+`check-archive-schemas.ts` reads only the local archive. It checks a whole body only for operations in its `ENVELOPE_SCHEMAS`, plus the shared tweet, user, and timeline nodes in every body. Register a changed envelope schema there if it's missing, and confirm the archive holds samples of that operation. Output is counts, field paths, and issue codes, never payload values.
 
 `tests/live/` runs the CLI against X on the operator's account, skipped unless `BIRD_LIVE=1` (`bun run test:live` for `live.test.ts`, `bun run test:live:all` for `live-all.test.ts`); run it only when asked, and grep the file for its `BIRD_LIVE_*` overrides first. `bun run check` is the gate before a push; the GitHub workflow has never run on this fork.
 
 ## Landing changes
 
-Solo repo: commits land on `main` by fast-forward push, with no PRs. Lanes push from worktrees, and `bird-cli` sends outside sessions to `~/Projects/bird/AGENTS.md`, so after a push, if the main checkout is clean and on `main`, run `git -C ~/Projects/bird merge --ff-only origin/main`; otherwise leave it and report the stale checkout. The `upstream` remote is `rymalia/bird`; merge from it like any other change, keeping this fork's toolchain and contracts.
+Solo repo: commits land on `main` by fast-forward push, with no PRs. After pushing from a worktree, if the main checkout is clean and on `main`, run `git -C ~/Projects/bird merge --ff-only origin/main`; otherwise leave it and report the stale checkout. The `upstream` remote is `rymalia/bird`; merge from it like any other change, keeping this fork's toolchain and contracts.
