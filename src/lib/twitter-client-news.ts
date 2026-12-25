@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { decodeResponse, type ShapeSchema, summarizeIssues, validate } from "./decode.js";
+import { GraphqlErrorsEnvelopeSchema, TimelineInstructionSchema } from "./graphql-schemas.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildExploreFeatures } from "./twitter-client-features.js";
@@ -16,6 +19,90 @@ const TIMELINE_IDS = {
 } as const;
 
 export type ExploreTab = keyof typeof TIMELINE_IDS;
+
+const UrlHolderSchema = z.object({ url: z.string().optional() }).loose();
+
+/** The `itemContent` of an Explore entry: a trend, or another kind bird skips for lack of a name or title. */
+const NewsItemContentSchema = z
+  .object({
+    name: z.string().nullish(),
+    title: z.string().nullish(),
+    description: z.string().optional(),
+    is_ai_trend: z.boolean().optional(),
+    trend_url: UrlHolderSchema.nullish(),
+    social_context: z.object({ text: z.string().optional() }).loose().nullish(),
+    trend_metadata: z
+      .object({
+        url: UrlHolderSchema.nullish(),
+        meta_description: z.string().optional(),
+        domain_context: z.string().optional(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
+type NewsItemContent = z.output<typeof NewsItemContentSchema>;
+
+/** One element of a module entry's `items`, whose content sits at either level. */
+const NewsModuleItemSchema = z
+  .object({
+    itemContent: NewsItemContentSchema.nullish(),
+    item: z.object({ itemContent: NewsItemContentSchema.nullish() }).loose().nullish(),
+  })
+  .loose()
+  .nullable();
+
+/**
+ * One Explore timeline entry: a single trend item, or a module of them. Module items stay unknown
+ * so each is decoded on its own with `NewsModuleItemSchema`: one malformed item costs that item.
+ */
+const NewsTimelineEntrySchema = z
+  .object({
+    entryId: z.string().optional(),
+    content: z
+      .object({
+        itemContent: NewsItemContentSchema.nullish(),
+        items: z.array(z.unknown()).optional(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
+
+/**
+ * A GenericTimelineById response. Its instructions keep their entries unknown, so each entry is
+ * decoded on its own with `NewsTimelineEntrySchema`: one malformed entry costs that entry.
+ */
+const GenericTimelineByIdResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
+  data: z
+    .object({
+      timeline: z
+        .object({
+          timeline: z
+            .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+            .loose()
+            .nullish(),
+        })
+        .loose()
+        .nullish(),
+    })
+    .loose()
+    .nullish(),
+});
+type GenericTimelineByIdResponse = z.output<typeof GenericTimelineByIdResponseSchema>;
+
+/**
+ * A news entry or module item decoded on its own; a malformed one is skipped with one stderr
+ * warning naming its issue paths, never its values.
+ */
+function decodeNewsPart<T>(schema: ShapeSchema<T>, value: unknown, kind: string): T | undefined {
+  const result = validate(schema, value);
+  if (result.success) {
+    return result.data;
+  }
+  console.error(`bird: skipped a malformed news ${kind} (${summarizeIssues(result.error)})`);
+  return undefined;
+}
 
 /** Options for news fetch methods */
 export interface NewsFetchOptions {
@@ -169,12 +256,11 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
         throw new Error(`HTTP ${response.status}: ${text.slice(0, 200)}`);
       }
 
-      const data = (await response.json()) as {
-        // API response structure is complex
-        data?: any;
-        // API errors can have any structure
-        errors?: Array<{ message: string; code?: number; [key: string]: any }>;
-      };
+      const data = await decodeResponse(
+        response,
+        GenericTimelineByIdResponseSchema,
+        "GenericTimelineById",
+      );
 
       // Debug: save response if BIRD_DEBUG_JSON is set
       if (process.env.BIRD_DEBUG_JSON) {
@@ -195,8 +281,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
      * Parse items from a GenericTimelineById response
      */
     private parseTimelineTabItems(
-      // API response structure is complex
-      data: any,
+      data: GenericTimelineByIdResponse,
       source: string,
       maxCount: number,
       aiOnly: boolean,
@@ -206,7 +291,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
       const seenHeadlines = new Set<string>();
 
       // Navigate to timeline instructions
-      const timeline = data?.data?.timeline?.timeline;
+      const timeline = data.data?.timeline?.timeline;
       if (!timeline) {
         return [];
       }
@@ -215,17 +300,18 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
 
       for (const instruction of instructions) {
         const entries = instruction.entries ?? (instruction.entry ? [instruction.entry] : []);
-        if (!entries || entries.length === 0) {
+        if (entries.length === 0) {
           continue;
         }
 
-        for (const entry of entries) {
+        for (const rawEntry of entries) {
           if (items.length >= maxCount) {
             break;
           }
 
-          const content = entry.content;
-          if (!content) {
+          const entry = decodeNewsPart(NewsTimelineEntrySchema, rawEntry, "entry");
+          const content = entry?.content;
+          if (!entry || !content) {
             continue;
           }
 
@@ -246,12 +332,14 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
           }
 
           // Handle TimelineTimelineModule (multiple items)
-          const itemsArray = content?.items || [];
+          const itemsArray = content.items || [];
 
-          for (const moduleItem of itemsArray) {
+          for (const rawModuleItem of itemsArray) {
             if (items.length >= maxCount) {
               break;
             }
+
+            const moduleItem = decodeNewsPart(NewsModuleItemSchema, rawModuleItem, "module item");
 
             // Structure can be moduleItem.itemContent OR moduleItem.item.itemContent
             const itemContent = moduleItem?.itemContent || moduleItem?.item?.itemContent;
@@ -279,9 +367,8 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
     }
 
     private parseNewsItemFromContent(
-      // API response structure is complex
-      itemContent: any,
-      entryId: string,
+      itemContent: NewsItemContent,
+      entryId: string | undefined,
       source: string,
       seenHeadlines: Set<string>,
       aiOnly: boolean,
@@ -293,14 +380,14 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
         return null;
       }
 
-      const trendMetadata = itemContent?.trend_metadata;
+      const trendMetadata = itemContent.trend_metadata;
       const trendUrl = itemContent.trend_url?.url || trendMetadata?.url?.url;
 
       // Detect AI news by characteristics:
       // 1. Full sentence headlines (contains spaces and is longer)
       // 2. Has social_context with "News" category
       // 3. Or explicitly marked as is_ai_trend
-      const socialContext = itemContent?.social_context?.text || "";
+      const socialContext = itemContent.social_context?.text || "";
       const hasNewsCategory = socialContext.includes("News") || socialContext.includes("hours ago");
       const isFullSentence = headline.split(" ").length >= 5; // AI news are full sentences
       const isExplicitlyAiTrend = itemContent.is_ai_trend === true;
@@ -323,10 +410,10 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
       let category = "Trending";
 
       // Parse social context for metadata
-      const socialCtx = itemContent?.social_context;
+      const socialCtx = itemContent.social_context;
       if (socialCtx?.text) {
         const socialContextText = socialCtx.text;
-        const parts = socialContextText.split("·").map((s: string) => s.trim());
+        const parts = socialContextText.split("·").map((s) => s.trim());
 
         for (const part of parts) {
           if (part.includes("ago")) {

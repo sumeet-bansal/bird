@@ -46,6 +46,8 @@ import {
   ListMembershipsResponseSchema,
   ListOwnershipsResponseSchema,
 } from "../src/lib/twitter-client-lists.js";
+import { SearchTimelineResponseSchema } from "../src/lib/twitter-client-search.js";
+import { TweetDetailResponseSchema } from "../src/lib/twitter-client-tweet-detail.js";
 import {
   AboutAccountQueryResponseSchema,
   FollowListResponseSchema,
@@ -69,6 +71,8 @@ const ENVELOPE_SCHEMAS: Partial<Record<string, z.ZodType>> = {
   ListLatestTweetsTimeline: ListLatestTweetsTimelineResponseSchema,
   ListMemberships: ListMembershipsResponseSchema,
   ListOwnerships: ListOwnershipsResponseSchema,
+  SearchTimeline: SearchTimelineResponseSchema,
+  TweetDetail: TweetDetailResponseSchema,
 
   // Mutations: posting, media, engagement, bookmarks, follow. REST endpoints archive under their
   // last path segment: `create-json` is friendships/create.json and also media/metadata/create.json,

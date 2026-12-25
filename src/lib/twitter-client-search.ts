@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { decodeResponse, decodeText, validate } from "./decode.js";
+import { GraphqlErrorsEnvelopeSchema, TimelineInstructionSchema } from "./graphql-schemas.js";
 import type {
   AbstractConstructor,
   Mixin,
@@ -20,6 +23,63 @@ import {
 
 const RAW_QUERY_MISSING_REGEX = /must be defined/i;
 
+/** A SearchTimeline response: the timeline instructions bird reads, beside any GraphQL errors. */
+export const SearchTimelineResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
+  data: z
+    .object({
+      search_by_raw_query: z
+        .object({
+          search_timeline: z
+            .object({
+              timeline: z
+                .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                .loose()
+                .nullish(),
+            })
+            .loose()
+            .nullish(),
+        })
+        .loose()
+        .nullish(),
+    })
+    .loose()
+    .nullish(),
+});
+
+/**
+ * The body of a rejected SearchTimeline request, read only to spot a stale query ID. Its errors
+ * stay unknown so each is checked on its own for either signal: a malformed error, or a malformed
+ * field beside one signal, never hides the other.
+ */
+const SearchTimelineErrorBodySchema = z.object({ errors: z.array(z.unknown()).optional() }).loose();
+
+/** An error whose extension code says the query ID does not match the operation. */
+const ValidationFailedErrorSchema = z
+  .object({
+    extensions: z.object({ code: z.literal("GRAPHQL_VALIDATION_FAILED") }).loose(),
+  })
+  .loose();
+
+/** An error that names its path (an array, or a string read the same way) and message. */
+const PathMessageErrorSchema = z
+  .object({
+    message: z.string(),
+    path: z.union([z.array(z.union([z.string(), z.number()])), z.string()]),
+  })
+  .loose();
+
+function signalsQueryIdMismatch(error: unknown): boolean {
+  if (validate(ValidationFailedErrorSchema, error).success) {
+    return true;
+  }
+  const located = validate(PathMessageErrorSchema, error);
+  return (
+    located.success &&
+    located.data.path.includes("rawQuery") &&
+    RAW_QUERY_MISSING_REGEX.test(located.data.message)
+  );
+}
+
 /** Options for search methods */
 export interface SearchFetchOptions {
   /** Include raw GraphQL response in `_raw` field */
@@ -40,23 +100,8 @@ export interface TwitterClientSearchMethods {
 
 function isQueryIdMismatch(payload: string): boolean {
   try {
-    const parsed = JSON.parse(payload) as {
-      errors?: Array<{ message?: string; path?: string[]; extensions?: { code?: string } }>;
-    };
-    return (
-      parsed.errors?.some((error) => {
-        if (error?.extensions?.code === "GRAPHQL_VALIDATION_FAILED") {
-          return true;
-        }
-        if (
-          error?.path?.includes("rawQuery") &&
-          RAW_QUERY_MISSING_REGEX.test(error.message ?? "")
-        ) {
-          return true;
-        }
-        return false;
-      }) ?? false
-    );
+    const parsed = decodeText(payload, SearchTimelineErrorBodySchema, "SearchTimeline");
+    return parsed.errors?.some(signalsQueryIdMismatch) ?? false;
   } catch {
     return false;
   }
@@ -141,52 +186,15 @@ export function withSearch<TBase extends AbstractConstructor<TwitterClientBase>>
               });
             }
 
-            const data = (await response.json()) as {
-              data?: {
-                search_by_raw_query?: {
-                  search_timeline?: {
-                    timeline?: {
-                      instructions?: Array<{
-                        entries?: Array<{
-                          content?: {
-                            itemContent?: {
-                              tweet_results?: {
-                                result?: {
-                                  rest_id?: string;
-                                  legacy?: {
-                                    full_text?: string;
-                                    created_at?: string;
-                                    reply_count?: number;
-                                    retweet_count?: number;
-                                    favorite_count?: number;
-                                    in_reply_to_status_id_str?: string;
-                                  };
-                                  core?: {
-                                    user_results?: {
-                                      result?: {
-                                        legacy?: {
-                                          screen_name?: string;
-                                          name?: string;
-                                        };
-                                      };
-                                    };
-                                  };
-                                };
-                              };
-                            };
-                          };
-                        }>;
-                      }>;
-                    };
-                  };
-                };
-              };
-              errors?: Array<{ message: string; extensions?: { code?: string } }>;
-            };
+            const data = await decodeResponse(
+              response,
+              SearchTimelineResponseSchema,
+              "SearchTimeline",
+            );
 
             if (data.errors && data.errors.length > 0) {
               const shouldRefreshQueryIds = data.errors.some(
-                (error) => error?.extensions?.code === "GRAPHQL_VALIDATION_FAILED",
+                (error) => error.extensions?.code === "GRAPHQL_VALIDATION_FAILED",
               );
               return finishCandidate({
                 success: false,

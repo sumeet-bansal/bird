@@ -16,13 +16,15 @@ type ResponseLike = {
   text: () => Promise<string>;
 };
 
-const makeResponse = (overrides: Partial<ResponseLike> = {}): ResponseLike => ({
-  ok: true,
-  status: 200,
-  json: async (): Promise<unknown> => ({}),
-  text: async (): Promise<string> => "",
-  ...overrides,
-});
+const makeResponse = (overrides: Partial<ResponseLike> = {}): ResponseLike => {
+  const json = overrides.json ?? (async (): Promise<unknown> => ({}));
+  return {
+    ok: overrides.ok ?? true,
+    status: overrides.status ?? 200,
+    json,
+    text: overrides.text ?? (async (): Promise<string> => JSON.stringify(await json())),
+  };
+};
 
 // Helper to create GenericTimelineById response structure
 const makeTimelineResponse = (items: unknown[]) => ({
@@ -399,6 +401,67 @@ describe("TwitterClient news API coverage", () => {
 
       expectSuccess(result);
       expect(result.items?.[0].id).toBe("https://x.com/hashtag/A");
+    });
+
+    it("skips a malformed module item and keeps its siblings", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          makeResponse({
+            json: async () =>
+              makeTimelineResponseWithInstruction("TimelineAddEntries", [
+                {
+                  entryId: "module",
+                  content: {
+                    items: [
+                      { item: { itemContent: { name: 5 } } },
+                      { item: { itemContent: { is_ai_trend: true, name: null, title: "Kept" } } },
+                    ],
+                  },
+                },
+              ]),
+          }),
+        )
+        .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
+
+      global.fetch = asFetch(mockFetch);
+
+      const client = new TwitterClient({ cookies: validCookies });
+      const result = await client.getNews(1);
+
+      expectSuccess(result);
+      expect(result.items?.map((item) => item.headline)).toEqual(["Kept"]);
+      expect(errorSpy).toHaveBeenCalledWith(
+        "bird: skipped a malformed news module item (item.itemContent.name: invalid_type (expected string))",
+      );
+    });
+
+    it("skips a malformed entry and keeps the rest of the tab", async () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const mockFetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          makeResponse({
+            json: async () =>
+              makeTimelineResponseWithInstruction("TimelineAddEntries", [
+                { entryId: "bad", content: { itemContent: { name: 5 } } },
+                { entryId: "good", content: { itemContent: { is_ai_trend: true, name: "Kept" } } },
+              ]),
+          }),
+        )
+        .mockResolvedValue(makeResponse({ json: async () => makeTimelineResponse([]) }));
+
+      global.fetch = asFetch(mockFetch);
+
+      const client = new TwitterClient({ cookies: validCookies });
+      const result = await client.getNews(1);
+
+      expectSuccess(result);
+      expect(result.items?.map((item) => item.headline)).toEqual(["Kept"]);
+      expect(errorSpy).toHaveBeenCalledWith(
+        "bird: skipped a malformed news entry (content.itemContent.name: invalid_type (expected string))",
+      );
     });
   });
 });

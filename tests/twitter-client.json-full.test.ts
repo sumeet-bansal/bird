@@ -3,6 +3,7 @@ import { TwitterClient } from "../src/lib/twitter-client.js";
 import { mapTweetResult, parseTweetsFromInstructions } from "../src/lib/twitter-client-utils.js";
 import {
   asFetch,
+  asGraphqlResponse,
   graphqlResponse,
   rawFixtureTweet,
   validCookies,
@@ -390,10 +391,12 @@ describe("TwitterClient search with includeRaw option", () => {
   };
 
   it("includes _raw in search results when includeRaw is true", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockSearchResponse,
-    });
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        json: async () => mockSearchResponse,
+      }),
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.search("test query", 10, { includeRaw: true });
@@ -405,10 +408,12 @@ describe("TwitterClient search with includeRaw option", () => {
   });
 
   it("does not include _raw in search results by default", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => mockSearchResponse,
-    });
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        json: async () => mockSearchResponse,
+      }),
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.search("test query", 10);

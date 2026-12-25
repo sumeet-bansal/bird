@@ -69,7 +69,7 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 - `--json-full` adds the raw API payload under `_raw` on tweet commands.
 - `read` returns the full text of Notes and Articles.
 - Paid ads are dropped from parsed timelines.
-- A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses.
+- A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses. The same holds for a `news` entry or module item and a `dms` or `dm` message, user, or conversation, whose warning never names its id.
 - Exit codes: `0` success, `1` runtime error or invalid usage; some commands exit `2` for an invalid flag value. `capture-page`'s exits are under Raw page capture.
 
 ### Raw page capture

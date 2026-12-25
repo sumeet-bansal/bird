@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { decodeResponse, type ShapeSchema, summarizeIssues, validate } from "./decode.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import type {
   DmConversationResult,
@@ -19,48 +21,136 @@ const DM_CONVERSATION_URL = "https://x.com/i/api/1.1/dm/conversation";
 const DM_EXT =
   "mediaColor,altText,mediaStats,highlightedLabel,parodyCommentaryFanLabel,voiceInfo,birdwatchPivot,superFollowMetadata,unmentionInfo,editControl,article";
 
-type DmUserMap = Record<
-  string,
-  {
-    id_str?: string;
-    screen_name?: string;
-    name?: string;
-  }
->;
+const DmUserSchema = z
+  .object({
+    id_str: z.string().optional(),
+    screen_name: z.string().optional(),
+    name: z.string().optional(),
+  })
+  .loose();
+type DmUser = z.output<typeof DmUserSchema>;
 
-type DmRawParticipant = {
-  user_id?: string;
-};
+/** DM users by user id. */
+type DmUsers = ReadonlyMap<string, DmUser>;
 
-type DmRawConversation = {
-  conversation_id?: string;
-  type?: string;
-  sort_timestamp?: string;
-  sort_event_id?: string;
-  last_read_event_id?: string;
-  max_entry_id?: string;
-  participants?: DmRawParticipant[];
-};
+const DmConversationSchema = z
+  .object({
+    conversation_id: z.string().optional(),
+    type: z.string().optional(),
+    sort_timestamp: z.string().optional(),
+    sort_event_id: z.string().optional(),
+    last_read_event_id: z.string().optional(),
+    max_entry_id: z.string().optional(),
+    participants: z
+      .array(z.object({ user_id: z.string().optional() }).loose().nullable())
+      .nullish(),
+  })
+  .loose();
 
-type DmRawMessageData = {
-  id?: string;
-  sender_id?: string;
-  text?: string;
-  time?: string;
-  attachment?: {
-    photo?: { media_url_https?: string };
-    video?: { media_url_https?: string };
-  };
-};
+const DmMessageDataSchema = z
+  .object({
+    // Null or absent: the enclosing message's id and time stand in.
+    id: z.string().nullish(),
+    sender_id: z.string().optional(),
+    text: z.string().nullish(),
+    time: z.string().nullish(),
+    attachment: z
+      .object({
+        photo: z.object({ media_url_https: z.string().optional() }).loose().nullish(),
+        video: z.object({ media_url_https: z.string().optional() }).loose().nullish(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
+type DmMessageData = z.output<typeof DmMessageDataSchema>;
 
-type DmRawEntry = {
-  message?: {
-    id?: string;
-    time?: string;
-    conversation_id?: string;
-    message_data?: DmRawMessageData;
-  };
-};
+const DmEntrySchema = z
+  .object({
+    message: z
+      .object({
+        id: z.string().optional(),
+        time: z.string().optional(),
+        conversation_id: z.string().optional(),
+        message_data: DmMessageDataSchema.nullish(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
+type DmEntry = z.output<typeof DmEntrySchema>;
+
+/**
+ * A map keyed by user or conversation id. Its values stay unknown and are decoded one by one, so
+ * no issue path ever names a key: the ids are other people's.
+ */
+const DmIdMapSchema = z.record(z.string(), z.unknown());
+
+const DmInboxResponseSchema = z
+  .object({
+    inbox_initial_state: z
+      .object({
+        conversations: DmIdMapSchema.optional(),
+        users: DmIdMapSchema.optional(),
+        entries: z.array(z.unknown()).optional(),
+      })
+      .loose()
+      .optional(),
+  })
+  .loose();
+
+const DmConversationResponseSchema = z
+  .object({
+    conversation_timeline: z
+      .object({
+        status: z.string().optional(),
+        min_entry_id: z.string().optional(),
+        max_entry_id: z.string().optional(),
+        entries: z.array(z.unknown()).optional(),
+        users: DmIdMapSchema.optional(),
+      })
+      .loose()
+      .optional(),
+  })
+  .loose();
+
+/**
+ * Each well-formed value of an id-keyed map, by key. A malformed value costs only itself: it is
+ * skipped with one stderr warning that names its issue paths, never its key or values.
+ */
+function decodeIdMap<T>(
+  map: Readonly<Record<string, unknown>> | undefined,
+  schema: ShapeSchema<T>,
+  kind: string,
+): Array<[string, T]> {
+  return Object.entries(map ?? {}).flatMap(([key, value]): Array<[string, T]> => {
+    const result = validate(schema, value);
+    if (result.success) {
+      return [[key, result.data]];
+    }
+    console.error(`bird: skipped a malformed DM ${kind} (${summarizeIssues(result.error)})`);
+    return [];
+  });
+}
+
+/**
+ * Each well-formed entry of a DM timeline, in order. Entries are decoded one by one, so a malformed
+ * one is skipped with one stderr warning naming its issue paths, never its values.
+ */
+function decodeEntries(entries: readonly unknown[] | undefined): DmEntry[] {
+  return (entries ?? []).flatMap((entry) => {
+    const result = validate(DmEntrySchema, entry);
+    if (result.success) {
+      return [result.data];
+    }
+    console.error(`bird: skipped a malformed DM entry (${summarizeIssues(result.error)})`);
+    return [];
+  });
+}
+
+function decodeUsers(users: Readonly<Record<string, unknown>> | undefined): DmUsers {
+  return new Map(decodeIdMap(users, DmUserSchema, "user"));
+}
 
 export interface TwitterClientDirectMessageMethods {
   getDmInbox(): Promise<DmInboxResult>;
@@ -119,7 +209,7 @@ function epochMsToIso(time?: string): string | undefined {
   return date.toISOString();
 }
 
-function extractMediaUrls(messageData: DmRawMessageData | undefined): string[] | undefined {
+function extractMediaUrls(messageData: DmMessageData | undefined): string[] | undefined {
   const attachment = messageData?.attachment;
   if (!attachment) {
     return undefined;
@@ -136,8 +226,8 @@ function extractMediaUrls(messageData: DmRawMessageData | undefined): string[] |
   return urls.length > 0 ? urls : undefined;
 }
 
-function mapParticipant(userId: string, users: DmUserMap): DmParticipant {
-  const user = users[userId];
+function mapParticipant(userId: string, users: DmUsers): DmParticipant {
+  const user = users.get(userId);
   return {
     id: userId,
     username: user?.screen_name,
@@ -145,7 +235,7 @@ function mapParticipant(userId: string, users: DmUserMap): DmParticipant {
   };
 }
 
-function parseMessageEntry(entry: DmRawEntry, users: DmUserMap): DmMessage | null {
+function parseMessageEntry(entry: DmEntry, users: DmUsers): DmMessage | null {
   const message = entry.message;
   const data = message?.message_data;
   if (!message || !data) {
@@ -161,7 +251,7 @@ function parseMessageEntry(entry: DmRawEntry, users: DmUserMap): DmMessage | nul
 
   const text = typeof data.text === "string" ? data.text : "";
   const createdAt = epochMsToIso(data.time ?? message.time);
-  const sender = users[senderId];
+  const sender = users.get(senderId);
 
   return {
     id,
@@ -221,39 +311,38 @@ function buildConversationParams(options?: { maxId?: string; minId?: string }): 
 }
 
 function parseInboxConversations(
-  conversations: Record<string, DmRawConversation> | undefined,
-  users: DmUserMap,
-  entries: DmRawEntry[] | undefined,
+  conversations: Readonly<Record<string, unknown>> | undefined,
+  users: DmUsers,
+  entries: readonly DmEntry[],
 ): DmConversationSummary[] {
-  if (!conversations || typeof conversations !== "object") {
+  if (!conversations) {
     return [];
   }
 
   const lastByConversation = new Map<string, { text: string; at?: string; sortKey: number }>();
-  if (Array.isArray(entries)) {
-    for (const entry of entries) {
-      const parsed = parseMessageEntry(entry, users);
-      if (!parsed) {
-        continue;
-      }
-      const timeRaw = entry.message?.message_data?.time ?? entry.message?.time;
-      const sortKey = timeRaw && Number.isFinite(Number(timeRaw)) ? Number(timeRaw) : 0;
-      const existing = lastByConversation.get(parsed.conversationId);
-      if (!existing || sortKey >= existing.sortKey) {
-        lastByConversation.set(parsed.conversationId, {
-          text: parsed.text,
-          at: parsed.createdAt,
-          sortKey,
-        });
-      }
+  for (const entry of entries) {
+    const parsed = parseMessageEntry(entry, users);
+    if (!parsed) {
+      continue;
+    }
+    const timeRaw = entry.message?.message_data?.time ?? entry.message?.time;
+    const sortKey = timeRaw && Number.isFinite(Number(timeRaw)) ? Number(timeRaw) : 0;
+    const existing = lastByConversation.get(parsed.conversationId);
+    if (!existing || sortKey >= existing.sortKey) {
+      lastByConversation.set(parsed.conversationId, {
+        text: parsed.text,
+        at: parsed.createdAt,
+        sortKey,
+      });
     }
   }
 
   const summaries: DmConversationSummary[] = [];
-  for (const [key, conversation] of Object.entries(conversations)) {
-    if (!conversation || typeof conversation !== "object") {
-      continue;
-    }
+  for (const [key, conversation] of decodeIdMap(
+    conversations,
+    DmConversationSchema,
+    "conversation",
+  )) {
     const id = conversation.conversation_id ?? key;
     const participants: DmParticipant[] = Array.isArray(conversation.participants)
       ? conversation.participants
@@ -305,17 +394,19 @@ export function withDirectMessages<TBase extends AbstractConstructor<TwitterClie
           return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
         }
 
-        const data = (await response.json()) as {
-          inbox_initial_state?: {
-            conversations?: Record<string, DmRawConversation>;
-            users?: DmUserMap;
-            entries?: DmRawEntry[];
-          };
-        };
+        const data = await decodeResponse(
+          response,
+          DmInboxResponseSchema,
+          "dm/inbox_initial_state",
+        );
 
         const state = data.inbox_initial_state;
-        const users = state?.users ?? {};
-        const conversations = parseInboxConversations(state?.conversations, users, state?.entries);
+        const users = decodeUsers(state?.users);
+        const conversations = parseInboxConversations(
+          state?.conversations,
+          users,
+          decodeEntries(state?.entries),
+        );
         return { success: true, conversations };
       } catch (error) {
         return {
@@ -343,25 +434,19 @@ export function withDirectMessages<TBase extends AbstractConstructor<TwitterClie
           return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
         }
 
-        const data = (await response.json()) as {
-          conversation_timeline?: {
-            status?: string;
-            min_entry_id?: string;
-            max_entry_id?: string;
-            entries?: DmRawEntry[];
-            users?: DmUserMap;
-          };
-        };
+        const data = await decodeResponse(
+          response,
+          DmConversationResponseSchema,
+          "dm/conversation",
+        );
 
         const timeline = data.conversation_timeline;
-        const users = timeline?.users ?? {};
+        const users = decodeUsers(timeline?.users);
         const messages: DmMessage[] = [];
-        if (Array.isArray(timeline?.entries)) {
-          for (const entry of timeline.entries) {
-            const parsed = parseMessageEntry(entry, users);
-            if (parsed) {
-              messages.push(parsed);
-            }
+        for (const entry of decodeEntries(timeline?.entries)) {
+          const parsed = parseMessageEntry(entry, users);
+          if (parsed) {
+            messages.push(parsed);
           }
         }
 

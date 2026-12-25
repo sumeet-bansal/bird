@@ -1,3 +1,10 @@
+import { z } from "zod";
+import { DecodeError, decodeResponse, decodeText } from "./decode.js";
+import {
+  GraphqlErrorsEnvelopeSchema,
+  GraphqlTweetResultSchema,
+  TimelineInstructionSchema,
+} from "./graphql-schemas.js";
 import { paginateCursor } from "./paginate-cursor.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
@@ -8,15 +15,9 @@ import {
   buildTweetDetailPageFieldToggles,
   buildTweetDetailPageVariables,
   captureGraphqlPage,
-  getTweetDetailData,
   pageResultWithoutTransport,
 } from "./twitter-client-page-request.js";
-import type {
-  GetTweetResult,
-  GraphqlTweetResult,
-  SearchResult,
-  TweetData,
-} from "./twitter-client-types.js";
+import type { GetTweetResult, SearchResult, TweetData } from "./twitter-client-types.js";
 import {
   extractArticleText,
   extractCursorFromInstructions,
@@ -25,6 +26,69 @@ import {
   mapTweetResult,
   parseTweetsFromInstructions,
 } from "./twitter-client-utils.js";
+
+/** A TweetDetail response: the focal tweet and the conversation timeline, beside any GraphQL errors. */
+export const TweetDetailResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
+  data: z
+    .object({
+      tweetResult: z.object({ result: GraphqlTweetResultSchema.nullish() }).loose().nullish(),
+      threaded_conversation_with_injections_v2: z
+        .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+        .loose()
+        .nullish(),
+    })
+    .loose()
+    .nullish(),
+});
+type TweetDetailResponse = z.output<typeof TweetDetailResponseSchema>;
+type TweetDetailData = NonNullable<TweetDetailResponse["data"]>;
+
+/** A UserArticlesTweets response, read only for the timeline that holds an article's tweet. */
+const UserArticlesTweetsResponseSchema = z
+  .object({
+    data: z
+      .object({
+        user: z
+          .object({
+            result: z
+              .object({
+                timeline: z
+                  .object({
+                    timeline: z
+                      .object({ instructions: z.array(TimelineInstructionSchema).optional() })
+                      .loose()
+                      .nullish(),
+                  })
+                  .loose()
+                  .nullish(),
+              })
+              .loose()
+              .nullish(),
+          })
+          .loose()
+          .nullish(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
+
+/**
+ * Decodes the body of a TweetDetail page the capture path accepted. A body that fails the schema
+ * is the call's error, as an unparseable one is.
+ */
+function decodeTweetDetailBody(
+  body: string,
+): { success: true; envelope: TweetDetailResponse } | { success: false; error: string } {
+  try {
+    return { success: true, envelope: decodeText(body, TweetDetailResponseSchema, "TweetDetail") };
+  } catch (error) {
+    if (error instanceof DecodeError) {
+      return { success: false, error: error.message };
+    }
+    throw error;
+  }
+}
 
 /** Options for tweet fetching methods */
 export interface TweetFetchOptions {
@@ -102,40 +166,20 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
           return {};
         }
 
-        const data = (await response.json()) as {
-          data?: {
-            user?: {
-              result?: {
-                timeline?: {
-                  timeline?: {
-                    instructions?: Array<{
-                      entries?: Array<{
-                        content?: {
-                          itemContent?: {
-                            tweet_results?: { result?: GraphqlTweetResult };
-                          };
-                        };
-                      }>;
-                    }>;
-                  };
-                };
-              };
-            };
-          };
-        };
-
-        const instructions = data.data?.user?.result?.timeline?.timeline?.instructions ?? [];
-        for (const instruction of instructions) {
-          for (const entry of instruction.entries ?? []) {
-            const result = entry.content?.itemContent?.tweet_results?.result;
-            if (result?.rest_id !== tweetId) {
-              continue;
-            }
-            const articleResult = result.article?.article_results?.result;
-            const title = firstText(articleResult?.title, result.article?.title);
-            const plainText = firstText(articleResult?.plain_text, result.article?.plain_text);
-            return { title, plainText };
-          }
+        const data = await decodeResponse(
+          response,
+          UserArticlesTweetsResponseSchema,
+          "UserArticlesTweets",
+        );
+        const result = findTweetInInstructions(
+          data.data?.user?.result?.timeline?.timeline?.instructions,
+          tweetId,
+        );
+        if (result) {
+          const articleResult = result.article?.article_results?.result;
+          const title = firstText(articleResult?.title, result.article?.title);
+          const plainText = firstText(articleResult?.plain_text, result.article?.plain_text);
+          return { title, plainText };
         }
       } catch {
         return {};
@@ -186,67 +230,33 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
     private async fetchTweetDetail(
       tweetId: string,
       cursor?: string,
-    ): Promise<
-      | {
-          success: true;
-          data: {
-            tweetResult?: { result?: GraphqlTweetResult };
-            threaded_conversation_with_injections_v2?: {
-              instructions?: Array<{
-                entries?: Array<{
-                  content?: {
-                    itemContent?: {
-                      tweet_results?: {
-                        result?: GraphqlTweetResult;
-                      };
-                    };
-                  };
-                }>;
-              }>;
-            };
-          };
-        }
-      | { success: false; error: string }
-    > {
+    ): Promise<{ success: true; data: TweetDetailData } | { success: false; error: string }> {
       const page = await this.captureTweetDetailPage({
         requestId: `normalized-tweet-detail-${tweetId}`,
         tweetId,
         cursor,
       });
-      if (page.outcome !== "ok") {
+      // An "ok" page always carries the response it was read from.
+      if (page.outcome !== "ok" || page.response === undefined) {
         return { success: false, error: page.error ?? "Unknown error fetching tweet detail" };
       }
-      if (page.envelope === undefined && page.response?.status === 200) {
+      if (page.envelope === undefined && page.response.status === 200) {
         return { success: false, error: "Invalid JSON" };
       }
-      const envelope = page.envelope as { errors?: Array<{ message: string }> } | undefined;
-      const data = getTweetDetailData(page.envelope);
+      const decoded = decodeTweetDetailBody(page.response.body);
+      if (!decoded.success) {
+        return decoded;
+      }
+      const envelope = decoded.envelope;
+      const data = envelope.data ?? {};
       const hasUsableData = Boolean(
         data.tweetResult?.result ||
         data.threaded_conversation_with_injections_v2?.instructions?.length,
       );
-      if (envelope?.errors && envelope.errors.length > 0 && !hasUsableData) {
+      if (envelope.errors && envelope.errors.length > 0 && !hasUsableData) {
         return { success: false, error: envelope.errors.map((entry) => entry.message).join(", ") };
       }
-      return {
-        success: true,
-        data: data as {
-          tweetResult?: { result?: GraphqlTweetResult };
-          threaded_conversation_with_injections_v2?: {
-            instructions?: Array<{
-              entries?: Array<{
-                content?: {
-                  itemContent?: {
-                    tweet_results?: {
-                      result?: GraphqlTweetResult;
-                    };
-                  };
-                };
-              }>;
-            }>;
-          };
-        },
-      };
+      return { success: true, data };
     }
 
     /**

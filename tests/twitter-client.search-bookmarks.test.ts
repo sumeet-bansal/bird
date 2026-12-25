@@ -4,6 +4,7 @@ import {
   asFetch,
   asGraphqlResponse,
   expectFailure,
+  graphqlResponse,
   privateClient,
   validCookies,
 } from "./twitter-client-fixtures.js";
@@ -30,50 +31,52 @@ describe("TwitterClient search", () => {
         status: 404,
         text: async () => "",
       })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            search_by_raw_query: {
-              search_timeline: {
-                timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        {
-                          content: {
-                            itemContent: {
-                              tweet_results: {
-                                result: {
-                                  rest_id: "1",
-                                  legacy: {
-                                    full_text: "found",
-                                    created_at: "2024-01-01T00:00:00Z",
-                                    reply_count: 0,
-                                    retweet_count: 0,
-                                    favorite_count: 0,
-                                    conversation_id_str: "1",
-                                  },
-                                  core: {
-                                    user_results: {
-                                      result: { legacy: { screen_name: "root", name: "Root" } },
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              search_by_raw_query: {
+                search_timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          {
+                            content: {
+                              itemContent: {
+                                tweet_results: {
+                                  result: {
+                                    rest_id: "1",
+                                    legacy: {
+                                      full_text: "found",
+                                      created_at: "2024-01-01T00:00:00Z",
+                                      reply_count: 0,
+                                      retweet_count: 0,
+                                      favorite_count: 0,
+                                      conversation_id_str: "1",
+                                    },
+                                    core: {
+                                      user_results: {
+                                        result: { legacy: { screen_name: "root", name: "Root" } },
+                                      },
                                     },
                                   },
                                 },
                               },
                             },
                           },
-                        },
-                      ],
-                    },
-                  ],
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.search("needle", 1);
@@ -99,21 +102,23 @@ describe("TwitterClient search", () => {
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "" })
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "" })
       .mockResolvedValueOnce({ ok: false, status: 404, text: async () => "" })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            search_by_raw_query: {
-              search_timeline: {
-                timeline: {
-                  instructions: [],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              search_by_raw_query: {
+                search_timeline: {
+                  timeline: {
+                    instructions: [],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.search("hello", 5);
@@ -179,16 +184,20 @@ describe("TwitterClient search", () => {
     });
 
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => makeResponse(["1", "2"], "cursor-1"),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => makeResponse(["2", "3"]),
-      });
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => makeResponse(["1", "2"], "cursor-1"),
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => makeResponse(["2", "3"]),
+        }),
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.search("needle", 3);
@@ -254,16 +263,20 @@ describe("TwitterClient search", () => {
     });
 
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => makeResponse(["1", "2"], "same-cursor"),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => makeResponse(["3"], "same-cursor"),
-      });
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => makeResponse(["1", "2"], "same-cursor"),
+        }),
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => makeResponse(["3"], "same-cursor"),
+        }),
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.search("needle", 4);
@@ -300,47 +313,51 @@ describe("TwitterClient search", () => {
     });
 
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            search_by_raw_query: {
-              search_timeline: {
-                timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        makeSearchEntry("1"),
-                        { content: { cursorType: "Bottom", value: "cursor-1" } },
-                      ],
-                    },
-                  ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              search_by_raw_query: {
+                search_timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          makeSearchEntry("1"),
+                          { content: { cursorType: "Bottom", value: "cursor-1" } },
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            search_by_raw_query: {
-              search_timeline: {
-                timeline: {
-                  instructions: [
-                    {
-                      entries: [{ content: { cursorType: "Bottom", value: "cursor-2" } }],
-                    },
-                  ],
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              search_by_raw_query: {
+                search_timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [{ content: { cursorType: "Bottom", value: "cursor-2" } }],
+                      },
+                    ],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.search("needle", 3);
@@ -377,47 +394,51 @@ describe("TwitterClient search", () => {
     });
 
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            search_by_raw_query: {
-              search_timeline: {
-                timeline: {
-                  instructions: [
-                    {
-                      entries: [
-                        makeSearchEntry("1", "page 1"),
-                        { content: { cursorType: "Bottom", value: "cursor-1" } },
-                      ],
-                    },
-                  ],
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              search_by_raw_query: {
+                search_timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [
+                          makeSearchEntry("1", "page 1"),
+                          { content: { cursorType: "Bottom", value: "cursor-1" } },
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          data: {
-            search_by_raw_query: {
-              search_timeline: {
-                timeline: {
-                  instructions: [
-                    {
-                      entries: [makeSearchEntry("2", "page 2")],
-                    },
-                  ],
+      )
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: {
+              search_by_raw_query: {
+                search_timeline: {
+                  timeline: {
+                    instructions: [
+                      {
+                        entries: [makeSearchEntry("2", "page 2")],
+                      },
+                    ],
+                  },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getAllSearchResults("query", { maxPages: 1 });
@@ -454,25 +475,27 @@ describe("TwitterClient search", () => {
       },
     });
 
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          search_by_raw_query: {
-            search_timeline: {
-              timeline: {
-                instructions: [
-                  {
-                    entries: [makeSearchEntry("1")],
-                  },
-                ],
+    mockFetch.mockResolvedValueOnce(
+      asGraphqlResponse({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            search_by_raw_query: {
+              search_timeline: {
+                timeline: {
+                  instructions: [
+                    {
+                      entries: [makeSearchEntry("1")],
+                    },
+                  ],
+                },
               },
             },
           },
-        },
+        }),
       }),
-    });
+    );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getAllSearchResults("query", { cursor: "old-cursor" });
@@ -485,6 +508,125 @@ describe("TwitterClient search", () => {
       new URL(mockFetch.mock.calls[0][0] as string).searchParams.get("variables") as string,
     );
     expect(vars.cursor).toBe("old-cursor");
+  });
+
+  it("tries the next query ID when a response fails its schema", async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        graphqlResponse({
+          data: { search_by_raw_query: { search_timeline: { timeline: { instructions: "x" } } } },
+        }),
+      )
+      .mockResolvedValueOnce(
+        graphqlResponse({
+          data: { search_by_raw_query: { search_timeline: { timeline: { instructions: [] } } } },
+        }),
+      );
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.search("query", 5);
+
+    expect(result.success).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    const queryIdOf = (call: number) =>
+      new URL(String(mockFetch.mock.calls[call][0])).pathname.split("/").at(-2);
+    expect(queryIdOf(1)).not.toBe(queryIdOf(0));
+  });
+
+  it("reports GraphQL errors beside a null search result", async () => {
+    mockFetch.mockResolvedValue(
+      graphqlResponse({ data: { search_by_raw_query: null }, errors: [{ message: "boom" }] }),
+    );
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.search("query", 5);
+
+    expectFailure(result);
+    expect(result.error).toBe("boom");
+  });
+
+  it("refreshes query IDs when a rejected search reports a validation failure", async () => {
+    mockFetch.mockResolvedValue(
+      graphqlResponse(
+        {
+          errors: [
+            { message: "bad", path: null, extensions: { code: "GRAPHQL_VALIDATION_FAILED" } },
+          ],
+        },
+        { status: 400 },
+      ),
+    );
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.search("query", 5);
+
+    expectFailure(result);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes query IDs when a rejected search reports a missing rawQuery", async () => {
+    mockFetch.mockResolvedValue(
+      graphqlResponse(
+        { errors: [{ message: "Variable rawQuery must be defined", path: ["rawQuery"] }] },
+        { status: 422 },
+      ),
+    );
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.search("query", 5);
+
+    expectFailure(result);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not refresh query IDs for an unrelated rejected search", async () => {
+    const unrelatedErrors = [
+      { message: "Over capacity", path: ["other"] },
+      { message: "Over capacity", path: ["rawQuery"] },
+      { message: "Variable rawQuery must be defined", path: ["other"] },
+      { extensions: { code: "BAD_USER_INPUT" } },
+    ];
+    for (const error of unrelatedErrors) {
+      mockFetch.mockReset();
+      mockFetch.mockResolvedValue(graphqlResponse({ errors: [error] }, { status: 400 }));
+
+      const client = new TwitterClient({ cookies: validCookies });
+      const result = await client.search("query", 5);
+
+      expectFailure(result);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("refreshes query IDs when a malformed error or field sits beside a refresh signal", async () => {
+    const errorLists = [
+      [null, { extensions: null }, { extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }],
+      [{ path: "rawQuery", extensions: { code: "GRAPHQL_VALIDATION_FAILED" } }],
+      [{ extensions: {}, path: ["rawQuery"], message: "Variable rawQuery must be defined" }],
+      [{ path: "rawQuery", message: "Variable rawQuery must be defined" }],
+    ];
+    for (const errors of errorLists) {
+      mockFetch.mockReset();
+      mockFetch.mockResolvedValue(graphqlResponse({ errors }, { status: 400 }));
+
+      const client = new TwitterClient({ cookies: validCookies });
+      const result = await client.search("query", 5);
+
+      expectFailure(result);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("fails with the decode error when every response fails its schema", async () => {
+    mockFetch.mockResolvedValue(graphqlResponse({ errors: "x" }));
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.search("query", 5);
+
+    expectFailure(result);
+    expect(result.error).toBe(
+      "SearchTimeline: response did not match schema (errors: invalid_type (expected array))",
+    );
   });
 });
 

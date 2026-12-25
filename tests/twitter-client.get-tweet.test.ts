@@ -227,28 +227,30 @@ describe("TwitterClient getTweet", () => {
           }),
         }),
       )
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          data: {
-            user: {
-              result: {
-                timeline: {
+      .mockResolvedValueOnce(
+        asGraphqlResponse({
+          ok: true,
+          json: async () => ({
+            data: {
+              user: {
+                result: {
                   timeline: {
-                    instructions: [
-                      {
-                        entries: [
-                          {
-                            content: {
-                              itemContent: {
-                                tweet_results: {
-                                  result: {
-                                    rest_id: "article123",
-                                    article: {
-                                      article_results: {
-                                        result: {
-                                          title: "2025 LLM Year in Review",
-                                          plain_text: "Full article body.",
+                    timeline: {
+                      instructions: [
+                        {
+                          entries: [
+                            {
+                              content: {
+                                itemContent: {
+                                  tweet_results: {
+                                    result: {
+                                      rest_id: "article123",
+                                      article: {
+                                        article_results: {
+                                          result: {
+                                            title: "2025 LLM Year in Review",
+                                            plain_text: "Full article body.",
+                                          },
                                         },
                                       },
                                     },
@@ -256,17 +258,17 @@ describe("TwitterClient getTweet", () => {
                                 },
                               },
                             },
-                          },
-                        ],
-                      },
-                    ],
+                          ],
+                        },
+                      ],
+                    },
                   },
                 },
               },
             },
-          },
+          }),
         }),
-      });
+      );
 
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getTweet("article123");
@@ -350,6 +352,64 @@ describe("TwitterClient getTweet", () => {
     expect(result.success).toBe(true);
     expect(result.tweet?.id).toBe("1");
     expect(mockFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it("finds the tweet in the conversation when the focal result is null", async () => {
+    mockFetch.mockResolvedValueOnce(
+      graphqlResponse({
+        data: {
+          tweetResult: { result: null },
+          threaded_conversation_with_injections_v2: {
+            instructions: [
+              {
+                entries: [
+                  {
+                    content: {
+                      itemContent: {
+                        tweet_results: {
+                          result: {
+                            rest_id: "1",
+                            legacy: { full_text: "in thread", created_at: "2024-01-01T00:00:00Z" },
+                            core: {
+                              user_results: {
+                                result: { legacy: { screen_name: "user", name: "User" } },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      }),
+    );
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.getTweet("1");
+
+    expect(result.success).toBe(true);
+    expect(result.tweet?.text).toBe("in thread");
+  });
+
+  it("fails when the TweetDetail body does not match its schema", async () => {
+    mockFetch.mockResolvedValueOnce(
+      graphqlResponse({
+        data: { threaded_conversation_with_injections_v2: { instructions: [{ type: 5 }] } },
+      }),
+    );
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.getTweet("1");
+
+    expect(result).toEqual({
+      success: false,
+      error:
+        "TweetDetail: response did not match schema (data.threaded_conversation_with_injections_v2.instructions.0.type: invalid_type (expected string))",
+    });
   });
 });
 
