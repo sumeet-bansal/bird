@@ -69,6 +69,7 @@ export abstract class TwitterClientBase {
   protected clientUuid: string;
   protected clientDeviceId: string;
   protected clientUserId?: string;
+  private autoRefreshQueryIds: boolean;
 
   constructor(options: TwitterClientOptions) {
     if (!options.cookies.authToken || !options.cookies.ct0) {
@@ -82,6 +83,7 @@ export abstract class TwitterClientBase {
       options.userAgent ||
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     this.timeoutMs = options.timeoutMs;
+    this.autoRefreshQueryIds = options.autoRefreshQueryIds ?? true;
     this.quoteDepth = normalizeQuoteDepth(options.quoteDepth);
     this.clientUuid = randomUUID();
     this.clientDeviceId = randomUUID();
@@ -94,6 +96,13 @@ export abstract class TwitterClientBase {
   }
 
   protected async getQueryId(operationName: OperationName): Promise<string> {
+    if (
+      this.autoRefreshQueryIds &&
+      process.env.NODE_ENV !== "test" &&
+      !(await runtimeQueryIds.getSnapshotInfo())?.isFresh
+    ) {
+      await runtimeQueryIds.refreshIfStale(TARGET_QUERY_ID_OPERATIONS, this.cookieHeader);
+    }
     const cached = await runtimeQueryIds.getQueryId(operationName);
     return cached ?? QUERY_IDS[operationName];
   }
@@ -110,7 +119,10 @@ export abstract class TwitterClientBase {
       return;
     }
     try {
-      await runtimeQueryIds.refresh(TARGET_QUERY_ID_OPERATIONS, { force: true });
+      await runtimeQueryIds.refresh(TARGET_QUERY_ID_OPERATIONS, {
+        force: true,
+        cookieHeader: this.cookieHeader,
+      });
     } catch {
       // ignore refresh failures; callers will fall back to baked-in IDs
     }

@@ -214,9 +214,17 @@ export const GraphqlTweetResultSchema = z
   .object({
     __typename: z.string().nullish(),
     rest_id: z.string().nullish(),
+    // Relative to the signed-in account: true when Twitter would offer it a Translate button.
+    is_translatable: z.boolean().nullish(),
+    // A TweetUnavailable result's label, such as "NsfwLoggedOut".
+    reason: z.string().nullish(),
+    // A TweetTombstone result's display text, the only signal of why the tweet is gone.
+    tombstone: z.object({ text: TextHolderSchema.nullish() }).loose().nullish(),
     legacy: z
       .object({
         full_text: z.string().nullish(),
+        // Twitter's detected language: a BCP 47 code, or "und", "zxx" or "qme" for none.
+        lang: z.string().nullish(),
         created_at: z.string().nullish(),
         reply_count: z.number().nullish(),
         retweet_count: z.number().nullish(),

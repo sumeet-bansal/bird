@@ -9,7 +9,18 @@ import {
   filterFullChain,
 } from "../lib/thread-filters.js";
 import { TwitterClient } from "../lib/twitter-client.js";
+import { ReadFailureKind, type TweetReadFailure } from "../lib/tweet-read-failure.js";
 import type { TweetData, TweetWithMeta } from "../lib/twitter-client-types.js";
+
+/** `read --json`'s failure document: one object on stdout, so callers can branch on `kind`. */
+export function readFailureJson(failure: TweetReadFailure): string {
+  const { kind, reason, status, message } = failure;
+  return JSON.stringify(
+    { error: { kind, reason: reason ?? null, status: status ?? null, message } },
+    null,
+    2,
+  );
+}
 
 export function registerReadCommands(program: Command, ctx: CliContext): void {
   program
@@ -32,6 +43,14 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
       }
 
       if (!cookies.authToken || !cookies.ct0) {
+        if (cmdOpts.json || cmdOpts.jsonFull) {
+          console.log(
+            readFailureJson({
+              kind: ReadFailureKind.Auth,
+              message: "Missing required credentials",
+            }),
+          );
+        }
         console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
         process.exit(1);
       }
@@ -48,6 +67,9 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           console.log(formatStatsLine(result.tweet, ctx.getOutput()));
         }
       } else {
+        if ((cmdOpts.json || cmdOpts.jsonFull) && result.failure) {
+          console.log(readFailureJson(result.failure));
+        }
         console.error(`${ctx.p(StatusKind.Err)}Failed to read tweet: ${result.error}`);
         process.exit(1);
       }

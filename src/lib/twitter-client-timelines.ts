@@ -419,6 +419,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
             const pageTweets = parseTweetsFromInstructions(instructions, {
               quoteDepth: this.quoteDepth,
               includeRaw,
+              includeBookmarkedAt: true,
             });
             const pageNextCursor = extractCursorFromInstructions(instructions);
 
@@ -559,6 +560,7 @@ export function withTimelines<TBase extends AbstractConstructor<TwitterClientBas
               const pageTweets = parseTweetsFromInstructions(instructions, {
                 quoteDepth: this.quoteDepth,
                 includeRaw,
+                includeBookmarkedAt: true,
               });
               const pageNextCursor = extractCursorFromInstructions(instructions);
 

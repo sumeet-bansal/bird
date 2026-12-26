@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { mapTweetResult } from "../src/lib/tweet-mapping.js";
+import { ReadFailureKind } from "../src/lib/tweet-read-failure.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import {
   asFetch,
@@ -405,10 +406,12 @@ describe("TwitterClient getTweet", () => {
     const client = new TwitterClient({ cookies: validCookies });
     const result = await client.getTweet("1");
 
+    const error =
+      "TweetDetail: response did not match schema (data.threaded_conversation_with_injections_v2.instructions.0.type: invalid_type (expected string))";
     expect(result).toEqual({
       success: false,
-      error:
-        "TweetDetail: response did not match schema (data.threaded_conversation_with_injections_v2.instructions.0.type: invalid_type (expected string))",
+      error,
+      failure: { kind: ReadFailureKind.Parse, status: 200, message: error },
     });
   });
 });

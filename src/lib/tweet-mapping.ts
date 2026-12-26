@@ -73,6 +73,8 @@ export function mapTweetResult(
     likeCount: result.legacy?.favorite_count ?? undefined,
     conversationId: result.legacy?.conversation_id_str ?? undefined,
     inReplyToStatusId: result.legacy?.in_reply_to_status_id_str ?? undefined,
+    lang: result.legacy?.lang ?? undefined,
+    isTranslatable: result.is_translatable ?? undefined,
     author: {
       username,
       name: name || username,

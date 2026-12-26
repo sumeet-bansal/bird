@@ -40,7 +40,7 @@ bird news --ai-only --with-tweets -n 10        # alias: trending
 bird capture-page likes --user-id 12345678 --count 20 --capture-dir ./captures --request-id task-1
 bird capture-page detail --tweet-id 1234567890123456789 --capture-dir ./captures --request-id task-2
 
-bird query-ids --fresh                         # re-scrape GraphQL query IDs
+bird query-ids --fresh                         # re-scrape GraphQL query IDs; exits 1 when none are found, leaving the cache as it was
 ```
 
 `bird help <command>` and `bird <command> --help` list every flag. The commands:
@@ -65,8 +65,20 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 ## Output
 
 - Default output is human-readable; `--plain` drops emoji and color for stable script output.
-- `--json` prints tweet objects (`id`, `text`, `author {username, name}`, `authorId`, `createdAt`, `replyCount`, `retweetCount`, `likeCount`, `conversationId`, `inReplyToStatusId`, and when present `quotedTweet`, `media`, `article`), user objects, list objects, or news items. Tweet-list commands print a bare array, or `{ tweets, nextCursor }` when `--all`, `--cursor`, or `--max-pages` is set or `user-tweets -n` exceeds 20; `read` prints one tweet object; paginated `following` and `followers` print `{ users, nextCursor }`.
+- `--json` prints tweet objects (`id`, `text`, `author {username, name}`, `authorId`, `createdAt`, `replyCount`, `retweetCount`, `likeCount`, `conversationId`, `inReplyToStatusId`, and when present `lang` (Twitter's detected language: a BCP 47 code, or `und`, `zxx` or `qme` for none), `isTranslatable` (whether Twitter offers the signed-in account a Translate button, so false in the account's own language), `bookmarkedAt` (`bookmarks` only: when the account saved the tweet, ISO 8601, decoded from the timeline entry's sort index; quoted, parent and thread-context tweets don't carry it, and the human-readable output prints it as `Bookmarked:`), `quotedTweet`, `media`, `article`), user objects, list objects, or news items. Tweet-list commands print a bare array, or `{ tweets, nextCursor }` when `--all`, `--cursor`, or `--max-pages` is set or `user-tweets -n` exceeds 20; `read` prints one tweet object; paginated `following` and `followers` print `{ users, nextCursor }`.
 - `--json-full` adds the raw API payload under `_raw` on tweet commands.
+- When `read --json` or `read --json-full` fails, stdout carries one error object, `{ "error": { "kind", "reason", "status", "message" } }` (`reason` and `status` are `null` when absent), stderr keeps the human message, and the exit code is `1`. `not_found` comes only from an explicit verdict; anything ambiguous falls into a retryable kind:
+
+  | `kind` | Meaning | Retry? |
+  | --- | --- | --- |
+  | `not_found` | Twitter says the tweet doesn't exist (`reason` `Deleted` or `Missing`) | No |
+  | `unavailable` | Twitter withholds it from this account without saying it was deleted; `reason` is `Suspended`, `Protected`, `Withheld`, `Tombstone` (any other tombstone), or Twitter's own label (`Unavailable` when it gives none) | No |
+  | `rate_limited` | HTTP 429, error code 88, or a quota pause | Later |
+  | `transient` | 5xx, timeout or network error (`Network`), a stale query ID (`QueryIdNotFound`), a 403 with a non-auth code, other GraphQL errors | Yes |
+  | `parse` | The response had an unexpected shape | Yes |
+  | `auth` | Missing, expired or rejected credentials: 401, an auth error code, or a 403 without a code | Fix credentials |
+
+  A 429, 401 or 404 decides by its status alone. For a 403, a 5xx, or a 200 whose errors left no usable tweet, a GraphQL error code decides: 88 is `rate_limited` and the auth codes (32, 89, 239, 326, 353) are `auth`, and on a 200 those two outrank a tombstone or unavailable result. Other GraphQL errors beside a tombstone leave its verdict standing.
 - `read` returns the full text of Notes and Articles.
 - Paid ads are dropped from parsed timelines.
 - A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses. The same holds for a `news` entry or module item and a `dms` or `dm` message, user, or conversation, whose warning never names its id.
@@ -99,7 +111,7 @@ Settings come from CLI flags, then environment variables (`BIRD_TIMEOUT_MS`, `BI
 
 ## Query IDs and feature flags
 
-X addresses each GraphQL operation by a rotating query ID baked into its web bundles. A baseline map ships in `src/lib/query-ids.json`; at runtime `bird` scrapes the current IDs into `~/.config/bird/query-ids-cache.json` (24-hour TTL; `BIRD_QUERY_IDS_CACHE` moves it). A 404 forces one refresh and a retry, and several operations also rotate through known fallback IDs. When X rejects a request for missing feature flags (error 336), `bird` saves the flags it names as runtime overrides and retries, at most twice.
+X addresses each GraphQL operation by a rotating query ID baked into its web bundles. A baseline map ships in `src/lib/query-ids.json`; at runtime `bird` scrapes the current IDs into `~/.config/bird/query-ids-cache.json` (`BIRD_QUERY_IDS_CACHE` moves it). Discovery reads the logged-in `x.com/home` page, sending the cookie to that page only and following no redirect, then scans its bundles and the lazy chunks its webpack runtime lists; without credentials, or when that page yields no bundles, it falls back to the logged-out pages, which serve a client without most of bird's operations. One 20-second deadline covers every fetch of a run, and a run merges what it found over the cache file, so an ID it missed survives. The cache lives 24 hours: the first read after it goes stale runs one refresh (except in `capture-page`, whose pause gate comes first; it refreshes on a 404), shared across processes by a lock file beside the cache; failed runs back off 1, 6, then 24 hours (`query-ids-cache.refresh-state.json`), each process checks at most once an hour, and `BIRD_QUERY_IDS_AUTO_REFRESH=0` turns this off. An operation missing from the cache reads with the baseline ID. A 404 forces one refresh and a retry, and several operations also rotate through known fallback IDs. When X rejects a request for missing feature flags (error 336), `bird` saves the flags it names as runtime overrides and retries, at most twice.
 
 ## Limits
 

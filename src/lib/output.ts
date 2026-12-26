@@ -16,6 +16,7 @@ export enum StatusKind {
 export enum LabelKind {
   Url = "url",
   Date = "date",
+  Bookmarked = "bookmarked",
   Source = "source",
   Engine = "engine",
   Credentials = "credentials",
@@ -35,6 +36,7 @@ const STATUS: Record<StatusKind, { emoji: string; text: string; plain: string }>
 const LABELS: Record<LabelKind, { emoji: string; text: string; plain: string }> = {
   [LabelKind.Url]: { emoji: "🔗", text: "URL:", plain: "url:" },
   [LabelKind.Date]: { emoji: "📅", text: "Date:", plain: "date:" },
+  [LabelKind.Bookmarked]: { emoji: "🔖", text: "Bookmarked:", plain: "bookmarked:" },
   [LabelKind.Source]: { emoji: "📍", text: "Source:", plain: "source:" },
   [LabelKind.Engine]: { emoji: "⚙️", text: "Engine:", plain: "engine:" },
   [LabelKind.Credentials]: { emoji: "🔑", text: "Credentials:", plain: "credentials:" },

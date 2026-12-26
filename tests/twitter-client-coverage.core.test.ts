@@ -47,9 +47,32 @@ describe("TwitterClient core coverage", () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    [undefined, 1],
+    [false, 0],
+  ])(
+    "autoRefreshQueryIds %p refreshes a stale cache %d times",
+    async (autoRefreshQueryIds, calls) => {
+      const client = new TwitterClient({
+        cookies: validCookies,
+        ...(autoRefreshQueryIds === undefined ? {} : { autoRefreshQueryIds }),
+      });
+      vi.spyOn(runtimeQueryIds, "getSnapshotInfo").mockResolvedValue(null);
+      vi.spyOn(runtimeQueryIds, "getQueryId").mockResolvedValue(null);
+      const staleSpy = vi.spyOn(runtimeQueryIds, "refreshIfStale").mockResolvedValue(undefined);
+      process.env.NODE_ENV = "production";
+
+      await privateClient(client).getTweetDetailQueryIds();
+
+      expect(staleSpy).toHaveBeenCalledTimes(calls);
+    },
+  );
+
   it("refreshQueryIds calls runtime refresh outside test env", async () => {
     const client = new TwitterClient({ cookies: validCookies });
-    const refreshSpy = vi.spyOn(runtimeQueryIds, "refresh").mockResolvedValue(null);
+    const refreshSpy = vi
+      .spyOn(runtimeQueryIds, "refresh")
+      .mockResolvedValue({ info: null, found: [] });
     process.env.NODE_ENV = "production";
 
     const clientPrivate = privateClient(client);

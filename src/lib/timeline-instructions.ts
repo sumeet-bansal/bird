@@ -54,6 +54,37 @@ export function findTweetInInstructions(
   return undefined;
 }
 
+/**
+ * The focal tweet in a TweetDetail timeline: the entry whose result carries the tweet's
+ * `rest_id`, else its `tweet-<id>` slot, which is how a tombstone (no `rest_id`) arrives. A slot
+ * result naming another tweet is dropped. `emptySlot` is true only when the slot holds an explicit
+ * `tweet_results` object with no result, Twitter's answer for a deleted or never-existing tweet.
+ */
+export function findFocalTweet(
+  instructions: TimelineInstruction[] | null | undefined,
+  tweetId: string,
+): { emptySlot: boolean; result: GraphqlTweetResult | undefined } {
+  const entries = decodedEntriesOf(instructions);
+  const byRestId = entries.find(
+    (entry) => entry.content?.itemContent?.tweet_results?.result?.rest_id === tweetId,
+  );
+  if (byRestId) {
+    return {
+      emptySlot: false,
+      result: byRestId.content?.itemContent?.tweet_results?.result ?? undefined,
+    };
+  }
+  const slot = entries.find((entry) => entry.entryId === `tweet-${tweetId}`);
+  const tweetResults = slot?.content?.itemContent?.tweet_results;
+  const result = tweetResults?.result ?? undefined;
+  return {
+    // Only `tweet_results: {}` is the verdict; any other shape without a result is unknown.
+    emptySlot:
+      tweetResults !== null && tweetResults !== undefined && Object.keys(tweetResults).length === 0,
+    result: result?.rest_id && result.rest_id !== tweetId ? undefined : result,
+  };
+}
+
 function collectTweetResultsFromEntry(entry: TimelineEntry): GraphqlTweetResult[] {
   const content = entry.content;
   return [
@@ -70,6 +101,40 @@ function collectTweetResultsFromEntry(entry: TimelineEntry): GraphqlTweetResult[
 export interface ParseTweetsOptions {
   quoteDepth: number;
   includeRaw?: boolean;
+  /** Bookmarks timelines only: stamp each entry's own tweet with the save time in its `sortIndex`. */
+  includeBookmarkedAt?: boolean;
+}
+
+const NUMERIC_SORT_INDEX = /^\d+$/;
+
+/**
+ * A Bookmarks timeline entry's `sortIndex` carries the save time in its high bits:
+ * `sortIndex >> 20` is Unix epoch milliseconds. It is not a snowflake (`>> 22` lands years
+ * early), and Likes entries don't encode a time this way.
+ */
+export function decodeBookmarkSortIndex(sortIndex: string | null | undefined): string | undefined {
+  if (!sortIndex || !NUMERIC_SORT_INDEX.test(sortIndex)) {
+    return undefined;
+  }
+  const date = new Date(Number(BigInt(sortIndex) >> 20n));
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
+/**
+ * Gives every copy of a tweet the save time any copy carries, the first one found. A bookmark can
+ * reappear undated as another bookmark's thread or parent context; deduping must not drop the
+ * dated copy's time.
+ */
+export function carryBookmarkedAt<T extends TweetData>(tweets: T[]): T[] {
+  const savedAt = new Map(
+    tweets
+      .toReversed()
+      .flatMap((tweet) => (tweet.bookmarkedAt ? [[tweet.id, tweet.bookmarkedAt] as const] : [])),
+  );
+  return tweets.map((tweet) => {
+    const bookmarkedAt = savedAt.get(tweet.id);
+    return bookmarkedAt && tweet.bookmarkedAt !== bookmarkedAt ? { ...tweet, bookmarkedAt } : tweet;
+  });
 }
 
 export function parseTweetsFromInstructions(
@@ -80,17 +145,28 @@ export function parseTweetsFromInstructions(
     typeof quoteDepthOrOptions === "number"
       ? { quoteDepth: quoteDepthOrOptions }
       : quoteDepthOrOptions;
-  const { quoteDepth, includeRaw = false } = options;
+  const { quoteDepth, includeRaw = false, includeBookmarkedAt = false } = options;
 
   const tweets = decodedEntriesOf(instructions)
     // Paid ads; nothing downstream can tell them from organic tweets once parsed.
     .filter((entry) => !entry.entryId?.startsWith("promoted-"))
-    .flatMap((entry) => collectTweetResultsFromEntry(entry))
-    .flatMap((result) => {
-      const mapped = mapTweetResult(result, { quoteDepth, includeRaw });
-      return mapped ? [mapped] : [];
+    .flatMap((entry) => {
+      const bookmarkedAt = includeBookmarkedAt
+        ? decodeBookmarkSortIndex(entry.sortIndex)
+        : undefined;
+      // The save time belongs to the entry's own tweet, never to tweets nested in a module.
+      const ownResult =
+        entry.content?.itemContent?.tweet_results?.result ??
+        entry.content?.item?.itemContent?.tweet_results?.result;
+      return collectTweetResultsFromEntry(entry).flatMap((result) => {
+        const mapped = mapTweetResult(result, { quoteDepth, includeRaw });
+        if (!mapped) {
+          return [];
+        }
+        return [bookmarkedAt && result === ownResult ? { ...mapped, bookmarkedAt } : mapped];
+      });
     });
-  return uniqBy(tweets, (tweet) => tweet.id);
+  return uniqBy(carryBookmarkedAt(tweets), (tweet) => tweet.id);
 }
 
 export function extractCursorFromInstructions(

@@ -6,6 +6,7 @@ import {
 } from "./capture-page-requests.js";
 import { DecodeError, decodeResponse, decodeValue } from "./decode.js";
 import {
+  type GraphqlError,
   GraphqlErrorsEnvelopeSchema,
   GraphqlTweetResultSchema,
   TimelineInstructionSchema,
@@ -14,9 +15,18 @@ import { paginateCursor } from "./paginate-cursor.js";
 import { sortByCreatedAt } from "./thread-filters.js";
 import {
   extractCursorFromInstructions,
+  findFocalTweet,
   findTweetInInstructions,
   parseTweetsFromInstructions,
 } from "./timeline-instructions.js";
+import {
+  classifyGraphqlErrors,
+  classifyMissingTweet,
+  classifyPageFailure,
+  ReadFailureKind,
+  responseMentionsTweet,
+  type TweetReadFailure,
+} from "./tweet-read-failure.js";
 import { mapTweetResult } from "./tweet-mapping.js";
 import { extractArticleText, firstText } from "./tweet-text.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
@@ -238,7 +248,16 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
     private async fetchTweetDetail(
       tweetId: string,
       cursor?: string,
-    ): Promise<{ success: true; data: TweetDetailData } | { success: false; error: string }> {
+    ): Promise<
+      | {
+          success: true;
+          data: TweetDetailData;
+          envelope: unknown;
+          errors: GraphqlError[];
+          status: number;
+        }
+      | { success: false; error: string; failure: TweetReadFailure }
+    > {
       const page = await this.captureTweetDetailPage({
         requestId: `normalized-tweet-detail-${tweetId}`,
         tweetId,
@@ -246,14 +265,24 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       });
       // An "ok" page always carries the response it was read from.
       if (!isOkOutcome(page.outcome) || page.response === undefined) {
-        return { success: false, error: page.error ?? "Unknown error fetching tweet detail" };
+        const failure = classifyPageFailure(page);
+        return { success: false, error: failure.message, failure };
       }
-      if (page.envelope === undefined && page.response.status === 200) {
-        return { success: false, error: "Invalid JSON" };
+      const status = page.response.status;
+      if (page.envelope === undefined && status === 200) {
+        const error = "Invalid JSON";
+        return {
+          success: false,
+          error,
+          failure: { kind: ReadFailureKind.Parse, status, message: error },
+        };
       }
       const decoded = decodeTweetDetailEnvelope(page.envelope);
       if (!decoded.success) {
-        return decoded;
+        return {
+          ...decoded,
+          failure: { kind: ReadFailureKind.Parse, status, message: decoded.error },
+        };
       }
       const envelope = decoded.envelope;
       const data = envelope.data ?? {};
@@ -262,9 +291,16 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
         data.threaded_conversation_with_injections_v2?.instructions?.length,
       );
       if (envelope.errors && envelope.errors.length > 0 && !hasUsableData) {
-        return { success: false, error: envelope.errors.map((entry) => entry.message).join(", ") };
+        const failure = classifyGraphqlErrors(envelope.errors, status);
+        return { success: false, error: failure.message, failure };
       }
-      return { success: true, data };
+      return {
+        success: true,
+        data,
+        envelope: page.envelope,
+        errors: envelope.errors ?? [],
+        status,
+      };
     }
 
     /**
@@ -277,12 +313,19 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
         return response;
       }
 
-      const tweetResult =
-        response.data.tweetResult?.result ??
-        findTweetInInstructions(
-          response.data.threaded_conversation_with_injections_v2?.instructions,
-          tweetId,
-        );
+      const focal = findFocalTweet(
+        response.data.threaded_conversation_with_injections_v2?.instructions,
+        tweetId,
+      );
+      // A result carrying the tweet's id wins; one without an id (a tombstone) comes next; a direct
+      // result naming another tweet is ignored, as `findFocalTweet` ignores one in a slot.
+      const direct = response.data.tweetResult?.result ?? undefined;
+      const tweetResult = [
+        direct?.rest_id === tweetId ? direct : undefined,
+        focal.result?.rest_id === tweetId ? focal.result : undefined,
+        direct && !direct.rest_id ? direct : undefined,
+        focal.result,
+      ].find((candidate) => candidate !== undefined);
 
       const mapped = mapTweetResult(tweetResult, { quoteDepth: this.quoteDepth, includeRaw });
       if (mapped) {
@@ -306,7 +349,15 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
         }
         return { success: true, tweet: mapped };
       }
-      return { success: false, error: "Tweet not found in response" };
+      const failure = classifyMissingTweet({
+        result: tweetResult,
+        emptySlot: focal.emptySlot,
+        mentionedElsewhere:
+          tweetResult === undefined && responseMentionsTweet(response.envelope, tweetId),
+        errors: response.errors,
+        status: response.status,
+      });
+      return { success: false, error: failure.message, failure };
     }
 
     /**

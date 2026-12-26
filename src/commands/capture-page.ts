@@ -288,7 +288,13 @@ export function registerCapturePageCommand(program: Command, ctx: CliContext): v
         gate.observeResponse(response);
       };
 
-      const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
+      // The pause gate runs first; a stale cache waits for the 404 refresh inside the attempts.
+      const client = new TwitterClient({
+        cookies,
+        timeoutMs,
+        quoteDepth,
+        autoRefreshQueryIds: false,
+      });
       const pageCount = count.ok ? count.value : 20;
       const capture = (): Promise<PageResult> => {
         switch (operation) {

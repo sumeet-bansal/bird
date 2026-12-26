@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { parsePaginationFlags } from "../cli/pagination.js";
 import type { CliContext } from "../cli/shared.js";
 import { extractBookmarkFolderId } from "../lib/extract-bookmark-folder-id.js";
+import { carryBookmarkedAt } from "../lib/timeline-instructions.js";
 import { StatusKind } from "../lib/output.js";
 import {
   addThreadMetadata,
@@ -196,7 +197,12 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
             await Bun.sleep(delayBetweenExpansionsMs);
           }
           const threadTweets = fetchesThread ? await fetchThread(bookmark) : null;
-          const outputTweets = expandBookmark(bookmark, isRoot, threadTweets);
+          // Thread fetches parse without save times; put this bookmark's back on its own copy only.
+          const outputTweets = expandBookmark(bookmark, isRoot, threadTweets).map((tweet) =>
+            tweet.id === bookmark.id && bookmark.bookmarkedAt
+              ? { ...tweet, bookmarkedAt: bookmark.bookmarkedAt }
+              : tweet,
+          );
 
           if (includeParent && bookmark.inReplyToStatusId) {
             const alreadyIncluded = outputTweets.some(
@@ -231,9 +237,10 @@ export function registerBookmarksCommand(program: Command, ctx: CliContext): voi
             )
           : expandedResults;
 
-        // Each id keeps the position of its first occurrence and the value of its last.
+        // Each id keeps the position of its first occurrence and the value of its last, with the
+        // save time of whichever copy carries one.
         const dedupedTweets = Array.from(
-          new Map(finalResults.map((tweet) => [tweet.id, tweet])).values(),
+          new Map(carryBookmarkedAt(finalResults).map((tweet) => [tweet.id, tweet])).values(),
         );
         const uniqueTweets = useChronologicalSort ? sortByCreatedAt(dedupedTweets) : dedupedTweets;
 

@@ -1,5 +1,6 @@
 import type { TwitterCookies } from "./cookies.js";
 import type { GraphqlTweetResult } from "./graphql-schemas.js";
+import type { TweetReadFailure } from "./tweet-read-failure.js";
 
 export type { GraphqlMediaEntity, GraphqlTweetResult } from "./graphql-schemas.js";
 
@@ -65,6 +66,13 @@ export interface TweetData {
   likeCount?: number;
   conversationId?: string;
   inReplyToStatusId?: string;
+  // Twitter's detected language: a BCP 47 code such as "en", or "und", "zxx" or "qme" for none.
+  lang?: string;
+  // Whether Twitter offers the signed-in account a Translate button; false in its own language.
+  isTranslatable?: boolean;
+  // When the signed-in account bookmarked it (ISO 8601); only the bookmarks timelines set it,
+  // and never on quoted, parent or thread-context tweets.
+  bookmarkedAt?: string;
   // Optional quoted tweet; depth controlled by quoteDepth (default: 1).
   quotedTweet?: TweetData;
   // Media attachments (photos, videos, GIFs)
@@ -89,6 +97,8 @@ export interface GetTweetResult {
   success: boolean;
   tweet?: TweetData;
   error?: string;
+  /** Why the read failed, for machine consumers; set on every failure of `getTweet`. */
+  failure?: TweetReadFailure;
 }
 
 export type SearchResult =
@@ -165,6 +175,11 @@ export interface TwitterClientOptions {
   timeoutMs?: number;
   // Max depth for quoted tweets (0 disables). Defaults to 1.
   quoteDepth?: number;
+  /**
+   * Refresh a stale query-ID cache on the first read (default true). `capture-page` turns it off:
+   * its reads resolve IDs before the pause gate, which must stay the first thing a run does.
+   */
+  autoRefreshQueryIds?: boolean;
 }
 
 export interface TwitterList {

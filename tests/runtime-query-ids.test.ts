@@ -49,7 +49,7 @@ describe("runtime-query-ids", () => {
       ttlMs: 1000,
       fetchImpl: asFetch(fetchMock),
     });
-    const info = await store.refresh(
+    const { info, found } = await store.refresh(
       [
         "CreateTweet",
         "CreateRetweet",
@@ -64,6 +64,14 @@ describe("runtime-query-ids", () => {
     expect(info?.snapshot.ids["CreateTweet"]).toBe("AAA");
     expect(info?.snapshot.ids["TweetDetail"]).toBe("DDD");
     expect(info?.cachePath).toBe(cachePath);
+    expect(found).toEqual([
+      "CreateTweet",
+      "CreateRetweet",
+      "FavoriteTweet",
+      "TweetDetail",
+      "SearchTimeline",
+      "UserArticlesTweets",
+    ]);
 
     const raw = await readFile(cachePath, "utf8");
     const parsed = JSON.parse(raw) as { ids?: Record<string, string> };
@@ -86,7 +94,7 @@ describe("runtime-query-ids", () => {
 
     const fetchMock = vi.fn();
     const store = createRuntimeQueryIdStore({ fetchImpl: asFetch(fetchMock) });
-    const info = await store.refresh(["CreateTweet"]);
+    const { info } = await store.refresh(["CreateTweet"]);
 
     expect(store.cachePath).toBe(cachePath);
     expect(info?.snapshot.ids["CreateTweet"]).toBe("AAA");
@@ -128,7 +136,7 @@ describe("runtime-query-ids", () => {
       fetchImpl: asFetch(fetchMock),
     });
 
-    const info = await store.refresh(["CreateTweet"]);
+    const { info } = await store.refresh(["CreateTweet"]);
     expect(info?.snapshot.ids["CreateTweet"]).toBe("AAA");
   });
 

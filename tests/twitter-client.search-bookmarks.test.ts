@@ -704,6 +704,56 @@ describe("TwitterClient bookmarks", () => {
     expect(parsedFeatures.graphql_timeline_v2_bookmark_timeline).toBe(true);
   });
 
+  it("decodes each bookmark's save time on the bookmarks and folder timelines", async () => {
+    const saved = "2026-11-02T10:00:00.000Z";
+    const sortIndex = ((BigInt(Date.parse(saved)) << 20n) + 7n).toString();
+    const instructions = [
+      {
+        entries: [
+          {
+            entryId: "tweet-1",
+            sortIndex,
+            content: {
+              itemContent: {
+                tweet_results: {
+                  result: {
+                    rest_id: "1",
+                    legacy: { full_text: "saved", conversation_id_str: "1" },
+                    core: {
+                      user_results: {
+                        result: { rest_id: "u1", legacy: { screen_name: "a", name: "A" } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    ];
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: { bookmark_timeline_v2: { timeline: { instructions } } } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: { bookmark_collection_timeline: { timeline: { instructions } } },
+        }),
+      });
+
+    const client = new TwitterClient({ cookies: validCookies });
+    const bookmarks = await client.getBookmarks(1);
+    const folder = await client.getBookmarkFolderTimeline("123", 1);
+
+    expect(bookmarks.tweets?.[0]?.bookmarkedAt).toBe(saved);
+    expect(folder.tweets?.[0]?.bookmarkedAt).toBe(saved);
+  });
+
   it("paginates bookmarks when fetching all", async () => {
     mockFetch
       .mockResolvedValueOnce({

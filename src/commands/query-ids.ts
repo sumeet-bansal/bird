@@ -17,6 +17,16 @@ function countFeatureOverrides(overrides: FeatureOverrides): number {
   );
 }
 
+/** The signed-in account's cookies for discovery, or undefined when none resolve. */
+async function resolveCookieHeader(program: Command, ctx: CliContext): Promise<string | undefined> {
+  try {
+    const { cookies } = await ctx.resolveCredentialsFromOptions(program.opts());
+    return cookies.cookieHeader ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function registerQueryIdsCommand(program: Command, ctx: CliContext): void {
   program
     .command("query-ids")
@@ -28,7 +38,31 @@ export function registerQueryIdsCommand(program: Command, ctx: CliContext): void
 
       if (cmdOpts.fresh) {
         console.error(`${ctx.p(StatusKind.Info)}Refreshing GraphQL query IDs…`);
-        await runtimeQueryIds.refresh(operations, { force: true });
+        const cookieHeader = await resolveCookieHeader(program, ctx);
+        if (!cookieHeader) {
+          console.error(
+            `${ctx.p(StatusKind.Warn)}No credentials; trying the logged-out pages only.`,
+          );
+        }
+        try {
+          const { found } = await runtimeQueryIds.refresh(operations, {
+            force: true,
+            ...(cookieHeader ? { cookieHeader } : {}),
+          });
+          console.error(
+            `${ctx.p(StatusKind.Info)}Found ${found.length}/${operations.length} operations.`,
+          );
+          if (found.length === 0) {
+            console.error(`${ctx.p(StatusKind.Warn)}No query IDs found; the cache is unchanged.`);
+            process.exitCode = 1;
+          }
+        } catch (error) {
+          console.error(
+            `${ctx.p(StatusKind.Err)}Query ID refresh failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+          console.error(`${ctx.p(StatusKind.Warn)}The cache is unchanged.`);
+          process.exitCode = 1;
+        }
         console.error(`${ctx.p(StatusKind.Info)}Refreshing feature overrides…`);
         await refreshFeatureOverridesCache();
       }

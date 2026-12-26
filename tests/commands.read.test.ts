@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "bun:test";
 import { Command } from "commander";
 import { registerReadCommands } from "../src/commands/read.js";
+import { ReadFailureKind } from "../src/lib/tweet-read-failure.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import type { TweetData } from "../src/lib/twitter-client-types.js";
 import { cliContext } from "./cli-fixtures.js";
@@ -343,5 +344,89 @@ describe("thread command filter flags", () => {
       spy.mockRestore();
       errorSpy.mockRestore();
     }
+  });
+});
+
+describe("read command failures under --json", () => {
+  const context = (authToken: string | null) =>
+    cliContext({
+      resolveTimeoutFromOptions: () => undefined,
+      resolveQuoteDepthFromOptions: () => 1,
+      extractTweetId: (input: string) => input,
+      resolveCredentialsFromOptions: async () => ({
+        cookies: { authToken, ct0: "ct0", cookieHeader: "auth=x; ct0=ct0", source: null },
+        warnings: [],
+      }),
+      p: () => "",
+    });
+
+  async function run(
+    authToken: string | null,
+    flag?: string,
+  ): Promise<{ stdout: string; stderr: string; exit: string }> {
+    const program = new Command();
+    registerReadCommands(program, context(authToken));
+    vi.spyOn(process, "exit").mockImplementation((code?: number) => {
+      throw new Error(`exit ${code}`);
+    });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const exit = await program
+        .parseAsync(["node", "bird", "read", "123", ...(flag ? [flag] : [])])
+        .then(
+          () => "none",
+          (error: unknown) => (error instanceof Error ? error.message : String(error)),
+        );
+      return {
+        stdout: logSpy.mock.calls.flat().join("\n"),
+        stderr: errorSpy.mock.calls.flat().join("\n"),
+        exit,
+      };
+    } finally {
+      vi.restoreAllMocks();
+    }
+  }
+
+  it.each(["--json", "--json-full"])(
+    "prints the failure object on stdout with %s",
+    async (flag) => {
+      vi.spyOn(TwitterClient.prototype, "getTweet").mockResolvedValue({
+        success: false,
+        error: "This Post was deleted by the Post author.",
+        failure: {
+          kind: ReadFailureKind.NotFound,
+          reason: "Deleted",
+          status: 200,
+          message: "This Post was deleted by the Post author.",
+        },
+      });
+      const { stdout, stderr, exit } = await run("auth", flag);
+      expect(JSON.parse(stdout)).toEqual({
+        error: {
+          kind: "not_found",
+          reason: "Deleted",
+          status: 200,
+          message: "This Post was deleted by the Post author.",
+        },
+      });
+      expect(stderr).toContain("Failed to read tweet");
+      expect(exit).toBe("exit 1");
+    },
+  );
+
+  it("prints an auth failure when credentials are missing", async () => {
+    const { stdout, exit } = await run(null, "--json");
+    expect(JSON.parse(stdout)).toEqual({
+      error: { kind: "auth", reason: null, status: null, message: "Missing required credentials" },
+    });
+    expect(exit).toBe("exit 1");
+  });
+
+  it("keeps stdout empty on failure without --json", async () => {
+    const { stdout, stderr, exit } = await run(null);
+    expect(stderr).toContain("Missing required credentials");
+    expect(stdout).toBe("");
+    expect(exit).toBe("exit 1");
   });
 });
