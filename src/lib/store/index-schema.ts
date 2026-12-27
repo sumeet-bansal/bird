@@ -6,7 +6,7 @@ import path from "node:path";
  * `INDEX_SCHEMA_VERSION` with any change a reader could notice.
  */
 
-export const INDEX_SCHEMA_VERSION = 1;
+export const INDEX_SCHEMA_VERSION = 2;
 
 export function indexFileOf(storeDir: string): string {
   return path.join(storeDir, "index.sqlite");
@@ -46,7 +46,8 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 
 CREATE TABLE responses (
   name TEXT PRIMARY KEY,
-  archived_at TEXT NOT NULL,
+  -- Null for a file that could not be read as a response record.
+  archived_at TEXT,
   kind TEXT,
   status INTEGER,
   subject TEXT,

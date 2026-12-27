@@ -83,9 +83,14 @@ export interface UserSpec {
   bio?: string;
   following?: boolean;
   followedBy?: boolean;
+  /** Shown by id alone, with no name, handle or other field. */
+  bare?: boolean;
 }
 
 function userResult(user: UserSpec): Record<string, unknown> {
+  if (user.bare) {
+    return { __typename: "User", rest_id: user.id, legacy: {} };
+  }
   return {
     __typename: "User",
     rest_id: user.id,
@@ -273,12 +278,16 @@ export function followersPage(at: string, users: readonly UserSpec[], id?: strin
     at,
     url: "https://x.com/i/api/1.1/followers/list.json?user_id=7000&count=100",
     body: {
-      users: users.map((user) => ({
-        id_str: user.id,
-        screen_name: user.handle ?? `user${user.id}`,
-        name: user.name ?? `User ${user.id}`,
-        description: user.bio ?? `invented bio ${user.id}`,
-      })),
+      users: users.map((user) =>
+        user.bare
+          ? { id_str: user.id }
+          : {
+              id_str: user.id,
+              screen_name: user.handle ?? `user${user.id}`,
+              name: user.name ?? `User ${user.id}`,
+              description: user.bio ?? `invented bio ${user.id}`,
+            },
+      ),
       next_cursor_str: "0",
     },
     ...(id ? { id } : {}),

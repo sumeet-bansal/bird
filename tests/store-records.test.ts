@@ -66,8 +66,10 @@ describe("readableText", () => {
 describe("isEntityId", () => {
   it.each([
     ["101", true],
-    ["18446744073709551615", true],
-    ["184467440737095516150", false],
+    ["9223372036854775807", true],
+    // Past a signed 64-bit integer, which is what the index stores a tweet id's search row under.
+    ["9223372036854775808", false],
+    ["18446744073709551615", false],
     ["", false],
     ["10a", false],
     [null, false],

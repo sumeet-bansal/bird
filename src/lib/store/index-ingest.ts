@@ -119,7 +119,10 @@ export class IndexIngest {
   readonly changedTweets = new Set<string>();
   readonly changedUsers = new Set<string>();
   responsesRead = 0;
-  problems = 0;
+  /** The responses read in this run that yielded nothing, each with why. */
+  readonly problems: { name: string; problem: ResponseProblem }[] = [];
+  /** Sightings of a user that carried an id and no field, which give no row. */
+  bareUsers = 0;
 
   constructor(private readonly db: Database) {
     const rows: unknown[] = db.prepare("SELECT name, archived_at, subject FROM responses").all();
@@ -163,7 +166,7 @@ export class IndexIngest {
       problem: ResponseProblem.Unreadable,
     });
     this.responsesRead += 1;
-    this.problems += 1;
+    this.problems.push({ name, problem: ResponseProblem.Unreadable });
   }
 
   /** A response whose request is not one the index reads, kept so it is not read again. */
@@ -194,7 +197,9 @@ export class IndexIngest {
       problem: facts.problem ?? null,
     });
     this.responsesRead += 1;
-    this.problems += facts.problem === undefined ? 0 : 1;
+    if (facts.problem !== undefined) {
+      this.problems.push({ name, problem: facts.problem });
+    }
 
     for (const tweet of facts.sightings.tweets) {
       const seen = sightingState(facts.route, tweet.fields, name, archivedAt);
@@ -213,6 +218,11 @@ export class IndexIngest {
       }
     }
     for (const user of facts.sightings.users) {
+      // A user shown by id alone, as a follow page can list one, has nothing to put in a row.
+      if (Object.keys(user.fields).length === 0) {
+        this.bareUsers += 1;
+        continue;
+      }
       const seen = sightingState(facts.route, user.fields, name, archivedAt);
       const current = batch.users.get(user.id);
       batch.users.set(

@@ -17,7 +17,11 @@ import { searchDependents, writeFollows, writeSaves, writeSearchRows } from "./i
 import { IndexIngest } from "./index-ingest.js";
 import { INDEX_DDL, INDEX_SCHEMA_VERSION, indexFileOf, MetaKey } from "./index-schema.js";
 import { ledgerDigest } from "./ledger-read.js";
-import { factsOfResponse, INDEXED_NAME_OPERATIONS } from "./response-facts.js";
+import {
+  factsOfResponse,
+  INDEXED_NAME_OPERATIONS,
+  type ResponseProblem,
+} from "./response-facts.js";
 
 /**
  * Builds `<store>/index.sqlite` from the response archive and the collections ledger. A build
@@ -43,6 +47,10 @@ export interface IndexBuildResult {
   responsesRead: number;
   /** Of those, the ones that were unreadable or did not match their operation's schema. */
   problems: number;
+  /** Those responses by name, each with why it yielded nothing. */
+  problemResponses: { name: string; problem: ResponseProblem }[];
+  /** Sightings of a user that carried an id and no field; they give no row. */
+  bareUsers: number;
   tweets: number;
   users: number;
   saves: number;
@@ -207,7 +215,15 @@ function build(storeDir: string, update: boolean, options: IndexBuildOptions): I
       db.close();
       open = false;
       rmSync(staging, { force: true });
-      return { changed: false, rebuilt: false, responsesRead: 0, problems: 0, ...counts };
+      return {
+        changed: false,
+        rebuilt: false,
+        responsesRead: 0,
+        problems: 0,
+        problemResponses: [],
+        bareUsers: 0,
+        ...counts,
+      };
     }
 
     ingestResponses(ingest, archiveDir, unread);
@@ -222,7 +238,9 @@ function build(storeDir: string, update: boolean, options: IndexBuildOptions): I
       changed: true,
       rebuilt,
       responsesRead: ingest.responsesRead,
-      problems: ingest.problems,
+      problems: ingest.problems.length,
+      problemResponses: ingest.problems,
+      bareUsers: ingest.bareUsers,
       ...countsOf(db),
     };
     db.close();

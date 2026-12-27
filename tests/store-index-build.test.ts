@@ -449,6 +449,8 @@ describe("the derived tables", () => {
       rebuilt: true,
       responsesRead: 13,
       problems: 0,
+      problemResponses: [],
+      bareUsers: 0,
       tweets: 9,
       users: 7,
       saves: 6,
@@ -679,11 +681,87 @@ describe("updating the index", () => {
     archive(store, { ...likesPage(T2, []), body: { data: { user: "not an object" } } });
     archive(store, { ...likesPage(T3, []), body: "<html>not json</html>" });
 
-    expect(updateIndex(store, options)).toMatchObject({ responsesRead: 3, problems: 2 });
+    const shape = archive(store, {
+      ...likesPage(T2, []),
+      body: { data: { user: 7 } },
+      id: "00000001",
+    });
+    const dir = path.join(store, "archive", "2026/12/22");
+    writeFileSync(path.join(dir, "damaged-Likes-00000002.json.gz"), "not gzip");
+
+    expect(updateIndex(store, options)).toMatchObject({
+      responsesRead: 5,
+      problems: 4,
+      problemResponses: [
+        { name: nameOf(likesPage(T2, [])), problem: "shape" },
+        { name: shape, problem: "shape" },
+        { name: nameOf(likesPage(T3, [])), problem: "not-json" },
+        { name: "2026/12/22/damaged-Likes-00000002", problem: "unreadable" },
+      ],
+      tweets: 2,
+    });
     expect(
       rowsOf(store, "SELECT problem FROM responses WHERE problem IS NOT NULL ORDER BY problem"),
-    ).toEqual([{ problem: "not-json" }, { problem: "shape" }]);
+    ).toEqual([
+      { problem: "not-json" },
+      { problem: "shape" },
+      { problem: "shape" },
+      { problem: "unreadable" },
+    ]);
     expect(updateIndex(store, options)).toMatchObject({ changed: false, responsesRead: 0 });
+  });
+});
+
+describe("records that carry too little", () => {
+  it("indexes no row for a user shown by id alone, and keeps the user in the follow lists", () => {
+    const following = followingPage(T1, [{ id: "9001" }, { id: "9002", bare: true }]);
+    const followers = followersPage(T1, [{ id: "9003", bare: true }, { id: "9001" }]);
+    const store = storeWith([following, followers]);
+    appendLedger(store, "follows.walks.jsonl", [
+      {
+        id: "follows-1",
+        kind: "full",
+        pages: [nameOf(following), nameOf(followers)],
+        ended: "both lists read to the end",
+      },
+    ]);
+
+    const result = rebuildIndex(store, options);
+
+    expect(result).toMatchObject({ problems: 0, bareUsers: 2, users: 1 });
+    expect(rowsOf(store, "SELECT id FROM users")).toEqual([{ id: "9001" }]);
+    expect(rowsOf(store, "SELECT * FROM follows ORDER BY user_id")).toEqual([
+      { user_id: "9001", following: 1, follower: 1 },
+      { user_id: "9002", following: 1, follower: 0 },
+      { user_id: "9003", following: 0, follower: 1 },
+    ]);
+  });
+
+  it("leaves a user's row as it was when a later response shows the id alone", () => {
+    const store = storeWith([
+      followingPage(T1, [{ id: "9001", handle: "invented" }]),
+      followingPage(T2, [{ id: "9001", bare: true }]),
+    ]);
+
+    expect(updateIndex(store, options)).toMatchObject({ bareUsers: 1, users: 1 });
+    expect(rowsOf(store, "SELECT screen_name, last_seen_at FROM users")).toEqual([
+      { screen_name: "invented", last_seen_at: T1 },
+    ]);
+  });
+
+  it("indexes nothing under an id too large for a tweet or user", () => {
+    const tooLarge = "99999999999999999999";
+    const store = storeWith([
+      likesPage(T1, [
+        tweetEntry(tooLarge, tweetResult({ id: tooLarge })),
+        tweetEntry("101", tweetResult({ id: "101", quotedId: tooLarge, author: { id: tooLarge } })),
+      ]),
+    ]);
+
+    expect(rebuildIndex(store, options)).toMatchObject({ problems: 0, tweets: 1, users: 0 });
+    expect(rowsOf(store, "SELECT id, author_id, quoted_id FROM tweets")).toEqual([
+      { id: "101", author_id: null, quoted_id: null },
+    ]);
   });
 });
 

@@ -129,9 +129,12 @@ export interface Sightings {
   tombstones: TombstoneSighting[];
 }
 
-/** A tweet or user id as it may go into the index: digits, no longer than a 64-bit id. */
+/** The largest id the index holds: a tweet id is also its search row's signed 64-bit rowid. */
+const LARGEST_ID = 9223372036854775807n;
+
+/** A tweet or user id as it may go into the index: digits, within a signed 64-bit integer. */
 export function isEntityId(value: string | null | undefined): value is string {
-  return typeof value === "string" && /^\d{1,20}$/.test(value);
+  return typeof value === "string" && /^\d{1,19}$/.test(value) && BigInt(value) <= LARGEST_ID;
 }
 
 const TWITTER_EPOCH_MS = 1288834974657n;
