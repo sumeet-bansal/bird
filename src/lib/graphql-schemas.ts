@@ -26,13 +26,18 @@ const MediaSizeSchema = z
   .object({ w: z.number().nullish(), h: z.number().nullish(), resize: z.string().nullish() })
   .loose();
 
-const GraphqlMediaEntitySchema = z
+export const GraphqlMediaEntitySchema = z
   .object({
     id_str: z.string().nullish(),
     media_url_https: z.string().nullish(),
     type: z.enum(["photo", "video", "animated_gif"]).nullish(),
     url: z.string().nullish(),
     expanded_url: z.string().nullish(),
+    ext_alt_text: z.string().nullish(),
+    original_info: z
+      .object({ width: z.number().nullish(), height: z.number().nullish() })
+      .loose()
+      .nullish(),
     sizes: z
       .object({
         thumb: MediaSizeSchema.nullish(),
@@ -63,7 +68,50 @@ const GraphqlMediaEntitySchema = z
   .loose();
 export type GraphqlMediaEntity = z.output<typeof GraphqlMediaEntitySchema>;
 
-const MediaListSchema = z.object({ media: z.array(GraphqlMediaEntitySchema).nullish() }).loose();
+/** A link in a tweet's text: the t.co short form, where it leads, and how Twitter displays it. */
+const UrlEntitySchema = z
+  .object({
+    url: z.string().nullish(),
+    expanded_url: z.string().nullish(),
+    display_url: z.string().nullish(),
+  })
+  .loose();
+export type GraphqlUrlEntity = z.output<typeof UrlEntitySchema>;
+
+const UrlListSchema = z.object({ urls: z.array(UrlEntitySchema).nullish() }).loose();
+
+const MediaListSchema = UrlListSchema.extend({
+  media: z.array(GraphqlMediaEntitySchema).nullish(),
+});
+
+/** A link card: its kind (`name`), its own URL, and its fields as key and value pairs. */
+const CardSchema = z
+  .object({
+    legacy: z
+      .object({
+        name: z.string().nullish(),
+        url: z.string().nullish(),
+        binding_values: z
+          .array(
+            z
+              .object({
+                key: z.string().nullish(),
+                value: z
+                  .object({
+                    string_value: z.string().nullish(),
+                    image_value: z.object({ url: z.string().nullish() }).loose().nullish(),
+                  })
+                  .loose()
+                  .nullish(),
+              })
+              .loose(),
+          )
+          .nullish(),
+      })
+      .loose()
+      .nullish(),
+  })
+  .loose();
 
 export const GraphqlUserResultSchema = z
   .object({
@@ -87,6 +135,10 @@ export const GraphqlUserResultSchema = z
         url: z.string().nullish(),
         profile_image_url_https: z.string().nullish(),
         created_at: z.string().nullish(),
+        verified: z.boolean().nullish(),
+        // Relative to the signed-in account, like `relationship_perspectives` below.
+        following: z.boolean().nullish(),
+        followed_by: z.boolean().nullish(),
         entities: z
           .object({
             url: z
@@ -111,8 +163,14 @@ export const GraphqlUserResultSchema = z
       .nullish(),
     avatar: z.object({ image_url: z.string().nullish() }).loose().nullish(),
     location: z.object({ location: z.string().nullish() }).loose().nullish(),
+    profile_bio: z.object({ description: z.string().nullish() }).loose().nullish(),
+    relationship_perspectives: z
+      .object({ following: z.boolean().nullish(), followed_by: z.boolean().nullish() })
+      .loose()
+      .nullish(),
   })
   .loose();
+export type GraphqlUserResult = z.output<typeof GraphqlUserResultSchema>;
 
 const ContentStateEntityValueSchema = z
   .object({
@@ -208,6 +266,12 @@ const ArticleBodyFields = {
     .loose()
     .nullish(),
   sections: z.array(z.object({ items: z.array(ArticleItemSchema).nullish() }).loose()).nullish(),
+  cover_media: z
+    .object({
+      media_info: z.object({ original_img_url: z.string().nullish() }).loose().nullish(),
+    })
+    .loose()
+    .nullish(),
 };
 
 export const GraphqlTweetResultSchema = z
@@ -220,6 +284,12 @@ export const GraphqlTweetResultSchema = z
     reason: z.string().nullish(),
     // A TweetTombstone result's display text, the only signal of why the tweet is gone.
     tombstone: z.object({ text: TextHolderSchema.nullish() }).loose().nullish(),
+    // Twitter sends the count as a string of digits.
+    views: z
+      .object({ count: z.union([z.string(), z.number()]).nullish() })
+      .loose()
+      .nullish(),
+    card: CardSchema.nullish(),
     legacy: z
       .object({
         full_text: z.string().nullish(),
@@ -229,11 +299,22 @@ export const GraphqlTweetResultSchema = z
         reply_count: z.number().nullish(),
         retweet_count: z.number().nullish(),
         favorite_count: z.number().nullish(),
+        quote_count: z.number().nullish(),
+        bookmark_count: z.number().nullish(),
+        user_id_str: z.string().nullish(),
         conversation_id_str: z.string().nullish(),
         // Null or absent: the tweet is not a reply.
         in_reply_to_status_id_str: z.string().nullish(),
+        in_reply_to_user_id_str: z.string().nullish(),
+        // The ids of the quoted and reposted tweets, present even when the tweet itself is not.
+        quoted_status_id_str: z.string().nullish(),
+        retweeted_status_id_str: z.string().nullish(),
         entities: MediaListSchema.nullish(),
         extended_entities: MediaListSchema.nullish(),
+        // The reposted tweet of a repost, which `repostedResult` decodes with this schema. Typing
+        // it here, as a recursive getter this deep, makes the type-aware linter read the
+        // module's types as `any`.
+        retweeted_status_result: z.object({ result: z.unknown().optional() }).loose().nullish(),
       })
       .loose()
       .nullish(),
@@ -253,6 +334,8 @@ export const GraphqlTweetResultSchema = z
                 richtext: TextHolderSchema.nullish(),
                 rich_text: TextHolderSchema.nullish(),
                 content: RichTextFieldsSchema.nullish(),
+                // The links of the long post's text, which `legacy.entities` covers only in part.
+                entity_set: UrlListSchema.nullish(),
               })
               .loose()
               .nullish(),
@@ -308,7 +391,7 @@ const TimelineItemContentSchema = z
 const TimelineItemSchema = z.object({ itemContent: TimelineItemContentSchema.nullish() }).loose();
 
 /** One element of a module entry's `items`, which nests its content in several ways. */
-const TimelineModuleItemSchema = z
+export const TimelineModuleItemSchema = z
   .object({
     entryId: z.string().nullish(),
     item: TimelineItemSchema.nullish(),
@@ -316,6 +399,7 @@ const TimelineModuleItemSchema = z
     content: TimelineItemSchema.nullish(),
   })
   .loose();
+export type TimelineModuleItem = z.output<typeof TimelineModuleItemSchema>;
 
 export const TimelineEntrySchema = z
   .object({
@@ -339,13 +423,16 @@ export type TimelineEntry = z.output<typeof TimelineEntrySchema>;
 
 /**
  * A timeline instruction. Its entries stay unknown so each is decoded on its own with
- * `TimelineEntrySchema`: one malformed entry costs that entry, never the page.
+ * `TimelineEntrySchema`: one malformed entry costs that entry, never the page. `moduleItems` are
+ * the items a `TimelineAddToModule` instruction adds to a module of an earlier page, decoded one
+ * by one with `TimelineModuleItemSchema` in the same way.
  */
 export const TimelineInstructionSchema = z
   .object({
     type: z.string().nullish(),
     entries: z.array(z.unknown()).nullish(),
     entry: z.unknown().nullish(),
+    moduleItems: z.array(z.unknown()).nullish(),
   })
   .loose();
 export type TimelineInstruction = z.output<typeof TimelineInstructionSchema>;

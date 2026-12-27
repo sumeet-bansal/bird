@@ -1,40 +1,48 @@
 import { uniqBy } from "es-toolkit";
-import { summarizeIssues, validate } from "./decode.js";
+import { type ShapeSchema, summarizeIssues, validate } from "./decode.js";
 import {
   type GraphqlTweetResult,
+  type GraphqlUserResult,
   type TimelineEntry,
   type TimelineInstruction,
+  type TimelineModuleItem,
   TimelineEntrySchema,
+  TimelineModuleItemSchema,
 } from "./graphql-schemas.js";
 import { mapTweetResult } from "./tweet-mapping.js";
 import type { TweetData, TwitterUser } from "./twitter-client-types.js";
 
 /**
- * Each instruction's decoded entries, keyed by its `entries` array, so a page is decoded (and
- * warned about) once however many parsers read it.
+ * A decoder for one kind of list item. It decodes a list's items one by one, so a malformed item
+ * costs only itself: it is skipped with one stderr warning that names its issue paths, never its
+ * values. Results are kept per array, so a page is decoded (and warned about) once however many
+ * parsers read it.
  */
-const decodedEntriesByList = new WeakMap<unknown[], TimelineEntry[]>();
-
-/**
- * Decodes an instruction's entries one by one. A malformed entry costs only itself: it is
- * skipped with one stderr warning that names its issue paths, never its values.
- */
-function decodeEntries(entries: unknown[]): TimelineEntry[] {
-  const cached = decodedEntriesByList.get(entries);
-  if (cached) {
-    return cached;
-  }
-  const decoded = entries.flatMap((entry) => {
-    const result = validate(TimelineEntrySchema, entry);
-    if (result.success) {
-      return [result.data];
+function itemDecoder<T>(schema: ShapeSchema<T>, label: string): (items: unknown[]) => T[] {
+  const decodedByList = new WeakMap<unknown[], T[]>();
+  return (items) => {
+    const cached = decodedByList.get(items);
+    if (cached) {
+      return cached;
     }
-    console.error(`bird: skipped a malformed timeline entry (${summarizeIssues(result.error)})`);
-    return [];
-  });
-  decodedEntriesByList.set(entries, decoded);
-  return decoded;
+    const decoded = items.flatMap((item) => {
+      const result = validate(schema, item);
+      if (result.success) {
+        return [result.data];
+      }
+      console.error(`bird: skipped a malformed ${label} (${summarizeIssues(result.error)})`);
+      return [];
+    });
+    decodedByList.set(items, decoded);
+    return decoded;
+  };
 }
+
+const decodeEntries = itemDecoder<TimelineEntry>(TimelineEntrySchema, "timeline entry");
+const decodeModuleItems = itemDecoder<TimelineModuleItem>(
+  TimelineModuleItemSchema,
+  "timeline module item",
+);
 
 /** Every well-formed entry in each instruction's `entries`, in order; the singular `entry` is not read. */
 function decodedEntriesOf(instructions: TimelineInstruction[] | null | undefined): TimelineEntry[] {
@@ -96,6 +104,56 @@ function collectTweetResultsFromEntry(entry: TimelineEntry): GraphqlTweetResult[
       item.content?.itemContent?.tweet_results?.result,
     ]),
   ].filter((result): result is GraphqlTweetResult => Boolean(result?.rest_id));
+}
+
+/** A place a timeline holds one tweet: an entry of its own, or one item of a module. */
+export type TimelineTweetSlot = {
+  /** The `entryId` of the entry or module item, such as `tweet-<id>`. */
+  entryId: string | undefined;
+  /** What the slot holds: a tweet, a visibility wrapper, a tombstone, or nothing. */
+  result: GraphqlTweetResult | undefined;
+};
+
+function slotOf(
+  entryId: string | null | undefined,
+  content: NonNullable<TimelineEntry["content"]>["itemContent"],
+): TimelineTweetSlot[] {
+  const tweetResults = content?.tweet_results;
+  return tweetResults
+    ? [{ entryId: entryId ?? undefined, result: tweetResults.result ?? undefined }]
+    : [];
+}
+
+function slotsOfModuleItem(item: TimelineModuleItem): TimelineTweetSlot[] {
+  return slotOf(
+    item.entryId,
+    item.item?.itemContent ?? item.itemContent ?? item.content?.itemContent,
+  );
+}
+
+/**
+ * Every tweet slot of a timeline, in order, the empty and withheld ones included: each entry's
+ * own tweet, each item of a module, the entry of a replace or pin instruction, and the items a
+ * `TimelineAddToModule` instruction adds. Nothing is filtered or mapped.
+ */
+export function tweetSlotsFromInstructions(
+  instructions: TimelineInstruction[] | null | undefined,
+): TimelineTweetSlot[] {
+  return (instructions ?? []).flatMap((instruction) => {
+    const entries = [
+      ...decodeEntries(instruction.entries ?? []),
+      ...(instruction.entry === null || instruction.entry === undefined
+        ? []
+        : decodeEntries([instruction.entry])),
+    ];
+    return [
+      ...entries.flatMap((entry) => [
+        ...slotOf(entry.entryId, entry.content?.itemContent ?? entry.content?.item?.itemContent),
+        ...(entry.content?.items ?? []).flatMap(slotsOfModuleItem),
+      ]),
+      ...decodeModuleItems(instruction.moduleItems ?? []).flatMap(slotsOfModuleItem),
+    ];
+  });
 }
 
 export interface ParseTweetsOptions {
@@ -182,17 +240,31 @@ export function extractCursorFromInstructions(
   return undefined;
 }
 
+/** The user a result holds, out of the wrapper Twitter puts around one it shows with limits. */
+export function unwrapUserResult(
+  result: GraphqlUserResult | null | undefined,
+): GraphqlUserResult | undefined {
+  if (!result) {
+    return undefined;
+  }
+  return result.__typename === "UserWithVisibilityResults" && result.user ? result.user : result;
+}
+
+/** The user of every user entry of a timeline (a Following or Followers page), in order. */
+export function userResultsFromInstructions(
+  instructions: TimelineInstruction[] | null | undefined,
+): GraphqlUserResult[] {
+  return decodedEntriesOf(instructions).flatMap((entry) => {
+    const result = unwrapUserResult(entry.content?.itemContent?.user_results?.result);
+    return result ? [result] : [];
+  });
+}
+
 export function parseUsersFromInstructions(
   instructions: TimelineInstruction[] | null | undefined,
 ): TwitterUser[] {
-  return decodedEntriesOf(instructions).flatMap((entry): TwitterUser[] => {
-    const rawUserResult = entry.content?.itemContent?.user_results?.result;
-    const userResult =
-      rawUserResult?.__typename === "UserWithVisibilityResults" && rawUserResult.user
-        ? rawUserResult.user
-        : rawUserResult;
-
-    if (!userResult || userResult.__typename !== "User") {
+  return userResultsFromInstructions(instructions).flatMap((userResult): TwitterUser[] => {
+    if (userResult.__typename !== "User") {
       return [];
     }
 

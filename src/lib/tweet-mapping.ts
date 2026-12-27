@@ -13,7 +13,8 @@ export function normalizeQuoteDepth(value?: number): number {
   return Math.max(0, Math.floor(value));
 }
 
-function unwrapTweetResult(
+/** The tweet a result holds, out of the wrapper Twitter puts around one it shows with limited actions. */
+export function unwrapTweetResult(
   result: GraphqlTweetResult | null | undefined,
 ): GraphqlTweetResult | undefined {
   if (!result) {

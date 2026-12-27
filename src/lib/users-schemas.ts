@@ -51,6 +51,9 @@ const RestUserSchema = z
     verified: z.boolean().nullish(),
     profile_image_url_https: z.string().nullish(),
     created_at: z.string().nullish(),
+    // Relative to the signed-in account.
+    following: z.boolean().nullish(),
+    followed_by: z.boolean().nullish(),
   })
   .loose();
 export type RestUser = z.output<typeof RestUserSchema>;
