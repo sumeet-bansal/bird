@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { z } from "zod";
-import { writeFileDurable } from "./store/files.js";
+import { isNotFound, writeFileDurable } from "./store/files.js";
 
 /** DMs are other people's private messages; account pages hold the owner's settings. */
 const NOT_ARCHIVED = /\/dm\/|\/account\/|\/settings\b/;
@@ -107,30 +107,33 @@ export function findArchiveEntry(
   return undefined;
 }
 
-/** Record names of one archive day, as `{ name, operation, at }`, for counting requests. */
+/** The records of one archive day, from their file names, for counting requests. */
 export function listArchiveDay(
   dir: string,
   date: Date,
-): Array<{ name: string; operation: string; at: Date }> {
-  const day = dayPath(date);
-  const dayDir = path.join(dir, day);
-  if (!existsSync(dayDir)) {
-    return [];
-  }
-  return readdirSync(dayDir).flatMap((file) => {
+): Array<{ id: string; operation: string; at: Date }> {
+  const files = ((): string[] => {
+    try {
+      return readdirSync(path.join(dir, dayPath(date)));
+    } catch (error) {
+      if (isNotFound(error)) {
+        return [];
+      }
+      throw error;
+    }
+  })();
+  return files.flatMap((file) => {
     // <YYYY-MM-DD>T<HH-MM-SS-mmm>Z-<operation>-<id>.json.gz
     const match =
-      /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-(.+)-[0-9a-f]{8}\.json\.gz$/.exec(
+      /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-(.+)-([0-9a-f]{8})\.json\.gz$/.exec(
         file,
       );
     if (!match) {
       return [];
     }
-    const [, ymd, hh, mm, ss, ms, operation] = match;
+    const [, ymd, hh, mm, ss, ms, operation, id] = match;
     const at = new Date(`${ymd}T${hh}:${mm}:${ss}.${ms}Z`);
-    return operation && !Number.isNaN(at.getTime())
-      ? [{ name: `${day}/${file.slice(0, -ARCHIVE_SUFFIX.length)}`, operation, at }]
-      : [];
+    return operation && id && !Number.isNaN(at.getTime()) ? [{ id, operation, at }] : [];
   });
 }
 

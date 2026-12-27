@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { rmSync, writeFileSync } from "node:fs";
+import { chmodSync, rmSync, writeFileSync } from "node:fs";
 import { createProgram } from "../src/cli/program.js";
 import { createCliContext } from "../src/cli/shared.js";
 import {
@@ -11,7 +11,7 @@ import { clearHalt, haltEvidence, HaltReason, readHalt, setHalt } from "../src/l
 import { storePaths, useStoreDir } from "../src/lib/store/location.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { validCookies } from "./twitter-client-fixtures.js";
-import { FakeTwitter, tempStore } from "./sync-fixtures.js";
+import { FakeTwitter, lockedConversationBody, tempStore, tid } from "./sync-fixtures.js";
 
 const LOCK_MESSAGE =
   "To protect our users from spam and other malicious activity, this account is temporarily locked. (invented wording)";
@@ -129,6 +129,23 @@ describe("the halt, for every logged-in command", () => {
     expect(readHalt(root)).toBeUndefined();
   });
 
+  it.each([
+    ["error 326 and Twitter's words", undefined],
+    ["error 326 alone", "invented"],
+  ])("is set by a conversation answered with 200, partial data and %s", async (_name, message) => {
+    twitter.route(() => ({ status: 200, body: lockedConversationBody(message) }));
+    await client().getTweet(tid(1));
+    expect(readHalt(root)).toMatchObject({
+      reason: HaltReason.Locked,
+      status: 200,
+      operation: "TweetDetail",
+    });
+    const sent = twitter.requests.length;
+    expect((await client().getHomeTimeline(1)).success).toBe(false);
+    expect((await client().getTweet(tid(2))).success).toBe(false);
+    expect(twitter.requests).toHaveLength(sent);
+  });
+
   it("is set by a lock beside an error of an unknown shape", async () => {
     const body = JSON.stringify({ errors: [null, { code: {} }, { code: 326, extensions: [] }] });
     twitter.route(() => ({ status: 200, body }));
@@ -193,6 +210,21 @@ describe("the halt, for every logged-in command", () => {
     expect(readHalt(root)?.reason).toBe(HaltReason.Unreadable);
     expect((await client().getHomeTimeline(1)).success).toBe(false);
     expect(twitter.requests).toEqual([]);
+  });
+
+  it("still halts when its directory can't be entered, and can't be cleared then", () => {
+    expect(readHalt(root)).toBeUndefined();
+    chmodSync(root, 0o000);
+    try {
+      expect(readHalt(root)?.reason).toBe(HaltReason.Unreadable);
+      expect(() => {
+        clearHalt(root);
+      }).toThrow("EACCES");
+    } finally {
+      chmodSync(root, 0o700);
+    }
+    expect(readHalt(root)).toBeUndefined();
+    clearHalt(root);
   });
 
   it("lets requests through again once cleared", async () => {

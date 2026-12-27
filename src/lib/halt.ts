@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { z } from "zod";
-import { writeFileDurable } from "./store/files.js";
+import { isNotFound, writeFileDurable } from "./store/files.js";
 import { storePaths } from "./store/location.js";
 import { ACCOUNT_LOCKED_CODE, AUTH_ERROR_CODES, numericCodes } from "./error-codes.js";
 
@@ -16,7 +16,7 @@ export enum HaltReason {
   Locked = "locked",
   /** An explicit authentication error code. */
   Auth = "auth",
-  /** The halt file exists and can't be read; it still halts. */
+  /** The halt file can't be read, or its directory can't be entered; it still halts. */
   Unreadable = "unreadable",
 }
 
@@ -72,15 +72,14 @@ export function haltEvidence(body: string): { reason: HaltReason; detail: string
   return rejected ? { reason: HaltReason.Auth, detail: rejected.message ?? "" } : undefined;
 }
 
-/** The halt in force for the store at `root`, if any. */
+/** The halt in force for the store at `root`, if any. Only a file that isn't there is no halt. */
 export function readHalt(root: string): Halt | undefined {
-  const file = storePaths(root).halt;
-  if (!existsSync(file)) {
-    return undefined;
-  }
   try {
-    return HaltSchema.parse(JSON.parse(readFileSync(file, "utf8")));
-  } catch {
+    return HaltSchema.parse(JSON.parse(readFileSync(storePaths(root).halt, "utf8")));
+  } catch (error) {
+    if (isNotFound(error)) {
+      return undefined;
+    }
     return { since: "", reason: HaltReason.Unreadable, status: 0, operation: "", detail: "" };
   }
 }
@@ -98,10 +97,14 @@ export function setHalt(root: string, halt: Halt): void {
   }
 }
 
+/** Clears the halt. Throws when the file can't be removed, since the halt then still stands. */
 export function clearHalt(root: string): void {
-  const file = storePaths(root).halt;
-  if (existsSync(file)) {
-    unlinkSync(file);
+  try {
+    unlinkSync(storePaths(root).halt);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw error;
+    }
   }
 }
 

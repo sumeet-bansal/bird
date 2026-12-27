@@ -4,6 +4,7 @@ import JSON5 from "json5";
 import { z } from "zod";
 import { CookieSource } from "../lib/cookies.js";
 import { validate } from "../lib/decode.js";
+import { isNotFound } from "../lib/store/files.js";
 import { resolveStoreDir } from "../lib/store/location.js";
 
 const CookieSourceSchema = z.enum(CookieSource);
@@ -18,6 +19,7 @@ const ConfigNumberSchema = z.union([z.number(), z.string()]);
  */
 const SyncConfigSchema = z.object({
   dailyRequests: z.number().int().positive().optional(),
+  accountDailyRequests: z.number().int().positive().optional(),
   bookmarksWalkDays: z.number().positive().optional(),
   likesWalkDays: z.number().positive().optional(),
 });
@@ -55,9 +57,9 @@ function wellTyped(
 }
 
 /**
- * The config the merged files hold. Throws when `storeDir` or `sync.dailyRequests` has a value that
- * can't be used: their defaults would miss the store's halt or raise the request cap. Any other
- * field of the wrong type costs only itself and is ignored, inside `sync` too. Since files merge
+ * The config the merged files hold. Throws when `storeDir` or one of `sync`'s two request limits
+ * has a value that can't be used: a default would miss the store's halt or raise the limit. Any
+ * other field of the wrong type costs only itself and is ignored, inside `sync` too. Since files merge
  * first, a local field masks the global one, whatever its type.
  */
 function decodeConfig(merged: Record<string, unknown>): BirdConfig {
@@ -65,8 +67,10 @@ function decodeConfig(merged: Record<string, unknown>): BirdConfig {
   if (!BirdConfigSchema.shape.storeDir.safeParse(merged["storeDir"]).success) {
     throw new Error("Invalid config: storeDir must be a path.");
   }
-  if (!SyncConfigSchema.shape.dailyRequests.safeParse(sync.data?.["dailyRequests"]).success) {
-    throw new Error("Invalid config: sync.dailyRequests must be a positive whole number.");
+  for (const field of ["dailyRequests", "accountDailyRequests"] as const) {
+    if (!SyncConfigSchema.shape[field].safeParse(sync.data?.[field]).success) {
+      throw new Error(`Invalid config: sync.${field} must be a positive whole number.`);
+    }
   }
   const config = validate(
     BirdConfigSchema,
@@ -149,7 +153,7 @@ function readConfigFile(path: string): Record<string, unknown> {
     return fields.success ? fields.data : {};
   } catch (error) {
     // Only this code says there is no such file; a directory that can't be entered may hold one.
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+    if (isNotFound(error)) {
       return {};
     }
     throw new Error(

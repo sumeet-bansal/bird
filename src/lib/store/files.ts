@@ -47,6 +47,11 @@ export function writeFileDurable(
   }
 }
 
+/** Whether a file system call failed because nothing is there, not because it can't be reached. */
+export function isNotFound(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 /** Pretty-printed JSON with a trailing newline, the form of the state, halt and account files. */
 export function writeJsonDurable(file: string, value: unknown): void {
   writeFileDurable(file, `${JSON.stringify(value, null, 2)}\n`);

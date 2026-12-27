@@ -142,10 +142,13 @@ describe("cli shared config files", () => {
   it.each([
     ["storeDir", ["5", "null", "true", '["/invented"]', '""', '"  "']],
     ["sync.dailyRequests", ['"100"', "null", "true", "0", "-1", "1.5", "Infinity", "NaN"]],
+    ["sync.accountDailyRequests", ['"5000"', "null", "0", "-1", "1.5", "Infinity"]],
   ])("refuses a %s it can't use, whatever else the config holds", (field, values) => {
     for (const value of values) {
       const entry =
-        field === "storeDir" ? `storeDir: ${value}` : `sync: { dailyRequests: ${value} }`;
+        field === "storeDir"
+          ? `storeDir: ${value}`
+          : `sync: { ${field.slice("sync.".length)}: ${value} }`;
       writeGlobalConfig(`{ ${entry}, timeoutMs: 5000 }`);
       const { configError } = createCliContext([], { HOME: tempHome });
       expect(configError, value).toStartWith(`Invalid config: ${field} must be`);

@@ -1,10 +1,10 @@
 import { countBy, uniqBy } from "es-toolkit";
 import { type Halt, readHalt } from "../halt.js";
-import { listArchiveDay } from "../response-archive.js";
 import type { TweetFacts } from "../store/index-facts.js";
 import { readFollowReads, readLedgerWalks } from "../store/ledger-read.js";
 import { LedgerList, SaveStatus, WalkKind } from "../store/ledger-schema.js";
 import type { StorePaths } from "../store/location.js";
+import { accountRequests } from "./account-requests.js";
 import { ContextRoute, isParked, planSave, requestKey } from "./context.js";
 import { EMBED_DAILY_ALLOWANCE } from "./embed.js";
 import { awaitsRemovalWhy, Ledger } from "./ledger.js";
@@ -12,7 +12,6 @@ import { reachedListEnd, SAVE_LISTS, walkEndOf } from "./lists.js";
 import { followReadIsDue, fullWalkIsDue, type SyncSettings } from "./run.js";
 import {
   countByOperation,
-  DAY_MS,
   embedRequestsInWindow,
   type LastRun,
   readState,
@@ -50,7 +49,9 @@ export type SyncStatus = {
   requests: {
     /** Sync's logged-in requests in the last 24 hours, against its cap. */
     sync: { cap: number; sent: number; left: number; byOperation: Record<string, number> };
-    /** Archived responses of the last 24 hours that other bird commands fetched. */
+    /** Every bird command's logged-in requests in the last 24 hours, against the account's limit. */
+    account: { cap: number; sent: number; left: number };
+    /** The part of the account's that commands other than sync made, by operation. */
     otherCommands: Record<string, number>;
     embed: { allowance: number; sent: number };
   };
@@ -58,22 +59,11 @@ export type SyncStatus = {
   pendingRetries: number;
 };
 
-const EMBED_OPERATION = "tweet-result";
-
 export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date): SyncStatus {
   const state = readState(paths.state);
   const ledger = new Ledger(paths);
   const recent = requestsInWindow(state.requests, now);
-  const ownResponses = new Set(recent.flatMap((request) => request.answered ?? []));
-  const from = now.getTime() - DAY_MS;
-  const others = [new Date(from), now]
-    .flatMap((day) => listArchiveDay(paths.archive, day))
-    .filter(
-      (record) =>
-        record.at.getTime() > from &&
-        record.operation !== EMBED_OPERATION &&
-        !ownResponses.has(record.name),
-    );
+  const account = accountRequests(paths.archive, state.requests, now);
   const statusOf = (list: LedgerList): ListStatus => {
     const entries = ledger.entries(list);
     const counts = countBy(entries, (entry) => entry.status);
@@ -120,7 +110,12 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
         left: Math.max(0, settings.dailyRequests - recent.length),
         byOperation: countByOperation(recent),
       },
-      otherCommands: countBy(others, (record) => record.operation),
+      account: {
+        cap: settings.accountDailyRequests,
+        sent: account.total,
+        left: Math.max(0, settings.accountDailyRequests - account.total),
+      },
+      otherCommands: account.others,
       embed: {
         allowance: EMBED_DAILY_ALLOWANCE,
         sent: embedRequestsInWindow(state.embedHours, now),
@@ -131,7 +126,7 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
 }
 
 export type DryRunPlan = {
-  /** Requests the cap leaves for the run. */
+  /** Logged-in requests sync's cap and the account's limit leave for the run. */
   requestsLeft: number;
   halted: boolean;
   /** One per step that would send requests, in the order a run takes them, each a lower bound. */
@@ -184,7 +179,10 @@ export function planDryRun(
   return {
     requestsLeft: Math.max(
       0,
-      settings.dailyRequests - requestsInWindow(state.requests, now).length,
+      Math.min(
+        settings.dailyRequests - requestsInWindow(state.requests, now).length,
+        settings.accountDailyRequests - accountRequests(paths.archive, state.requests, now).total,
+      ),
     ),
     halted: readHalt(paths.root) !== undefined,
     steps: [

@@ -12,27 +12,22 @@ import {
 } from "../response-archive.js";
 import { storePaths } from "../store/location.js";
 import { pickCaptureHeaders } from "../twitter-client-page-request.js";
-import {
-  afterNoResponse,
-  afterResponse,
-  isStopped,
-  newPace,
-  nextEligibleAt,
-  type Pace,
-} from "./pacing.js";
+import { accountRequests } from "./account-requests.js";
+import { afterError, afterResponse, isStopped, newPace, nextSendAt, type Pace } from "./pacing.js";
 import { capLeft, type SyncStateStore } from "./state.js";
 
 /**
  * The gate every logged-in request of a sync run passes through. It is the one place that holds
- * the run to its limits: only reads are sent, none while the halt is in force, none beyond the
- * rolling cap, each recorded before it is sent and paced per endpoint, and each response read for
- * a lock, then archived, before the run acts on it. Once a limit stops the run the gate refuses everything after, so
- * no retry inside the client can send one more request.
+ * the run to its limits: only reads are sent, none while the halt is in force, none beyond its
+ * own rolling cap or once the whole account reached its limit, each recorded before it is sent and
+ * spaced from the last, and each response read for a lock, then archived, before the run acts on
+ * it. Once a limit stops the run the gate refuses everything after, so no retry inside the client
+ * can send one more request.
  */
 
 /** Why a run sends nothing further. */
 export enum StopReason {
-  /** The rolling cap is spent. */
+  /** Sync's rolling cap is spent, or the whole account reached its limit. */
   Budget = "budget",
   /** The halt is in force. */
   Halted = "halted",
@@ -107,6 +102,8 @@ export type SyncGateDeps = {
   lock: { isHeld(): boolean };
   /** Logged-in requests allowed in any 24 hours. */
   cap: number;
+  /** Logged-in requests by any bird command in the last 24 hours at which sync sends none. */
+  accountCap: number;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
   random: () => number;
@@ -121,7 +118,6 @@ export class SyncGate implements RequestGate {
   /** Set once the run may send nothing further; every later request is refused. */
   stop: Stop | undefined;
   private purpose = "run";
-  private deepWalk = false;
   private requestsLeft: (() => number) | undefined;
   private collected: GateResponse[] = [];
   /** Logged-in requests this run has counted against the cap. */
@@ -132,15 +128,14 @@ export class SyncGate implements RequestGate {
 
   /**
    * Runs `work`, labelling the requests it sends with `purpose`, and returns the responses that
-   * arrived during it, in order. `deepWalk` paces a Likes walk below the head. `requestsLeft` is
-   * the purpose's own allowance: every request, a retry included, is refused once none is left.
+   * arrived during it, in order. `requestsLeft` is the purpose's own allowance: every request, a
+   * retry included, is refused once none is left.
    */
   async during<T>(
-    purpose: { label: string; deepWalk?: boolean; requestsLeft?: () => number },
+    purpose: { label: string; requestsLeft?: () => number },
     work: () => Promise<T>,
   ): Promise<{ result: T; responses: GateResponse[] }> {
     this.purpose = purpose.label;
-    this.deepWalk = purpose.deepWalk ?? false;
     this.requestsLeft = purpose.requestsLeft;
     this.collected = [];
     const result = await work();
@@ -150,11 +145,6 @@ export class SyncGate implements RequestGate {
   /** Whether an endpoint backed off so often that this run asks nothing more of it. */
   endpointStopped(operation: string): boolean {
     return isStopped(this.paces.get(operation) ?? newPace());
-  }
-
-  /** How many more logged-in requests the cap allows now. */
-  capLeft(): number {
-    return capLeft(this.deps.state.current.requests, this.deps.now(), this.deps.cap);
   }
 
   private latch(reason: StopReason, detail: string): never {
@@ -171,7 +161,8 @@ export class SyncGate implements RequestGate {
 
   /**
    * Whether anything may be sent now, `kind` undefined for a query-ID scrape: the run isn't
-   * stopped, it still holds the store, no halt is in force and the cap has room.
+   * stopped, it still holds the store, no halt is in force, and sync's cap and the account's limit
+   * have room.
    */
   private admitAny(kind: ReadKind | undefined): void {
     if (this.stop) {
@@ -185,11 +176,31 @@ export class SyncGate implements RequestGate {
     if (halt && !(this.deps.accountCheckWhileHalted && kind === ReadKind.AccountCheck)) {
       this.latch(StopReason.Halted, describeHalt(halt));
     }
-    if (this.capLeft() <= 0) {
+    if (capLeft(this.deps.state.current.requests, this.deps.now(), this.deps.cap) <= 0) {
       this.latch(StopReason.Budget, `${this.deps.cap} requests sent in the last 24 hours`);
+    }
+    const account = this.accountTotal();
+    if (account >= this.deps.accountCap) {
+      this.latch(
+        StopReason.Budget,
+        `the account made ${account} logged-in requests in the last 24 hours, at or over its limit of ${this.deps.accountCap}`,
+      );
     }
     if ((this.requestsLeft?.() ?? 1) <= 0) {
       throw new GateRefusal(`${this.purpose} has no request left today`);
+    }
+  }
+
+  /** Every bird command's logged-in requests of the last 24 hours. Uncounted, nothing is sent. */
+  private accountTotal(): number {
+    const { root, state, now } = this.deps;
+    try {
+      return accountRequests(storePaths(root).archive, state.current.requests, now()).total;
+    } catch (error) {
+      return this.latch(
+        StopReason.Failed,
+        `the account's requests could not be counted: ${String(error)}`,
+      );
     }
   }
 
@@ -222,8 +233,15 @@ export class SyncGate implements RequestGate {
     }
   }
 
+  /** Waits until a request may follow the last one sync sent, this run's or an earlier one's. */
+  private async waitForTurn(notBefore: number): Promise<void> {
+    const last = this.deps.state.current.requests.at(-1);
+    const spaced = nextSendAt(last && Date.parse(last.at), this.deps.random());
+    await this.waitUntil(Math.max(spaced, notBefore));
+  }
+
   /** Counts a request against the cap by recording it; one that can't be recorded isn't sent. */
-  private record(id: string, operation: string): Date {
+  private record(id: string, operation: string): void {
     const at = this.deps.now();
     try {
       this.deps.state.recordRequest({
@@ -236,7 +254,6 @@ export class SyncGate implements RequestGate {
       this.latch(StopReason.Failed, `the request could not be recorded: ${String(error)}`);
     }
     this.sent += 1;
-    return at;
   }
 
   /** Saves a response bird archives, and returns its record's name. One that can't be ends the run. */
@@ -267,13 +284,11 @@ export class SyncGate implements RequestGate {
     const isGet = (init.method ?? "GET").toUpperCase() === "GET";
     this.admit(kind, operation, isGet);
     const pace = this.paceOf(operation);
-    await this.waitUntil(
-      nextEligibleAt(pace, operation, { deepWalk: this.deepWalk, jitter: this.deps.random() }),
-    );
-    // A wait can last a rate-limit window: the halt, the lock and the cap are checked again.
+    await this.waitForTurn(pace.notBefore);
+    // A wait can last a rate-limit window: the halt, the lock and the limits are checked again.
     this.admit(kind, operation, isGet);
     const id = newArchiveId();
-    const sentAt = this.record(id, operation).getTime();
+    this.record(id, operation);
 
     const answer = await (async (): Promise<{ response: Response; body: string } | undefined> => {
       try {
@@ -286,7 +301,7 @@ export class SyncGate implements RequestGate {
     })();
     const at = this.deps.now();
     if (!answer) {
-      this.paces.set(operation, afterNoResponse(pace, sentAt, at.getTime()));
+      this.paces.set(operation, afterError(pace, at.getTime()));
       throw new Error(`${operation}: no response`);
     }
     const { response, body } = answer;
@@ -314,7 +329,6 @@ export class SyncGate implements RequestGate {
       afterResponse(
         pace,
         { status: response.status, headers: pickCaptureHeaders(response.headers) },
-        sentAt,
         at.getTime(),
       ),
     );
@@ -336,7 +350,6 @@ export class SyncGate implements RequestGate {
     if (!last) {
       return newPace();
     }
-    const sentAt = Date.parse(last.at);
     const { archive } = storePaths(this.deps.root);
     try {
       // A run killed just after it archived an answer didn't record which it was.
@@ -347,18 +360,19 @@ export class SyncGate implements RequestGate {
         return afterResponse(
           newPace(),
           { status: answer.status, headers: answer.rateLimit },
-          sentAt,
           Date.parse(answer.archivedAt),
         );
       }
     } catch {
-      // The spacing below holds without the answer.
+      // The spacing holds without the answer.
     }
-    return { ...newPace(), lastAt: sentAt };
+    return newPace();
   }
 
-  /** A query-ID scrape with the account's cookies is a logged-in request: checked and counted. */
+  /** A query-ID scrape with the account's cookies is a logged-in request: checked, spaced, counted. */
   async admitQueryIdScrape(): Promise<void> {
+    this.admitAny(undefined);
+    await this.waitForTurn(0);
     this.admitAny(undefined);
     this.record(newArchiveId(), "QueryIds");
   }

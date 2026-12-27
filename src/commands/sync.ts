@@ -130,6 +130,7 @@ async function writeStore(
       state,
       lock,
       cap: settings.dailyRequests,
+      accountCap: settings.accountDailyRequests,
       now: env.now,
       sleep: env.sleep,
       random: env.random,

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { range } from "es-toolkit";
 import { ACCOUNT_CHECK_URL } from "../src/lib/account-check.js";
 import { HaltReason, readHalt, setHalt } from "../src/lib/halt.js";
-import { readArchiveEntry } from "../src/lib/response-archive.js";
+import { readArchiveEntry, writeArchiveEntry } from "../src/lib/response-archive.js";
 import { type StorePaths, storePaths } from "../src/lib/store/location.js";
 import { readState, SyncStateStore } from "../src/lib/sync/state.js";
 import {
@@ -14,8 +15,9 @@ import {
   SyncGate,
 } from "../src/lib/sync/sync-gate.js";
 import { QUERY_IDS } from "../src/lib/twitter-client-constants.js";
-import { FakeClock, tempStore } from "./sync-fixtures.js";
+import { FakeClock, lockedConversationBody, tempStore } from "./sync-fixtures.js";
 
+const HOUR_MS = 60 * 60 * 1000;
 const GRAPHQL = "https://x.com/i/api/graphql/inventedQueryId";
 const BOOKMARKS = `${GRAPHQL}/Bookmarks?variables=%7B%7D`;
 const FOLLOWERS = "https://x.com/i/api/1.1/followers/list.json?user_id=1&count=100";
@@ -31,12 +33,15 @@ describe("the sync gate", () => {
   let lockHeld: boolean;
   let stopping: boolean;
 
-  const gateWith = (options: { cap?: number; resume?: boolean } = {}): SyncGate =>
+  const gateWith = (
+    options: { cap?: number; accountCap?: number; resume?: boolean } = {},
+  ): SyncGate =>
     new SyncGate({
       root,
       state: new SyncStateStore(paths.state, () => true),
       lock: { isHeld: () => lockHeld },
-      cap: options.cap ?? 1500,
+      cap: options.cap ?? 300,
+      accountCap: options.accountCap ?? 5000,
       now: clock.now,
       sleep: clock.sleep,
       random: () => 0,
@@ -125,6 +130,89 @@ describe("the sync gate", () => {
     expect(sent).toHaveLength(3);
   });
 
+  /** Archives a response of another bird command, `hoursAgo` before the clock. */
+  const archiveOther = (hoursAgo: number, url = `${GRAPHQL}/SearchTimeline`): void => {
+    writeArchiveEntry(paths.archive, {
+      archivedAt: new Date(clock.now().getTime() - hoursAgo * HOUR_MS).toISOString(),
+      method: "GET",
+      url,
+      status: 200,
+      rateLimit: {},
+      body: "{}",
+    });
+  };
+
+  it("sends nothing once every command together reached the account's limit", async () => {
+    // Two that count, one too old, and one that carried no credentials.
+    archiveOther(1);
+    archiveOther(23);
+    archiveOther(25);
+    archiveOther(1, "https://cdn.syndication.twimg.com/tweet-result?id=1");
+    const gate = gateWith({ accountCap: 4 });
+    await gate.request(BOOKMARKS, {}, answer());
+    // An answered request of sync's own counts once, though the archive holds it too.
+    await gate.request(BOOKMARKS, {}, answer());
+    await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow("the account made 4");
+    expect(gate.stop?.reason).toBe(StopReason.Budget);
+    expect(sent).toHaveLength(2);
+    await expect(gateWith({ accountCap: 4 }).admitQueryIdScrape()).rejects.toThrow(GateRefusal);
+  });
+
+  it("notices what other commands send while it waits its turn", async () => {
+    await gateWith({ accountCap: 3 }).request(BOOKMARKS, {}, answer());
+    archiveOther(0.001);
+    const { sleep } = clock;
+    clock.sleep = async (ms) => {
+      archiveOther(0.001);
+      await sleep(ms);
+    };
+    await expect(gateWith({ accountCap: 3 }).request(BOOKMARKS, {}, answer())).rejects.toThrow(
+      GateRefusal,
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends nothing when the account's requests can't be counted", async () => {
+    writeFileSync(paths.archive, "a file where the archive belongs");
+    const gate = gateWith();
+    await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow("could not be counted");
+    expect(gate.stop?.reason).toBe(StopReason.Failed);
+    expect(sent).toEqual([]);
+  });
+
+  it("sends at most 60 requests in any hour, evenly spread, whatever they ask", async () => {
+    const at: number[] = [];
+    const detail = `${GRAPHQL}/TweetDetail`;
+    const urls = [BOOKMARKS, detail, `${GRAPHQL}/Likes`, ACCOUNT_CHECK_URL];
+    let gate = gateWith();
+    for (const index of range(150)) {
+      // A new run now and then doesn't start the spacing over, and a scrape takes its turn too.
+      gate = index % 40 === 39 ? gateWith() : gate;
+      if (index % 25 === 24) {
+        await gate.admitQueryIdScrape();
+        at.push(clock.now().getTime());
+      } else {
+        await gate.request(urls[index % urls.length] ?? detail, {}, async () => {
+          at.push(clock.now().getTime());
+          return new Response("{}");
+        });
+      }
+    }
+    expect(at).toHaveLength(150);
+    for (const time of at) {
+      expect(at.filter((other) => other > time - HOUR_MS && other <= time).length).toBeLessThan(61);
+    }
+    expect(at.slice(1).every((time, index) => time - (at[index] ?? 0) >= 60_000)).toBe(true);
+  });
+
+  it("halts on a conversation answered with 200 and a lock deep inside it", async () => {
+    const gate = gateWith();
+    await gate.request(`${GRAPHQL}/TweetDetail`, {}, answer(lockedConversationBody("invented")));
+    expect(readHalt(root)).toMatchObject({ reason: HaltReason.Locked, status: 200 });
+    await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow(GateRefusal);
+    expect(sent).toHaveLength(1);
+  });
+
   it("doesn't send a request it can't record", async () => {
     const gate = gateWith();
     // A directory where the state file belongs: the record can't be written.
@@ -135,11 +223,19 @@ describe("the sync gate", () => {
     expect(gate.stop?.reason).toBe(StopReason.Failed);
   });
 
+  /** Answers, and by then a file stands where the archive belongs. */
+  const answerUnarchived =
+    (body?: string, status?: number) =>
+    async (url: string): Promise<Response> => {
+      writeFileSync(paths.archive, "a file where the archive belongs");
+      return answer(body, status)(url);
+    };
+
   it("stops the run when a response can't be archived", async () => {
     const gate = gateWith();
-    writeFileSync(paths.archive, "a file where the archive belongs");
-
-    await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow("could not be archived");
+    await expect(gate.request(BOOKMARKS, {}, answerUnarchived())).rejects.toThrow(
+      "could not be archived",
+    );
     expect(gate.stop?.reason).toBe(StopReason.Failed);
     await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow(GateRefusal);
     expect(sent).toHaveLength(1);
@@ -165,9 +261,10 @@ describe("the sync gate", () => {
   });
 
   it("halts on a lock answer that can't be archived", async () => {
-    writeFileSync(paths.archive, "a file where the archive belongs");
     const gate = gateWith();
-    await expect(gate.request(BOOKMARKS, {}, answer(LOCKED, 403))).rejects.toThrow(GateRefusal);
+    await expect(gate.request(BOOKMARKS, {}, answerUnarchived(LOCKED, 403))).rejects.toThrow(
+      GateRefusal,
+    );
     expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
     expect(gate.stop?.reason).toBe(StopReason.Halted);
   });
@@ -242,7 +339,8 @@ describe("the sync gate", () => {
       root,
       state: new SyncStateStore(paths.state, () => true),
       lock: { isHeld: () => true },
-      cap: 1500,
+      cap: 300,
+      accountCap: 5000,
       now: clock.now,
       sleep: async (ms) => {
         setHalt(root, {
@@ -295,11 +393,11 @@ describe("the sync gate", () => {
     expect(clock.slept).toBeGreaterThanOrEqual(600_000);
   });
 
-  it("waits out an endpoint's spacing between two requests", async () => {
+  it("spaces two requests a minute apart", async () => {
     const gate = gateWith();
     await gate.request(BOOKMARKS, {}, answer());
     await gate.request(BOOKMARKS, {}, answer());
-    expect(clock.slept).toBeGreaterThanOrEqual(10_000);
+    expect(clock.slept).toBeGreaterThanOrEqual(60_000);
   });
 
   it.each(["x-rate-limit-reset", "retry-after"])(
@@ -393,7 +491,8 @@ describe("what sync may send", () => {
       root,
       state: new SyncStateStore(storePaths(root).state, () => true),
       lock: { isHeld: () => true },
-      cap: 1500,
+      cap: 300,
+      accountCap: 5000,
       now: clock.now,
       sleep: clock.sleep,
       random: () => 0,

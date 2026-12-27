@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { z } from "zod";
+import { isNotFound } from "./files.js";
 
 /**
  * Reading the response archive as a store's record: `<store>/archive/YYYY/MM/DD/<time>-
@@ -74,7 +75,7 @@ export function readArchived(archiveDir: string, name: string): ArchivedRecord |
     };
   } catch (error) {
     // A missing file is a broken store, not a bad record: the caller listed it a moment ago.
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+    if (isNotFound(error)) {
       throw error;
     }
     return undefined;

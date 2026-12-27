@@ -363,3 +363,64 @@ export class FakeEmbed implements EmbedClient {
       : { answered: true, url, ...answer };
   }
 }
+
+/**
+ * A conversation answered while the account is locked, in the shape Twitter sends: HTTP 200, most
+ * of the conversation in `data`, and one error 326 for each part it withheld, whose path points
+ * deep into the page. The words are invented; `message` is each error's.
+ */
+export function lockedConversationBody(
+  message = "Authorization: Denied: this account is temporarily locked. (invented wording)",
+): string {
+  const bounce = { bounce_location: "https://example.com/account/access", sub_error_code: 0 };
+  const kind = { code: 326, kind: "Permissions", name: "AuthorizationError", source: "Client" };
+  const shown = {
+    __typename: "Tweet",
+    rest_id: tid(900),
+    core: {
+      user_results: {
+        result: { rest_id: tid(1), legacy: { screen_name: "invented", name: "Invented" } },
+      },
+    },
+    legacy: { full_text: "invented text", conversation_id_str: tid(900) },
+  };
+  const entry = (index: number) => ({
+    entryId: `conversationthread-${tid(900 + index)}`,
+    content: {
+      items: [{ item: { itemContent: { tweet_results: index === 0 ? { result: shown } : {} } } }],
+    },
+  });
+  return JSON.stringify({
+    data: {
+      threaded_conversation_with_injections_v2: {
+        instructions: [
+          { type: "TimelineClearCache" },
+          { type: "TimelineAddEntries", entries: [0, 1, 2].map(entry) },
+        ],
+      },
+    },
+    errors: [1, 2].map((index) => ({
+      message,
+      locations: [{ line: 10, column: 3 }],
+      path: [
+        "threaded_conversation_with_injections_v2",
+        "instructions",
+        1,
+        "entries",
+        index,
+        "content",
+        "items",
+        0,
+        "item",
+        "itemContent",
+        "tweet_results",
+        "result",
+        "inventedField",
+      ],
+      extensions: { ...kind, bounce, tracing: { trace_id: "0" } },
+      ...kind,
+      bounce,
+      tracing: { trace_id: "0" },
+    })),
+  });
+}

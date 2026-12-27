@@ -66,6 +66,7 @@ describe("bird sync", () => {
   let stopping: boolean;
   /** What Twitter serves now; tests change it between runs. */
   let bookmarks: string[];
+  let likes: string[];
   let settings: SyncSettings;
 
   const env = (): SyncEnvironment => ({
@@ -121,7 +122,11 @@ describe("bird sync", () => {
         }
         return pagesOf(LedgerList.Bookmarks, bookmarks, { ranks: RANKS }).get(requestCursor(url));
       })
-      .list(LedgerList.Likes, pagesOf(LedgerList.Likes, LIKES))
+      .route((url) =>
+        url.pathname.endsWith("/Likes")
+          ? pagesOf(LedgerList.Likes, likes).get(requestCursor(url))
+          : undefined,
+      )
       .list(FollowListName.Following, pagesOf(FollowListName.Following, [tid(31), tid(32)]))
       .list(FollowListName.Followers, pagesOf(FollowListName.Followers, [tid(41)]));
 
@@ -139,6 +144,7 @@ describe("bird sync", () => {
     index = new FakeIndex().settle([...BOOKMARKS, ...LIKES]);
     stopping = false;
     bookmarks = [...BOOKMARKS];
+    likes = [...LIKES];
     settings = { ...DEFAULT_SYNC_SETTINGS };
     twitter = serve();
     spyOn(console, "error").mockImplementation(() => undefined);
@@ -397,7 +403,13 @@ describe("bird sync", () => {
   });
 
   it("stops the run when a response can't be archived", async () => {
-    writeFileSync(paths.archive, "a file where the archive belongs");
+    const healthy = serve();
+    twitter = new FakeTwitter().route((url) => {
+      if (url.pathname.endsWith("/Bookmarks")) {
+        writeFileSync(paths.archive, "a file where the archive belongs");
+      }
+      return healthy.answer(url);
+    });
     const result = await sync();
 
     expect(result.exitCode).toBe(1);
@@ -556,7 +568,7 @@ describe("bird sync", () => {
     const result = await sync(SyncForm.DryRun);
 
     expect(result.exitCode).toBe(6);
-    expect(result.report).toMatchObject({ outcome: "dry_run", halted: false, requestsLeft: 1500 });
+    expect(result.report).toMatchObject({ outcome: "dry_run", halted: false, requestsLeft: 300 });
     const plan = result.report;
     expect(plan.steps?.map((step) => step.step)).toEqual([
       "account check",
@@ -602,7 +614,8 @@ describe("bird sync", () => {
         likes: { present: 3 },
       },
       requests: {
-        sync: { cap: 1500, sent, left: 1500 - sent, byOperation: { Bookmarks: 6, Likes: 3 } },
+        sync: { cap: 300, sent, left: 300 - sent, byOperation: { Bookmarks: 6, Likes: 3 } },
+        account: { cap: 5000, sent, left: 5000 - sent },
         otherCommands: {},
         embed: { sent: 0 },
       },
@@ -622,6 +635,78 @@ describe("bird sync", () => {
       body: "{}",
     });
     expect((await status()).requests.otherCommands).toEqual({ SearchTimeline: 1 });
+  });
+
+  it("sends nothing and ends as at its cap when the account is at its limit", async () => {
+    await sync();
+    const sent = twitter.requests.length;
+    settings = { ...settings, accountDailyRequests: sent };
+    const result = await sync();
+    expect(result.exitCode).toBe(3);
+    expect(result.report.detail).toContain(`the account made ${sent} logged-in requests`);
+    expect(twitter.requests).toHaveLength(sent);
+    expect((await status()).requests).toMatchObject({
+      sync: { cap: 300, sent },
+      account: { cap: sent, sent, left: 0 },
+    });
+    expect((await sync(SyncForm.DryRun)).report.requestsLeft).toBe(0);
+
+    // A person's --resume waits for the limit too, and the halt stays.
+    setHalt(root, {
+      since: "",
+      reason: HaltReason.Locked,
+      status: 200,
+      operation: "TweetDetail",
+      detail: "",
+    });
+    const resumed = await sync(SyncForm.Resume);
+    expect(resumed.exitCode).toBe(5);
+    expect(resumed.report.detail).toContain("the halt stays: the account made");
+    expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
+    expect(twitter.requests).toHaveLength(sent);
+  });
+
+  it("walks a whole list over several days, and removes a save only once it is done", async () => {
+    likes = range(200, 260).map(tid);
+    index.settle(likes);
+    await sync();
+    const all = likes;
+    const gone = tid(240);
+    likes = all.filter((id) => id !== gone);
+    clock.advance(31 * DAY_MS);
+    settings = { ...settings, dailyRequests: 18, bookmarksWalkDays: 365 };
+
+    const openWalk = () =>
+      readState(paths.state).openWalks.find((walk) => walk.kind === WalkKind.Full);
+    let days = 0;
+    let id = "";
+    let asked: Array<string | null> = [];
+    do {
+      const result = await report();
+      id = openWalk()?.id ?? id;
+      asked = [...asked, ...cursorsOf(id)];
+      days += 1;
+      if (openWalk()) {
+        expect(result.outcome).toBe(SyncOutcome.Budget);
+        expect(result.removed).toEqual({ likes: 0, bookmarks: 0 });
+        expect(entry(LedgerList.Likes, gone)?.status).toBe(SaveStatus.Present);
+      }
+      clock.advance(DAY_MS + 60 * 60_000);
+    } while (openWalk() && days < 10);
+
+    expect(days).toBeGreaterThanOrEqual(3);
+    // Thirty pages down, each asked once over all the days, then the head again.
+    expect(asked.filter((cursor) => cursor !== null)).toHaveLength(29);
+    expect(new Set(asked).size).toBe(30);
+    expect(asked.filter((cursor) => cursor === null)).toHaveLength(2);
+    expect(asked.at(-1)).toBeNull();
+    const walk = readLedgerWalks(paths.root, LedgerList.Likes).find((one) => one.id === id);
+    expect(walk).toMatchObject({ kind: WalkKind.Full, ended: WalkEnd.ListEnd });
+    const removed = new Ledger(paths)
+      .entries(LedgerList.Likes)
+      .filter((save) => save.status === SaveStatus.Removed);
+    expect(removed.map((save) => save.tweetId)).toEqual([gone]);
+    expect(removed[0]?.events.at(-1)).toMatchObject({ type: SaveEventType.Removed, walk: id });
   });
 
   it("rebuilds the index under the lock, requesting nothing", async () => {
@@ -712,6 +797,7 @@ describe("bird sync", () => {
       tries.set(cursor, tried);
       return tried % 3 === 0 ? pages.get(cursor || null) : { status: 503, body: "" };
     });
+    settings = { ...settings, dailyRequests: 1000 };
     await sync();
     const walk = readState(paths.state).openWalks.find((open) => open.list === LedgerList.Likes);
     const { requests } = readState(paths.state);

@@ -98,13 +98,16 @@ export interface SyncReader {
 export type SyncSettings = {
   /** Logged-in requests sync may send in any 24 hours. */
   dailyRequests: number;
+  /** Logged-in requests by any bird command in 24 hours at which sync sends none. */
+  accountDailyRequests: number;
   /** Days between two walks of all of Bookmarks, and of all of Likes. */
   bookmarksWalkDays: number;
   likesWalkDays: number;
 };
 
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
-  dailyRequests: 1500,
+  dailyRequests: 300,
+  accountDailyRequests: 5000,
   bookmarksWalkDays: 7,
   likesWalkDays: 30,
 };
@@ -224,7 +227,6 @@ type WalkPolicy = {
   deepEnough?: (depth: HeadDepth) => boolean;
   /** How many more requests this walk may take now; it stays open when none are left. */
   requestsLeft?: () => number;
-  deepWalk: boolean;
 };
 
 type WalkResult = {
@@ -558,11 +560,11 @@ export class SyncRun {
   private async fetchPage(
     walk: OpenWalk,
     cursor: string | null,
-    { deepWalk, requestsLeft }: WalkPolicy,
+    { requestsLeft }: WalkPolicy,
   ): Promise<{ walk: OpenWalk; pages: RecordedPage[] }> {
     const { gate, state } = this.deps;
     const { responses } = await gate.during(
-      { label: walk.id, deepWalk, ...(requestsLeft ? { requestsLeft } : {}) },
+      { label: walk.id, ...(requestsLeft ? { requestsLeft } : {}) },
       () => this.requestListPage(walk, cursor),
     );
     const names = responses.flatMap((response) =>
@@ -745,7 +747,6 @@ export class SyncRun {
     })();
     const { added, end } = await this.readWalk(this.openWalk(list, WalkKind.Head), {
       deepEnough: (depth) => headIsDeepEnough(depth, through),
-      deepWalk: false,
     });
     if (end === WalkEnd.Abandoned || end === WalkEnd.Stalled || end === WalkEnd.Gap) {
       this.unreadHeads.set(list, `the head of ${list} could not be read (${end})`);
@@ -779,10 +780,7 @@ export class SyncRun {
             ).length;
       }
     })();
-    const { added } = await this.readWalk(walk, {
-      deepWalk: true,
-      ...(requestsLeft ? { requestsLeft } : {}),
-    });
+    const { added } = await this.readWalk(walk, requestsLeft ? { requestsLeft } : {});
     this.report.added[list] += added.length;
     this.updateIndex();
     await this.fillContexts(added);
@@ -798,14 +796,13 @@ export class SyncRun {
       return;
     }
     const startedAt = now();
-    const following = await this.readWalk(this.openWalk(FollowListName.Following, WalkKind.Full), {
-      deepWalk: false,
-    });
+    const following = await this.readWalk(
+      this.openWalk(FollowListName.Following, WalkKind.Full),
+      {},
+    );
     const followers =
       following.end === WalkEnd.FollowListEnd
-        ? await this.readWalk(this.openWalk(FollowListName.Followers, WalkKind.Full), {
-            deepWalk: false,
-          })
+        ? await this.readWalk(this.openWalk(FollowListName.Followers, WalkKind.Full), {})
         : undefined;
     if (followers?.end !== WalkEnd.FollowListEnd) {
       state.noteAttempt(FOLLOWS_KEY, now());
