@@ -64,6 +64,7 @@ describe("cli shared config files", () => {
     previousCwd = process.cwd();
     process.chdir(tempHome);
     messages = [];
+    resolveCredentialsMock.mockClear();
     const spy = vi.spyOn(console, "error").mockImplementation((message?: unknown) => {
       messages.push(String(message));
     });
@@ -139,13 +140,65 @@ describe("cli shared config files", () => {
   });
 
   it.each([
-    ["read", ["read", "1000000000000000001"]],
-    ["query-ids --fresh", ["query-ids", "--fresh"]],
-    ["sync", ["sync"]],
-    ["sync --status", ["sync", "--status"]],
-    ["sync --resume", ["sync", "--resume"]],
-  ])("stops `bird %s` when a config can't be parsed, before credentials", async (_name, argv) => {
-    writeGlobalConfig('{ storeDir: "/invented/store"');
+    ["storeDir", ["5", "null", "true", '["/invented"]', '""', '"  "']],
+    ["sync.dailyRequests", ['"100"', "null", "true", "0", "-1", "1.5", "Infinity", "NaN"]],
+  ])("refuses a %s it can't use, whatever else the config holds", (field, values) => {
+    for (const value of values) {
+      const entry =
+        field === "storeDir" ? `storeDir: ${value}` : `sync: { dailyRequests: ${value} }`;
+      writeGlobalConfig(`{ ${entry}, timeoutMs: 5000 }`);
+      const { configError } = createCliContext([], { HOME: tempHome });
+      expect(configError, value).toStartWith(`Invalid config: ${field} must be`);
+    }
+  });
+
+  it("refuses a storeDir that is a file or can't be reached, and takes one still to be made", () => {
+    const configError = (): string | undefined =>
+      createCliContext([], { HOME: tempHome }).configError;
+    writeGlobalConfig('{ storeDir: "~/held/store" }');
+    expect(configError()).toBeUndefined();
+    const held = join(tempHome, "held");
+    mkdirSync(held);
+    chmodSync(held, 0o000);
+    try {
+      expect(configError()).toStartWith("Invalid config: storeDir must be");
+    } finally {
+      chmodSync(held, 0o700);
+    }
+    writeFileSync(join(held, "store"), "");
+    expect(configError()).toStartWith("Invalid config: storeDir must be");
+  });
+
+  it("judges the two fields once the files merge, so a usable local value repairs a bad one", () => {
+    writeGlobalConfig("{ storeDir: 5, sync: { dailyRequests: 0 } }");
+    writeFileSync(
+      join(tempHome, ".birdrc.json5"),
+      '{ storeDir: "~/store", sync: { dailyRequests: 7 } }',
+    );
+    const ctx = createCliContext([], { HOME: tempHome });
+    expect(ctx.configError).toBeUndefined();
+    expect(ctx.config).toEqual({ storeDir: "~/store", sync: { dailyRequests: 7 } });
+  });
+
+  it("takes a store and a request cap it can use", () => {
+    writeGlobalConfig('{ storeDir: "~/store", sync: { dailyRequests: 1 } }');
+    const ctx = createCliContext([], { HOME: tempHome });
+    expect(ctx.configError).toBeUndefined();
+    expect(ctx.config).toEqual({ storeDir: "~/store", sync: { dailyRequests: 1 } });
+  });
+
+  const UNPARSED = '{ storeDir: "/invented/store"';
+  it.each([
+    ["read", UNPARSED, ["read", "1000000000000000001"]],
+    ["read", "{ storeDir: 5 }", ["read", "1000000000000000001"]],
+    ["query-ids --fresh", UNPARSED, ["query-ids", "--fresh"]],
+    ["sync", UNPARSED, ["sync"]],
+    ["sync", "{ storeDir: 5 }", ["sync"]],
+    ["sync", "{ sync: { dailyRequests: 0 } }", ["sync"]],
+    ["sync --status", UNPARSED, ["sync", "--status"]],
+    ["sync --resume", UNPARSED, ["sync", "--resume"]],
+  ])("stops `bird %s` under the config %s, before credentials", async (_name, config, argv) => {
+    writeGlobalConfig(config);
     const printed = spyOn(console, "log").mockImplementation(() => undefined);
     const exit = spyOn(process, "exit").mockImplementation((code) => {
       throw new Error(`exit ${code}`);
@@ -155,7 +208,8 @@ describe("cli shared config files", () => {
       const run = createProgram(ctx).parseAsync(["node", "bird", ...argv]);
       await expect(run).rejects.toThrow("exit 1");
       expect(resolveCredentialsMock).not.toHaveBeenCalled();
-      expect(messages.join("\n")).toContain("Failed to parse config");
+      const why = config === UNPARSED ? "Failed to parse config" : "Invalid config";
+      expect(messages.join("\n")).toContain(why);
       if (argv[0] === "sync") {
         expect(printed.mock.calls[0]?.[0]).toContain('"outcome":"error"');
       }

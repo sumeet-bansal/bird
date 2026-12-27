@@ -216,7 +216,7 @@ Settings come from CLI flags, then environment variables (`BIRD_TIMEOUT_MS`, `BI
 }
 ```
 
-A config file that exists but can't be read or parsed is an error: every command that uses the store or the session exits `1` before it sends anything. `storeDir` is where the store lives (The store, above); every bird invocation from any shell or job writes its responses there. `sync` sets the request cap and the days between walks of a whole list.
+A config file that exists but can't be read or parsed is an error, and so is a `storeDir` or `sync.dailyRequests` of the wrong type or with an unusable value: every command that uses the store or the session exits `1` before it sends anything. `storeDir` is where the store lives (The store, above); every bird invocation from any shell or job writes its responses there. `sync` sets the request cap and the days between walks of a whole list.
 
 ## Query IDs and feature flags
 

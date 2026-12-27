@@ -10,7 +10,7 @@
 - `storeDir` and `sync` in the config file.
 
 ### Changed
-- A config file that exists but can't be read or parsed is an error for every command that uses the store or the session.
+- A config file that exists but can't be read or parsed, or whose `storeDir` or `sync.dailyRequests` can't be used, is an error for every command that uses the store or the session.
 - The response archive's location comes from `storeDir` in the config file. The `BIRD_ARCHIVE_DIR` environment variable is gone.
 
 ## 0.10.1 — 2026-10-31

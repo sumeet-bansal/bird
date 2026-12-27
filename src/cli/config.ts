@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import JSON5 from "json5";
 import { z } from "zod";
 import { CookieSource } from "../lib/cookies.js";
 import { validate } from "../lib/decode.js";
+import { resolveStoreDir } from "../lib/store/location.js";
 
 const CookieSourceSchema = z.enum(CookieSource);
 
@@ -30,7 +31,7 @@ const BirdConfigSchema = z.object({
   timeoutMs: ConfigNumberSchema.optional(),
   quoteDepth: ConfigNumberSchema.optional(),
   /** The store: the response archive, the collections ledger, the index, sync's state. */
-  storeDir: z.string().optional(),
+  storeDir: z.string().trim().min(1).optional(),
   /** `bird sync`'s request cap and the days between its walks of whole lists. */
   sync: SyncConfigSchema.optional(),
 });
@@ -54,12 +55,19 @@ function wellTyped(
 }
 
 /**
- * The config the merged files hold. A field of the wrong type costs only itself and is ignored,
- * inside `sync` too, where a mistyped cadence must not undo a lower request cap; since files merge
- * first, a local field still masks the global one, whatever its type.
+ * The config the merged files hold. Throws when `storeDir` or `sync.dailyRequests` has a value that
+ * can't be used: their defaults would miss the store's halt or raise the request cap. Any other
+ * field of the wrong type costs only itself and is ignored, inside `sync` too. Since files merge
+ * first, a local field masks the global one, whatever its type.
  */
 function decodeConfig(merged: Record<string, unknown>): BirdConfig {
   const sync = JsonObjectSchema.safeParse(merged["sync"]);
+  if (!BirdConfigSchema.shape.storeDir.safeParse(merged["storeDir"]).success) {
+    throw new Error("Invalid config: storeDir must be a path.");
+  }
+  if (!SyncConfigSchema.shape.dailyRequests.safeParse(sync.data?.["dailyRequests"]).success) {
+    throw new Error("Invalid config: sync.dailyRequests must be a positive whole number.");
+  }
   const config = validate(
     BirdConfigSchema,
     wellTyped(BirdConfigSchema.shape, {
@@ -151,13 +159,35 @@ function readConfigFile(path: string): Record<string, unknown> {
   }
 }
 
-/** The merged config. Throws when a file that exists can't be read or parsed. */
+/** Throws when the store `storeDir` names is there but isn't a directory, or can't be reached. */
+function requireUsableStore(configured: string, home: string): void {
+  const root = resolveStoreDir({ configured, home });
+  const isDirectory = ((): boolean => {
+    try {
+      return statSync(root, { throwIfNoEntry: false })?.isDirectory() ?? true;
+    } catch {
+      return false;
+    }
+  })();
+  if (!isDirectory) {
+    throw new Error("Invalid config: storeDir must be a directory bird can use.");
+  }
+}
+
+/**
+ * The merged config. Throws when a file that exists can't be read or parsed, or names a store or a
+ * request cap that can't be used.
+ */
 export function loadConfig(home: string): BirdConfig {
   const globalPath = join(home, ".config", "bird", "config.json5");
   const localPath = join(process.cwd(), ".birdrc.json5");
 
-  return decodeConfig({
+  const config = decodeConfig({
     ...readConfigFile(globalPath),
     ...readConfigFile(localPath),
   });
+  if (config.storeDir !== undefined) {
+    requireUsableStore(config.storeDir, home);
+  }
+  return config;
 }
