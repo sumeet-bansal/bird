@@ -107,7 +107,7 @@ export type SyncSettings = {
 
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   dailyRequests: 300,
-  accountDailyRequests: 5000,
+  accountDailyRequests: 7500,
   bookmarksWalkDays: 7,
   likesWalkDays: 30,
 };

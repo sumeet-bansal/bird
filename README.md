@@ -99,9 +99,9 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 
 | Form | Does |
 | --- | --- |
-| `bird sync` | Everything due, inside the request limits. Meant for a job that starts every few hours: a run that spends its whole cap of 300 takes about five hours, so one started at the same time the next day still finds most of the cap spent. |
+| `bird sync` | Everything due, inside the request limits. Meant for a job that starts every 3 hours: a run that spends its whole cap of 300 takes about five hours, so one started at the same time the next day still finds most of the cap spent. |
 | `bird sync <tweet-id-or-url>` | That tweet's context, now, under the same limits, without making it a save. |
-| `bird sync --status` | What is stored and pending, the last 24 hours of requests against both limits (sync's own by operation, the whole account's, and other commands' by operation), and the last run's outcome. Requests nothing. |
+| `bird sync --status` | What is stored and pending, the last 24 hours of requests against both limits (sync's own by operation, the whole account's, and other commands' by operation), and the last run's outcome. Each list's `headReadAt` is when its head was last read whole: a run the limits block still ends in `budget`, so a job that watches sync's health reads that time. Requests nothing. |
 | `bird sync --dry-run` | What a run started now would request. Requests nothing. |
 | `bird sync --rebuild` | Rebuilds the index from the archive and the ledger. Requests nothing. |
 | `bird sync --resume` | Clears a halt after one passing account check. A person runs this after checking the session in the browser; an agent must never run it. |
@@ -212,7 +212,7 @@ Settings come from CLI flags, then environment variables (`BIRD_TIMEOUT_MS`, `BI
   timeoutMs: 20000,
   quoteDepth: 1,
   storeDir: "~/.local/share/bird",
-  sync: { dailyRequests: 300, accountDailyRequests: 5000, bookmarksWalkDays: 7, likesWalkDays: 30 },
+  sync: { dailyRequests: 300, accountDailyRequests: 7500, bookmarksWalkDays: 7, likesWalkDays: 30 },
 }
 ```
 
@@ -226,7 +226,7 @@ X addresses each GraphQL operation by a rotating query ID baked into its web bun
 
 - **The halt.** A response whose errors carry code 326, Twitter's temporary-lock message, or an authentication error (codes 32, 89, 239, 353) halts the account, whatever its HTTP status and whichever command received it. One exception: `whoami` and the commands that look up the account's own id try several account URLs, and an authentication error counts there only from the one `sync` checks, `account/verify_credentials.json`, because the others can refuse a valid session. A 403 or 401 without one of these doesn't. While `halt.json` exists or can't be read, every command that uses the account's session exits `5` before its first request; `help`, `check`, `sync --status`, `sync --dry-run`, `sync --rebuild` and `query-ids` without `--fresh` still run. Only `bird sync --resume` clears the halt: it sends the account check, the one thing the halt allows, and clears the halt only if the check passes and names the store's account. A person runs it; an agent never does.
 - **Sync's request cap.** `bird sync` sends at most 300 logged-in requests in any 24 hours (`sync.dailyRequests`), account checks, retries and query-ID refreshes included. Each request is recorded in `sync-state.json` before it is sent, so one that times out still counts, and one that can't be recorded isn't sent. No redirect is followed, since that would be a request nothing counted.
-- **The account's limit.** Before each request `sync` counts what every bird command sent with the account in the last 24 hours, and at 5,000 or more (`sync.accountDailyRequests`) it sends nothing, `--resume`'s account check included. It counts its own recorded requests and, for the other commands, the archive's responses, embed answers left out. A request of theirs that got no answer, a direct message or an account page isn't archived, so it isn't counted. The limit holds `sync` back only: other commands keep sending.
+- **The account's limit.** Before each request `sync` counts what every bird command sent with the account in the last 24 hours, and at 7,500 or more (`sync.accountDailyRequests`) it sends nothing, `--resume`'s account check included. It counts its own recorded requests and, for the other commands, the archive's responses, embed answers left out. A request of theirs that got no answer, a direct message or an account page isn't archived, so it isn't counted. The limit holds `sync` back only: other commands keep sending.
 - **Sync's pacing.** One request at a time, each at least a minute after the last, whatever it asks and whichever run sent it, so no hour holds more than 60. When under a quarter of an endpoint's 15-minute quota is left, the run waits for the window to reset, and a new run keeps a pause an earlier one was asked for. Five errors in a row back an endpoint off for 15 minutes, and three back-offs stop it for the run.
 - **The embed endpoint.** It takes no credentials, so neither the halt nor the cap applies; sync keeps its own limits: one request every two seconds, 20,000 in 24 hours, and none after the first refusal or three requests in a row with no answer. Each run first asks for a tweet known to exist. Only that tweet in the answer opens the endpoint for the run, and a "not found" counts as final only then.
 

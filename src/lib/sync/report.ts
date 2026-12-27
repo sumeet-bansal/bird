@@ -17,6 +17,7 @@ import {
   readState,
   requestsInWindow,
 } from "./state.js";
+import { provesAbsence } from "./walk.js";
 
 /**
  * What `bird sync --status` and `--dry-run` print. Both only read the store: neither takes the
@@ -37,6 +38,8 @@ type ListStatus = {
   /** The walks still being read, and the last one that closed. */
   openWalks: WalkSummary[];
   lastClosedWalk: WalkSummary | null;
+  /** When the last head read that read the list without a gap completed; null before the first. */
+  headReadAt: string | null;
 };
 
 export type SyncStatus = {
@@ -69,6 +72,10 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
     const counts = countBy(entries, (entry) => entry.status);
     const walks = readLedgerWalks(paths.root, list);
     const lastClosed = walks.at(-1);
+    const headRead = walks.findLast((walk) => {
+      const end = walkEndOf(walk.ended);
+      return walk.kind === WalkKind.Head && end !== undefined && provesAbsence(end);
+    });
     const toTheEnd = walks.findLast((walk) => reachedListEnd(walkEndOf(walk.ended)));
     return {
       present: counts[SaveStatus.Present] ?? 0,
@@ -84,6 +91,7 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
       openWalks: state.openWalks
         .filter((walk) => walk.list === list)
         .map((walk) => ({ id: walk.id, kind: walk.kind, pages: walk.pages.length, ended: null })),
+      headReadAt: headRead?.closedAt ?? null,
       lastClosedWalk: lastClosed
         ? {
             id: lastClosed.id,

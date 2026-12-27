@@ -615,7 +615,7 @@ describe("bird sync", () => {
       },
       requests: {
         sync: { cap: 300, sent, left: 300 - sent, byOperation: { Bookmarks: 6, Likes: 3 } },
-        account: { cap: 5000, sent, left: 5000 - sent },
+        account: { cap: 7500, sent, left: 7500 - sent },
         otherCommands: {},
         embed: { sent: 0 },
       },
@@ -664,6 +664,35 @@ describe("bird sync", () => {
     expect(resumed.report.detail).toContain("the halt stays: the account made");
     expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
     expect(twitter.requests).toHaveLength(sent);
+  });
+
+  it("shows when each head was last read whole, which a blocked or failed run doesn't move", async () => {
+    const headReads = async (): Promise<Array<string | null>> => {
+      const { collections } = await status();
+      return [collections.bookmarks.headReadAt, collections.likes.headReadAt];
+    };
+    expect(await headReads()).toEqual([null, null]);
+    await sync();
+    const first = await headReads();
+    expect(first.every((at) => at !== null && Date.parse(at) <= clock.now().getTime())).toBe(true);
+
+    // A run the account's limit blocks ends as at the cap and reads no head.
+    clock.advance(DAY_MS / 2);
+    settings = { ...settings, accountDailyRequests: 1 };
+    expect((await sync()).exitCode).toBe(3);
+    expect(await headReads()).toEqual(first);
+
+    // Of the two lists, only the one that could be read moves on.
+    clock.advance(DAY_MS);
+    settings = { ...DEFAULT_SYNC_SETTINGS };
+    const healthy = serve();
+    twitter = new FakeTwitter().route((url) =>
+      url.pathname.endsWith("/Bookmarks") ? { status: 500, body: "" } : healthy.answer(url),
+    );
+    await sync();
+    const [bookmarksRead, likesRead] = await headReads();
+    expect(bookmarksRead).toBe(first[0] ?? "");
+    expect(Date.parse(likesRead ?? "")).toBeGreaterThan(Date.parse(first[1] ?? ""));
   });
 
   it("walks a whole list over several days, and removes a save only once it is done", async () => {

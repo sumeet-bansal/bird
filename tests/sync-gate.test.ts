@@ -41,7 +41,7 @@ describe("the sync gate", () => {
       state: new SyncStateStore(paths.state, () => true),
       lock: { isHeld: () => lockHeld },
       cap: options.cap ?? 300,
-      accountCap: options.accountCap ?? 5000,
+      accountCap: options.accountCap ?? 7500,
       now: clock.now,
       sleep: clock.sleep,
       random: () => 0,
@@ -340,7 +340,7 @@ describe("the sync gate", () => {
       state: new SyncStateStore(paths.state, () => true),
       lock: { isHeld: () => true },
       cap: 300,
-      accountCap: 5000,
+      accountCap: 7500,
       now: clock.now,
       sleep: async (ms) => {
         setHalt(root, {
@@ -492,7 +492,7 @@ describe("what sync may send", () => {
       state: new SyncStateStore(storePaths(root).state, () => true),
       lock: { isHeld: () => true },
       cap: 300,
-      accountCap: 5000,
+      accountCap: 7500,
       now: clock.now,
       sleep: clock.sleep,
       random: () => 0,

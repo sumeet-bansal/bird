@@ -217,7 +217,7 @@ export function walkEnd(view: WalkView, options: { followList: boolean }): WalkE
 }
 
 /** Whether a walk that closed this way read its list from the head without a gap. */
-function provesAbsence(end: WalkEnd): boolean {
+export function provesAbsence(end: WalkEnd): boolean {
   switch (end) {
     case WalkEnd.ListEnd:
     case WalkEnd.CutShort:

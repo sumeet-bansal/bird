@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- `bird sync`: collects the account's likes and bookmarks, with their context, into the local store under a rolling cap of 300 logged-in requests per 24 hours, at most 60 in any hour. It sends nothing while all bird commands together made 5,000 or more in the last 24 hours. Forms: `<tweet-id-or-url>`, `--status`, `--dry-run`, `--rebuild`, `--resume`. One JSON outcome per run, each with its own exit code.
+- `bird sync`: collects the account's likes and bookmarks, with their context, into the local store under a rolling cap of 300 logged-in requests per 24 hours, at most 60 in any hour. It sends nothing while all bird commands together made 7,500 or more in the last 24 hours. Forms: `<tweet-id-or-url>`, `--status`, `--dry-run`, `--rebuild`, `--resume`. One JSON outcome per run, each with its own exit code.
 - The collections ledger in `collections/`, and the rule for when a save counts as removed.
 - The index, `index.sqlite`: tweets, users, context, follows and full-text search, built from the archive and the ledger.
 - The halt: a locked account or a rejected session stops every logged-in command, with exit code `5`, until a person runs `bird sync --resume`.
