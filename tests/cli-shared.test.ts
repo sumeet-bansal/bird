@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, spyOn, vi } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createProgram } from "../src/cli/program.js";
 import { type CredentialResolver, createCliContext } from "../src/cli/shared.js";
 import { CookieSource } from "../src/lib/cookies.js";
 
@@ -124,16 +125,57 @@ describe("cli shared config files", () => {
     }
   });
 
-  it("warns and ignores a config that is not JSON5", () => {
+  it("says why a config that is not JSON5 can't be used", () => {
     for (const contents of ["{ timeoutMs: 5000,, }", "", "{ timeoutMs: 5000", "timeoutMs: 5000"]) {
       messages = [];
       const configPath = writeGlobalConfig(contents);
       const ctx = createCliContext([], { ...process.env, HOME: tempHome });
       expect(ctx.config).toEqual({});
+      expect(ctx.configError).toStartWith(`Failed to parse config at ${configPath}: JSON5:`);
       expect(warnings()).toEqual([
         expect.stringContaining(`Failed to parse config at ${configPath}: JSON5:`),
       ]);
     }
+  });
+
+  it.each([
+    ["read", ["read", "1000000000000000001"]],
+    ["query-ids --fresh", ["query-ids", "--fresh"]],
+    ["sync", ["sync"]],
+    ["sync --status", ["sync", "--status"]],
+    ["sync --resume", ["sync", "--resume"]],
+  ])("stops `bird %s` when a config can't be parsed, before credentials", async (_name, argv) => {
+    writeGlobalConfig('{ storeDir: "/invented/store"');
+    const printed = spyOn(console, "log").mockImplementation(() => undefined);
+    const exit = spyOn(process, "exit").mockImplementation((code) => {
+      throw new Error(`exit ${code}`);
+    });
+    try {
+      const ctx = createCliContext([], { HOME: tempHome }, resolveCredentialsMock);
+      const run = createProgram(ctx).parseAsync(["node", "bird", ...argv]);
+      await expect(run).rejects.toThrow("exit 1");
+      expect(resolveCredentialsMock).not.toHaveBeenCalled();
+      expect(messages.join("\n")).toContain("Failed to parse config");
+      if (argv[0] === "sync") {
+        expect(printed.mock.calls[0]?.[0]).toContain('"outcome":"error"');
+      }
+    } finally {
+      exit.mockRestore();
+      printed.mockRestore();
+    }
+  });
+
+  it("doesn't take a config it can't reach for one that isn't there", () => {
+    writeGlobalConfig('{ storeDir: "/invented/store" }');
+    const configDir = join(tempHome, ".config", "bird");
+    chmodSync(configDir, 0o000);
+    try {
+      expect(createCliContext([], { HOME: tempHome }).configError).toContain("EACCES");
+    } finally {
+      chmodSync(configDir, 0o700);
+    }
+    rmSync(configDir, { recursive: true });
+    expect(createCliContext([], { HOME: tempHome }).configError).toBeUndefined();
   });
 
   it("lets a local field mask the global one, whatever its type", async () => {

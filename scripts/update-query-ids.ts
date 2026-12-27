@@ -58,7 +58,7 @@ async function readExistingIds(): Promise<QueryIds> {
 async function main(): Promise<void> {
   // Discovery sends the account's cookies, so it obeys the halt like any logged-in command.
   const home = homedir();
-  const config = loadConfig(home, (message) => console.warn(`[warn] ${message}`));
+  const config = loadConfig(home);
   refuseIfHalted(resolveStoreDir({ configured: config.storeDir, home }));
   const { cookies, warnings } = await resolveCredentials({});
   for (const warning of warnings) {

@@ -114,8 +114,10 @@ export function viewWalk(
       // Nothing is asked of a finished walk; a page recorded after it changes no judgment.
       continue;
     }
-    // A request for the head once the descent has a valid page starts the re-read.
-    if (!reread && !options.followList && page.requestCursor === null && validPages > 0) {
+    // A request for the head once the descent has a valid page starts the re-read, or starts it
+    // over when it had already gone below the head.
+    const isBelowHead = !reread || reread.expected !== null;
+    if (isBelowHead && !options.followList && page.requestCursor === null && validPages > 0) {
       reread = newChain();
     }
     const current = reread ?? descent;

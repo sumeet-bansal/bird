@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import JSON5 from "json5";
 import { z } from "zod";
@@ -130,29 +130,34 @@ export function resolveQuoteDepth(
   return undefined;
 }
 
-/** A config file's top-level fields; a file whose top level is not an object holds none. */
-function readConfigFile(path: string, warn: (message: string) => void): Record<string, unknown> {
-  if (!existsSync(path)) {
-    return {};
-  }
+/**
+ * A config file's top-level fields; a file whose top level is not an object holds none. Throws
+ * when the file can't be read or parsed: the store and the request cap it sets are then unknown.
+ */
+function readConfigFile(path: string): Record<string, unknown> {
   try {
     const raw = readFileSync(path, "utf8");
     const fields = validate(JsonObjectSchema, JSON5.parse(raw));
     return fields.success ? fields.data : {};
   } catch (error) {
-    warn(
+    // Only this code says there is no such file; a directory that can't be entered may hold one.
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return {};
+    }
+    throw new Error(
       `Failed to parse config at ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
     );
-    return {};
   }
 }
 
-export function loadConfig(home: string, warn: (message: string) => void): BirdConfig {
+/** The merged config. Throws when a file that exists can't be read or parsed. */
+export function loadConfig(home: string): BirdConfig {
   const globalPath = join(home, ".config", "bird", "config.json5");
   const localPath = join(process.cwd(), ".birdrc.json5");
 
   return decodeConfig({
-    ...readConfigFile(globalPath, warn),
-    ...readConfigFile(localPath, warn),
+    ...readConfigFile(globalPath),
+    ...readConfigFile(localPath),
   });
 }

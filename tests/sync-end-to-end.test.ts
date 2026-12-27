@@ -164,7 +164,7 @@ describe("bird sync, end to end", () => {
         random: () => 0,
         stopRequested: () => false,
         embedClient: embed,
-        index: (dir) => new LockedIndex(dir, clock.now),
+        index: (dir, holdsStore) => new LockedIndex(dir, clock.now, holdsStore),
         withIndexCopy,
         reader: async (gate) =>
           new TwitterClient({

@@ -36,6 +36,8 @@ import {
 export interface IndexBuildOptions {
   /** The clock for the build time recorded in the index; the system clock by default. */
   now?: () => Date;
+  /** Whether the caller still holds the store's writer lock; asked before the index is replaced. */
+  holdsStore?: () => boolean;
 }
 
 export interface IndexBuildResult {
@@ -124,9 +126,12 @@ function flushToDisk(file: string): void {
   }
 }
 
-/** Puts the finished staging file in the index's place. */
-function publish(staging: string, target: string): void {
+/** Puts the finished staging file in the index's place, unless another process has the store. */
+function publish(staging: string, target: string, holdsStore: () => boolean): void {
   flushToDisk(staging);
+  if (!holdsStore()) {
+    throw new Error("another process took the store's lock");
+  }
   renameSync(staging, target);
   // The rename itself is durable once its directory is.
   flushToDisk(path.dirname(target));
@@ -200,6 +205,13 @@ function build(storeDir: string, update: boolean, options: IndexBuildOptions): I
   const target = indexFileOf(storeDir);
   const staging = `${target}.building`;
   const archiveDir = archiveDirOf(storeDir);
+  const holdsStore = options.holdsStore ?? (() => true);
+  /** Removes this build's staging file. Without the lock, the file may be another build's. */
+  const discard = (): void => {
+    if (holdsStore()) {
+      rmSync(staging, { force: true });
+    }
+  };
   mkdirSync(storeDir, { recursive: true });
   // A staging file here is a dead build's: one build runs at a time.
   rmSync(staging, { force: true });
@@ -214,7 +226,7 @@ function build(storeDir: string, update: boolean, options: IndexBuildOptions): I
       const counts = countsOf(db);
       db.close();
       open = false;
-      rmSync(staging, { force: true });
+      discard();
       return {
         changed: false,
         rebuilt: false,
@@ -245,13 +257,13 @@ function build(storeDir: string, update: boolean, options: IndexBuildOptions): I
     };
     db.close();
     open = false;
-    publish(staging, target);
+    publish(staging, target, holdsStore);
     return result;
   } catch (error) {
     if (open) {
       db.close();
     }
-    rmSync(staging, { force: true });
+    discard();
     throw error;
   }
 }

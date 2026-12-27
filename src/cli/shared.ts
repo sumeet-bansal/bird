@@ -42,6 +42,8 @@ export type CliContext = {
   p: (kind: StatusKind) => string;
   l: (kind: LabelKind) => string;
   config: BirdConfig;
+  /** Why the config couldn't be read. Only a command that needs neither store nor session runs. */
+  configError: string | undefined;
   applyOutputFromCommand: (command: Command) => void;
   resolveTimeoutFromOptions: (options: { timeout?: string | number }) => number | undefined;
   resolveQuoteDepthFromOptions: (options: { quoteDepth?: string | number }) => number | undefined;
@@ -150,11 +152,18 @@ export function createCliContext(
   };
 
   const home = env["HOME"] || homedir();
-  const config = loadConfig(home, (message) => {
-    console.error(colors.muted(`${p(StatusKind.Warn)}${message}`));
-  });
-  // A test process has no store unless a test sets one, so it never touches a real one.
-  if (process.env.NODE_ENV !== "test") {
+  const { config, configError } = ((): Pick<CliContext, "config" | "configError"> => {
+    try {
+      return { config: loadConfig(home), configError: undefined };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(colors.muted(`${p(StatusKind.Warn)}${message}`));
+      return { config: {}, configError: message };
+    }
+  })();
+  // A test process has no store unless a test sets one, so it never touches a real one. Nor has a
+  // process whose config can't be read, since the file may name another store than the default.
+  if (process.env.NODE_ENV !== "test" && configError === undefined) {
     useStoreDir(resolveStoreDir({ configured: config.storeDir, home }));
   }
 
@@ -310,6 +319,7 @@ export function createCliContext(
     p,
     l,
     config,
+    configError,
     applyOutputFromCommand,
     resolveTimeoutFromOptions,
     resolveQuoteDepthFromOptions,

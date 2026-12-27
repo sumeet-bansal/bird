@@ -60,6 +60,7 @@ export const KNOWN_COMMANDS = new Set([
 /**
  * Whether a command sends nothing with the account's session, so the halt doesn't apply to it.
  * `sync` applies the halt itself: its `--status` reads the store and `--resume` clears the halt.
+ * It also reports a config that can't be read itself, as its one JSON line.
  */
 function ignoresHalt(command: Command): boolean {
   const name = command.name();
@@ -185,6 +186,11 @@ export function createProgram(ctx: CliContext): Command {
 
   program.hook("preAction", (_thisCommand, actionCommand) => {
     ctx.applyOutputFromCommand(actionCommand);
+    // Without its config a command can't know which store holds the halt and the request count.
+    if (ctx.configError !== undefined && !ignoresHalt(actionCommand)) {
+      console.error(`${ctx.p(StatusKind.Err)}bird: ${ctx.configError}`);
+      process.exit(1);
+    }
     // Every logged-in command stops here while the halt is in force, before its first request.
     const root = storeDir();
     const halt = root && !ignoresHalt(actionCommand) ? readHalt(root) : undefined;

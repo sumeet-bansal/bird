@@ -68,6 +68,20 @@ describe("a walk judged from its pages", () => {
     );
   });
 
+  it("starts the re-read over when the head is requested again partway through it", () => {
+    const pages = [
+      page(null, [3, 4], null),
+      page(null, [1], "c1"),
+      // The re-read stopped below the head; save 5 was added back above it since.
+      page(null, [5, 1], "d1"),
+    ];
+    const view = viewWalk(pages, { followList: false });
+    expect(view).toMatchObject({ phase: WalkPhase.Reread, nextCursor: "d1", gap: false });
+    expect(view.shown.has(tid(5))).toBe(true);
+    const done = viewWalk([...pages, page("d1", [3, 4], "d2")], { followList: false });
+    expect(done).toMatchObject({ phase: WalkPhase.Closed, gap: false });
+  });
+
   it("counts an answer whose request can't be read as a failed try", () => {
     const unreadable = {
       ...page(null, [], null),

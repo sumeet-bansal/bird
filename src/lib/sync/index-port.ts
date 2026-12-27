@@ -32,16 +32,17 @@ export class LockedIndex implements StoreIndex {
   constructor(
     private readonly storeDir: string,
     private readonly now: () => Date,
+    private readonly holdsStore: () => boolean,
   ) {}
 
   update(): IndexBuildResult {
     this.close();
-    return updateIndex(this.storeDir, { now: this.now });
+    return updateIndex(this.storeDir, { now: this.now, holdsStore: this.holdsStore });
   }
 
   rebuild(): IndexBuildResult {
     this.close();
-    return rebuildIndex(this.storeDir, { now: this.now });
+    return rebuildIndex(this.storeDir, { now: this.now, holdsStore: this.holdsStore });
   }
 
   facts(tweetId: string): TweetFacts | undefined {

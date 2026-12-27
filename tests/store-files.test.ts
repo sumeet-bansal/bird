@@ -43,7 +43,7 @@ describe("the store's files", () => {
       path.join(dir, ".config", "bird", "config.json5"),
       '{ sync: { dailyRequests: 100, bookmarksWalkDays: "weekly" } }',
     );
-    expect(loadConfig(dir, () => undefined).sync).toEqual({ dailyRequests: 100 });
+    expect(loadConfig(dir).sync).toEqual({ dailyRequests: 100 });
   });
 
   it.each([

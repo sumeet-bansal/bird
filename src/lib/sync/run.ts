@@ -657,6 +657,9 @@ export class SyncRun {
     const depth: HeadDepth = { knownStreak: 0, lowestSavedAt: undefined, pages: 0 };
     let unanswered = 0;
     let readPast = 0;
+    // A save can be added back above the point where an earlier run left the re-read, so a walk
+    // that goes on from there reads the head again first.
+    let restartsReread = resumes && viewWalk(pages, { followList }).phase === WalkPhase.Reread;
     const closed = (forced?: WalkEnd): WalkResult => ({
       added: [...added],
       end: this.close(walk, pages, forced),
@@ -674,6 +677,9 @@ export class SyncRun {
       const turnsToReread =
         view.phase === WalkPhase.Descent && (policy.deepEnough?.(depth) ?? false);
       const cursor = ((): string | null | undefined => {
+        if (restartsReread) {
+          return null;
+        }
         if (view.badStreak >= PAGE_TRIES) {
           // Reading on past a page that stays bad still collects saves, and proves nothing.
           const past = view.lastBad?.bottomCursor ?? null;
@@ -698,6 +704,7 @@ export class SyncRun {
       const fetched = await this.fetchPage(walk, cursor, policy);
       walk = fetched.walk;
       unanswered = fetched.pages.length === 0 ? unanswered + 1 : 0;
+      restartsReread &&= fetched.pages.length === 0;
       for (const page of fetched.pages) {
         for (const id of this.sightPage(walk.list, page)) {
           added.add(id);
@@ -750,8 +757,7 @@ export class SyncRun {
   /** Walks a whole save list when its cadence says one is due, or goes on with the open one. */
   private async fullWalkIfDue(list: LedgerList, everyDays: number): Promise<void> {
     const { paths, now, state } = this.deps;
-    // An open walk goes on below the head, so it relies on this run's head read for a save added
-    // back since; and a head that can't be read now would only spend the walk's requests.
+    // A head that can't be read now would only spend the walk's requests.
     if (
       this.unreadHeads.has(list) ||
       !fullWalkIsDue(paths, state.current, list, everyDays, now())

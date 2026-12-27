@@ -46,8 +46,13 @@ const LOCKED = JSON.stringify({
 
 /** Ten bookmarks saved two months before the tests' clock, newest first. */
 const BOOKMARKS = Array.from({ length: 10 }, (_, index) => tid(11 + index));
+/** Two bookmarks saved after those, newest first; a list holds them only where a test adds them. */
+const NEWER = [tid(1), tid(2)];
 const RANKS = new Map(
-  BOOKMARKS.map((id, index) => [id, bookmarkRank("2026-01-01T00:00:00.000Z", 100 - index)]),
+  [...NEWER, ...BOOKMARKS].map((id, index) => [
+    id,
+    bookmarkRank("2026-01-01T00:00:00.000Z", 100 - index),
+  ]),
 );
 const LIKES = [tid(21), tid(22), tid(23)];
 
@@ -714,6 +719,49 @@ describe("bird sync", () => {
     expect(twitter.requests).toHaveLength(requests.length);
     // Its 600 requests each write the state file: more than the default 5 s on a busy machine.
   }, 60_000);
+
+  it("reads the head again before it goes on with a re-read an earlier run left", async () => {
+    await sync();
+    clock.advance(8 * DAY_MS);
+    // One old save is gone. Two new ones arrive during the descent, so the re-read takes two
+    // pages, and the run stops after the first.
+    const readded = tid(19);
+    const rest = BOOKMARKS.filter((id) => id !== readded);
+    bookmarks = rest;
+    index.settle(NEWER);
+    const original = twitter.fetch;
+    const afterAnswer = (act: (operation: string | undefined) => void): void => {
+      twitter.fetch = Object.assign(
+        async (...args: Parameters<typeof fetch>): Promise<Response> => {
+          const response = await original(...args);
+          act(twitter.requests.at(-1)?.operation);
+          return response;
+        },
+        { preconnect: (): void => undefined },
+      );
+    };
+    const descended = (): number =>
+      readState(paths.state).openWalks.find((walk) => walk.kind === WalkKind.Full)?.pages.length ??
+      0;
+    afterAnswer(() => {
+      bookmarks = descended() >= 4 ? [...NEWER, ...rest] : bookmarks;
+      stopping = descended() >= 5;
+    });
+    expect((await sync()).report.detail).toBe("stopped by a signal");
+    const [open] = readState(paths.state).openWalks;
+    expect(cursorsOf(open?.id ?? "").at(-1)).toBeNull();
+
+    // The old save is added back once the next run has read the head and before it goes on.
+    stopping = false;
+    clock.advance(DAY_MS);
+    afterAnswer((operation) => {
+      bookmarks = operation === "Likes" ? [readded, ...NEWER, ...rest] : bookmarks;
+    });
+    const resumed = await report();
+    expect(resumed.walks).toContainEqual({ id: open?.id ?? "", ended: WalkEnd.ListEnd });
+    expect(entry(LedgerList.Bookmarks, readded)?.status).toBe(SaveStatus.Present);
+    expect(resumed.removed?.bookmarks).toBe(0);
+  });
 
   it("confirms no removal with a head read that ran while the walk was open", async () => {
     // The ledger holds the last save; Twitter's list now ends above it, in every walk.

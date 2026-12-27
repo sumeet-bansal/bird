@@ -76,7 +76,7 @@ export type SyncEnvironment = {
   stopRequested: () => boolean;
   embedClient: EmbedClient;
   /** The store's index, for a form that holds the writer lock. */
-  index: (storeDir: string) => StoreIndex;
+  index: (storeDir: string, holdsStore: () => boolean) => StoreIndex;
   /** The same index read through a private copy, for a form that doesn't. */
   withIndexCopy: typeof withIndexCopy;
   /** The reader for the signed-in account, sending through `gate`; undefined without credentials. */
@@ -111,7 +111,7 @@ async function writeStore(
   if (!lock) {
     return { outcome: SyncOutcome.Busy, detail: "another sync run holds the store" };
   }
-  const index = env.index(paths.root);
+  const index = env.index(paths.root, () => lock.isHeld());
   try {
     if (form === SyncForm.Rebuild) {
       const { responsesRead, problemResponses, bareUsers, tweets, users, saves } = index.rebuild();
@@ -261,9 +261,9 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
       if (!parsed.ok) {
         return printAndExit(ctx, outcome({ outcome: SyncOutcome.Error, detail: parsed.error }));
       }
-      const root = storeDir();
+      const root = ctx.configError === undefined ? storeDir() : null;
       if (!root) {
-        const detail = "This process has no store.";
+        const detail = ctx.configError ?? "This process has no store.";
         return printAndExit(ctx, outcome({ outcome: SyncOutcome.Error, detail }));
       }
       let stopping = false;
@@ -288,7 +288,7 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
           random: Math.random,
           stopRequested: () => stopping,
           embedClient: new HttpEmbedClient(),
-          index: (dir) => new LockedIndex(dir, () => new Date()),
+          index: (dir, holdsStore) => new LockedIndex(dir, () => new Date(), holdsStore),
           withIndexCopy,
           reader: async (gate) => {
             const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);

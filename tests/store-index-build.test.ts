@@ -448,6 +448,29 @@ describe("order independence", () => {
   });
 });
 
+describe("a build that lost the store's lock", () => {
+  it.each([
+    ["an update", updateIndex],
+    ["a rebuild", rebuildIndex],
+  ])("%s leaves the index and the new holder's staging file alone", (_name, run) => {
+    const [first, ...rest] = everyKind();
+    const store = storeWith(first ? [first] : []);
+    rebuildIndex(store, options);
+    const before = dumpIndex(store);
+    for (const record of rest) {
+      archive(store, record);
+    }
+    const staging = path.join(store, "index.sqlite.building");
+    const holdsStore = (): boolean => {
+      writeFileSync(staging, "the new holder's");
+      return false;
+    };
+    expect(() => run(store, { ...options, holdsStore })).toThrow("took the store's lock");
+    expect(dumpIndex(store)).toEqual(before);
+    expect(readFileSync(staging, "utf8")).toBe("the new holder's");
+  });
+});
+
 describe("the derived tables", () => {
   const store = storeWith(everyKind());
   writeEveryLedger(store);

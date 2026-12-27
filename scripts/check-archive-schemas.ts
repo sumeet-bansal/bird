@@ -285,7 +285,7 @@ function main(): number {
     return 2;
   }
   const home = homedir();
-  const config = loadConfig(home, (message) => console.error(message));
+  const config = loadConfig(home);
   const root = storePaths(resolveStoreDir({ configured: config.storeDir, home })).archive;
 
   // File names start with an ISO timestamp, so name order is time order.
