@@ -96,6 +96,45 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 
 Every API response except DMs and account settings, whichever command fetched it, is also saved as one gzip file at `~/.local/share/bird/archive/YYYY/MM/DD/<time>-<operation>-<id>.json.gz`, holding `archivedAt`, `method`, `url`, `status`, `rateLimit`, and the raw `body` as a string. Request headers are never stored, and a failed save warns on stderr without failing the command. `BIRD_ARCHIVE_DIR` moves the archive; `off` disables it.
 
+### Index
+
+A store folder holds the response archive in `archive/`, the collections ledger in `collections/`, and `index.sqlite`, a SQLite database built from those two and nothing else: deleting it loses nothing. `rebuildIndex(storeDir)` builds it from every response; `updateIndex(storeDir)` reads only the responses the index has not read and gives the same rows (both in `src/lib/store/index-build.ts`). An update does nothing when no response is new and the ledger is unchanged, and rebuilds when there is no index, its schema version is another, or it holds a response the archive no longer does.
+
+**Reading it.** A build writes `index.sqlite.building` beside the index, flushes it, and renames it over `index.sqlite`, so the path always holds a whole index and a build that dies leaves the old one. A reader copies the file (`cp -c` costs no space) and opens its copy: SQLite on macOS fails a connection whose file was renamed over. A reader checks `meta.schema_version` (now `1`) and stops on any other value. One build runs at a time; the caller sees to that.
+
+**What it reads.** `Likes`, `Bookmarks`, `TweetDetail`, `Following` and `Followers` responses, the v1.1 `friends/list.json` and `followers/list.json`, and answers of the login-free embed endpoint (`cdn.syndication.twimg.com/tweet-result?id=<tweet id>`). Bodies are read with the schemas the live commands use. Every other operation stays in the archive unindexed, a response with an error status yields nothing, and a 200 whose body is not JSON or not its operation's shape is recorded in `responses.problem` and skipped.
+
+**How responses merge.** Each rule is a maximum over a total order, so the rows depend on which responses were read and never on the order.
+
+- An embed answer supplies a tweet's or user's content only while no logged-in response shows it; `route` says which supplied the row.
+- Within a route, each field comes from the newest response that carries it. A field a later response leaves out, such as an article's body, keeps the value an earlier one gave.
+- A long post's whole text outranks a copy that is cut short or lacks the long form, whichever is newer. `text_truncated` is 1 while only the first 280 characters are known.
+- Among embed answers, the answer asked for the tweet outranks one that nests it.
+- Video renditions are kept from every response, in `video_renditions`.
+- A tombstone never removes a tweet's row: `tombstones` holds what Twitter said in place of a tweet, apart from the content in `tweets`. One that states a reason outranks one that does not, then the newer wins. A response that also carries a rate-limit or authentication error yields no tombstones.
+- Equal fetch times break by file name.
+
+**Tables.** Times are ISO 8601 UTC with milliseconds; `response` columns hold a response's name, its path under `archive/` without `.json.gz`.
+
+| Table | Rows | Columns |
+| --- | --- | --- |
+| `meta` | Key and value | `schema_version`, `built_at`, `ledger_digest`, and `follows_at` (the fetch time of the first page of the follow lists read, absent with none) |
+| `responses` | Every response read | `name`, `archived_at`, `kind`, `status`, `subject` (the tweet a `TweetDetail` or embed request asked for), `problem` |
+| `tweets` | One per tweet | `id`, `author_id`, `published_at` (Unix ms, from the id; from the stated time for an id older than that scheme), `created_at`, `text` (short links expanded, own media links removed), `lang`, `conversation_id`, `in_reply_to_id`, `in_reply_to_user_id`, `quoted_id`, `retweeted_id`, `is_note`, `text_truncated`, `media`, `links`, `card`, `article`, `metrics` (JSON), `route` (`logged-in` or `embed`), `first_seen_at`, `last_seen_at` (over every response of either route), `response` (the newest response supplying a field), `field_responses` (JSON: the fields that came from another response) |
+| `users` | One per user | `id`, `screen_name`, `name`, `description`, `avatar_url`, `verified`, `following`, `followed_by`, `followers`, then `route` to `field_responses` as in `tweets`. A flag no response carried is null, not 0 |
+| `sightings` | Each response that shows a tweet | `tweet_id`, `response` |
+| `video_renditions` | Each listed rendition of a tweet's video | `tweet_id`, `image_url` (the media's poster), `url`, `content_type`, `bitrate`, `width`, `height`, `response` |
+| `tombstones` | One per withheld tweet | `tweet_id`, `kind` (`TweetTombstone`, `TweetUnavailable`, `Missing` for a conversation whose own slot is empty, `NotFound` for an embed 404), `reason`, `observed_at`, `route`, `response` |
+| `details` | Tweets whose own conversation is archived: a `TweetDetail` for the tweet that lists it as an entry of its own, whether that entry shows the tweet, a tombstone or nothing | `tweet_id`, `observed_at`, `response` (the newest) |
+| `embed_answers` | The newest embed answer that settled a tweet | `tweet_id`, `outcome` (`tweet`, `tombstone`, `not-found`), `observed_at`, `response` |
+| `follow_pages` | The users of each follow-list page, in order | `response`, `position`, `list` (`following` or `followers`), `user_id` |
+| `follows` | The follow lists as last read whole | `user_id`, `following`, `follower` |
+| `collection_items` | The ledger's saves | `collection` (`likes` or `bookmarks`), `tweet_id`, `position` (0 is the newest save), `status`, `first_seen_at`, `removed_observed_at`, `removed_why`, `sort_index` |
+| `context` | Per save, how complete its context is | `collection`, `tweet_id`, `ancestors` and `quotes` (`not-applicable`, `complete`, `missing`, `unavailable`), `detail` (`observed` or `pending`) |
+| `tweets_fts` | Full-text search (FTS5), `rowid` = tweet id | `tweet_id`, `text` (with an article's title and body), `author` (handle and name), `quoted` (the quoted tweet's text) |
+
+**The ledger.** `collections/` holds JSON Lines files whose record shapes are the zod schemas in `src/lib/store/ledger-schema.ts`. `likes.jsonl` and `bookmarks.jsonl` hold one record per save, in the list's own order with the newest save first; `<list>.walks.jsonl` holds one record per read of that list; `follows.walks.jsonl` holds one record per read of both follow lists to the end, naming its pages. The index takes saves as the ledger states them, and takes `follows` from the pages of the last record in `follows.walks.jsonl`; a page the archive lacks fails the build rather than leave a follow list short.
+
 ## Credentials and config
 
 Credentials resolve in this order: `--auth-token` and `--ct0`; the `AUTH_TOKEN` and `CT0` environment variables (or `TWITTER_AUTH_TOKEN`, `TWITTER_CT0`); then browser cookies from Safari, Chrome, or Firefox, in the order `--cookie-source` gives. Chromium variants such as Brave and Arc read from a profile directory or cookie database passed with `--chrome-profile-dir`; Brave's keychain entry is supported.
