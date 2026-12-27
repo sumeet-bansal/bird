@@ -49,6 +49,9 @@ const ResponseRefSchema = z.string().min(1);
 
 const TimestampSchema = z.iso.datetime();
 
+const DigitsSchema = z.string().regex(/^\d+$/);
+const TweetIdSchema = DigitsSchema;
+
 /** A page showed the save: for the first time (`added`), or again after a removal (`restored`). */
 const SightingEventSchema = z.object({
   type: z.enum([SaveEventType.Added, SaveEventType.Restored]),
@@ -73,7 +76,7 @@ export type SaveEvent = z.output<typeof SaveEventSchema>;
 
 /** One save: a tweet in one list, with its history. */
 export const LedgerEntrySchema = z.object({
-  tweetId: z.string().regex(/^\d+$/),
+  tweetId: TweetIdSchema,
   status: z.enum(SaveStatus),
   /** When a page first showed the save; an observation time, not when the tweet was saved. */
   firstSeen: TimestampSchema,
@@ -81,7 +84,19 @@ export const LedgerEntrySchema = z.object({
    * The `sortIndex` of the save's timeline entry, as Twitter sent it. For a bookmark,
    * `sortIndex >> 20` is the save time in Unix milliseconds; a like's says nothing about time.
    */
-  sortIndex: z.string().regex(/^\d+$/).optional(),
+  sortIndex: DigitsSchema.optional(),
+  /**
+   * When a page of the list last showed the save. A walk removes a save only when this is before
+   * the walk started. Every entry `bird sync` writes carries it.
+   */
+  lastSeen: TimestampSchema,
+  /**
+   * A like's rank in its list, which its `sortIndex` does not give: the like-time key in the
+   * cursor of the page that last showed it, so the like ranks at this number or above it. A walk
+   * removes at once only a save ranked at or above the lowest one it showed. Absent on a bookmark,
+   * whose `sortIndex` is its rank, and on a like no page with a readable cursor has shown.
+   */
+  rank: DigitsSchema.optional(),
   /** Oldest first. */
   events: z.array(SaveEventSchema),
 });
@@ -94,6 +109,16 @@ export const LedgerWalkSchema = z.object({
   pages: z.array(ResponseRefSchema),
   /** How the walk ended, in words. */
   ended: z.string(),
+  /** When the walk asked for its first page. A save last seen before then may be judged missing. */
+  startedAt: TimestampSchema,
+  /** When its removals were decided. The next walk of the whole list is due from here. */
+  closedAt: TimestampSchema,
+  /**
+   * The saves a walk of the whole list missed below the lowest save it showed. Each is removed
+   * when the next walk of the whole list misses it too, unless a page showed it meanwhile. Absent on a walk that left none, and on a
+   * read of the follow lists.
+   */
+  unconfirmed: z.array(TweetIdSchema).optional(),
 });
 export type LedgerWalk = z.output<typeof LedgerWalkSchema>;
 

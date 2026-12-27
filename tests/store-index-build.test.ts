@@ -347,6 +347,7 @@ function writeEveryLedger(store: string): void {
       tweetId: "105",
       status: "removed",
       firstSeen: T1,
+      lastSeen: T1,
       sortIndex: "10",
       events: [
         { type: "added", at: T1, response: names[0] },
@@ -357,12 +358,21 @@ function writeEveryLedger(store: string): void {
   ]);
   appendLedger(store, "bookmarks.jsonl", [presentEntry("107"), presentEntry("101")]);
   appendLedger(store, "follows.walks.jsonl", [
-    { id: "follows-old", kind: "full", pages: [names[12]], ended: "both lists read to the end" },
+    {
+      id: "follows-old",
+      kind: "full",
+      pages: [names[12]],
+      ended: "both lists read to the end",
+      startedAt: T1,
+      closedAt: T1,
+    },
     {
       id: "follows-new",
       kind: "full",
       pages: [names[9], names[10], names[11]],
       ended: "both lists read to the end",
+      startedAt: T1,
+      closedAt: T1,
     },
   ]);
 }
@@ -723,6 +733,8 @@ describe("records that carry too little", () => {
         kind: "full",
         pages: [nameOf(following), nameOf(followers)],
         ended: "both lists read to the end",
+        startedAt: T1,
+        closedAt: T1,
       },
     ]);
 
@@ -841,6 +853,35 @@ describe("replacing the index", () => {
     expect(updateIndex(store, options)).toMatchObject({ rebuilt: true, tweets: 1 });
   });
 
+  it("keeps the follow lists of the read before when a page of the newest can't be read", () => {
+    const [older, newer, followers] = [
+      followingPage(T1, [{ id: "9002" }, { id: "9005" }]),
+      followingPage(T2, [{ id: "9006" }], "00000001"),
+      followersPage(T1, [{ id: "9007" }]),
+    ];
+    const store = storeWith([older, newer, followers]);
+    const read = (id: string, page: Archived) => ({
+      id,
+      kind: "full",
+      pages: [nameOf(page), nameOf(followers)],
+      ended: "both lists read to the end",
+      startedAt: T1,
+      closedAt: T1,
+    });
+    appendLedger(store, "follows.walks.jsonl", [
+      read("follows-1", older),
+      read("follows-2", newer),
+    ]);
+    writeFileSync(path.join(store, "archive", `${nameOf(newer)}.json.gz`), "half a file");
+
+    expect(rebuildIndex(store, options).problemResponses).toHaveLength(1);
+    expect(rowsOf(store, "SELECT user_id FROM follows ORDER BY user_id")).toEqual([
+      { user_id: "9002" },
+      { user_id: "9005" },
+      { user_id: "9007" },
+    ]);
+  });
+
   it("refuses follow lists whose pages the archive lacks", () => {
     const store = storeWith(first);
     appendLedger(store, "follows.walks.jsonl", [
@@ -849,6 +890,8 @@ describe("replacing the index", () => {
         kind: "full",
         pages: ["2026/12/20/invented-Following-00000000"],
         ended: "both lists read to the end",
+        startedAt: T1,
+        closedAt: T1,
       },
     ]);
 

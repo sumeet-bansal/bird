@@ -1,4 +1,5 @@
 import { validate } from "./decode.js";
+import { AUTH_ERROR_CODES, numericCodes } from "./error-codes.js";
 import {
   type GraphqlError,
   GraphqlErrorsEnvelopeSchema,
@@ -47,8 +48,6 @@ export type TweetReadFailure = {
   message: string;
 };
 
-// 32/89/239: bad or expired credentials; 326: account locked; 353: ct0 mismatch.
-const AUTH_ERROR_CODES = new Set([32, 89, 239, 326, 353]);
 const RATE_LIMIT_ERROR_CODE = 88;
 
 // Tombstones carry no machine-readable reason; Twitter's display text is the only signal.
@@ -57,13 +56,6 @@ const SUSPENDED_TOMBSTONE = /suspended/i;
 const PROTECTED_TOMBSTONE = /limits who can view|protected/i;
 const WITHHELD_TOMBSTONE = /withheld/i;
 const DELETED_TOMBSTONE = /\bPost (?:was|has been) deleted\b/i;
-
-function numericCodes(errors: GraphqlError[]): number[] {
-  return errors.flatMap((error) => {
-    const code = typeof error.code === "string" ? Number(error.code) : error.code;
-    return typeof code === "number" && Number.isFinite(code) ? [code] : [];
-  });
-}
 
 function codesInBody(body: string): number[] {
   try {

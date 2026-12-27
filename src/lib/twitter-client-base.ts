@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { queryIdCandidates } from "./query-id-sequence.js";
-import { archiveResponse } from "./response-archive.js";
+import { accountGate, type RequestGate } from "./request-gate.js";
 import { addFeatureOverrides } from "./runtime-features.js";
 import { runtimeQueryIds } from "./runtime-query-ids.js";
 import { sleep } from "./sleep.js";
@@ -70,6 +70,8 @@ export abstract class TwitterClientBase {
   protected clientDeviceId: string;
   protected clientUserId?: string;
   private autoRefreshQueryIds: boolean;
+  private readonly gate: RequestGate;
+  private readonly fetchImpl: typeof fetch | undefined;
 
   constructor(options: TwitterClientOptions) {
     if (!options.cookies.authToken || !options.cookies.ct0) {
@@ -84,6 +86,8 @@ export abstract class TwitterClientBase {
       "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     this.timeoutMs = options.timeoutMs;
     this.autoRefreshQueryIds = options.autoRefreshQueryIds ?? true;
+    this.gate = options.gate ?? accountGate;
+    this.fetchImpl = options.fetch;
     this.quoteDepth = normalizeQuoteDepth(options.quoteDepth);
     this.clientUuid = randomUUID();
     this.clientDeviceId = randomUUID();
@@ -99,7 +103,8 @@ export abstract class TwitterClientBase {
     if (
       this.autoRefreshQueryIds &&
       process.env.NODE_ENV !== "test" &&
-      !(await runtimeQueryIds.getSnapshotInfo())?.isFresh
+      !(await runtimeQueryIds.getSnapshotInfo())?.isFresh &&
+      (await this.queryIdScrapeAdmitted())
     ) {
       await runtimeQueryIds.refreshIfStale(TARGET_QUERY_ID_OPERATIONS, this.cookieHeader);
     }
@@ -114,8 +119,18 @@ export abstract class TwitterClientBase {
     return queryIdCandidates(await this.getQueryId(operationName), fallbacks);
   }
 
+  /** Whether the gate lets the client scrape query IDs with the account's cookies. */
+  private async queryIdScrapeAdmitted(): Promise<boolean> {
+    try {
+      await this.gate.admitQueryIdScrape();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   protected async refreshQueryIds(): Promise<void> {
-    if (process.env.NODE_ENV === "test") {
+    if (process.env.NODE_ENV === "test" || !(await this.queryIdScrapeAdmitted())) {
       return;
     }
     try {
@@ -240,22 +255,26 @@ export abstract class TwitterClientBase {
     ]);
   }
 
-  /** Every Twitter request goes through here, so every response is archived as it returns. */
+  /**
+   * Every Twitter request goes through here, and so through the client's gate, which refuses it
+   * while the account is halted and archives the response as it returns.
+   */
   protected async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
-    const response = await this.fetchOnce(url, init);
-    await archiveResponse(url, init, response);
-    return response;
+    return this.gate.request(url, init, (gatedUrl, gatedInit) =>
+      this.fetchOnce(gatedUrl, gatedInit),
+    );
   }
 
   private async fetchOnce(url: string, init: RequestInit): Promise<Response> {
+    const send = this.fetchImpl ?? fetch;
     if (!this.timeoutMs || this.timeoutMs <= 0) {
-      return fetch(url, init);
+      return send(url, init);
     }
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      return await fetch(url, { ...init, signal: controller.signal });
+      return await send(url, { ...init, signal: controller.signal });
     } finally {
       clearTimeout(timeoutId);
     }

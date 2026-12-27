@@ -15,6 +15,12 @@ const ConfigNumberSchema = z.union([z.number(), z.string()]);
  * field is optional and keys it doesn't name are ignored. Cookie-source names are normalized and
  * checked where credentials resolve, as `--cookie-source` values are.
  */
+const SyncConfigSchema = z.object({
+  dailyRequests: z.number().int().positive().optional(),
+  bookmarksWalkDays: z.number().positive().optional(),
+  likesWalkDays: z.number().positive().optional(),
+});
+
 const BirdConfigSchema = z.object({
   chromeProfile: z.string().optional(),
   chromeProfileDir: z.string().optional(),
@@ -23,26 +29,44 @@ const BirdConfigSchema = z.object({
   cookieTimeoutMs: ConfigNumberSchema.optional(),
   timeoutMs: ConfigNumberSchema.optional(),
   quoteDepth: ConfigNumberSchema.optional(),
+  /** The store: the response archive, the collections ledger, the index, sync's state. */
+  storeDir: z.string().optional(),
+  /** `bird sync`'s request cap and the days between its walks of whole lists. */
+  sync: SyncConfigSchema.optional(),
 });
 
 export type BirdConfig = z.output<typeof BirdConfigSchema>;
 
-const configFieldSchemas = new Map<string, z.ZodType>(Object.entries(BirdConfigSchema.shape));
-
 /** A JSON5 object, as each config file must hold; its fields are checked once the files merge. */
 const JsonObjectSchema = z.record(z.string(), z.unknown());
 
-/**
- * The config the merged files hold. A field of the wrong type costs only itself and is ignored;
- * since files merge first, a local field still masks the global one, whatever its type.
- */
-function decodeConfig(merged: Record<string, unknown>): BirdConfig {
-  const wellTyped = Object.fromEntries(
-    Object.entries(merged).filter(
-      ([key, field]) => configFieldSchemas.get(key)?.safeParse(field).success ?? true,
+/** The fields of `object` that have the type `shape` gives them, or that it doesn't name. */
+function wellTyped(
+  shape: Record<string, z.ZodType>,
+  object: Record<string, unknown>,
+): Record<string, unknown> {
+  const schemas = new Map(Object.entries(shape));
+  return Object.fromEntries(
+    Object.entries(object).filter(
+      ([key, field]) => schemas.get(key)?.safeParse(field).success ?? true,
     ),
   );
-  const config = validate(BirdConfigSchema, wellTyped);
+}
+
+/**
+ * The config the merged files hold. A field of the wrong type costs only itself and is ignored,
+ * inside `sync` too, where a mistyped cadence must not undo a lower request cap; since files merge
+ * first, a local field still masks the global one, whatever its type.
+ */
+function decodeConfig(merged: Record<string, unknown>): BirdConfig {
+  const sync = JsonObjectSchema.safeParse(merged["sync"]);
+  const config = validate(
+    BirdConfigSchema,
+    wellTyped(BirdConfigSchema.shape, {
+      ...merged,
+      ...(sync.success ? { sync: wellTyped(SyncConfigSchema.shape, sync.data) } : {}),
+    }),
+  );
   return config.success ? config.data : {};
 }
 

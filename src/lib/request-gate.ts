@@ -1,0 +1,90 @@
+import { isAccountCheckFallback } from "./account-check.js";
+import { haltEvidence, HaltReason, refuseIfHalted, setHalt } from "./halt.js";
+import { archiveEntryOf, isArchived, operationOf, writeArchiveEntry } from "./response-archive.js";
+import { storeDir, storePaths } from "./store/location.js";
+
+export type Send = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
+ * What stands between a `TwitterClient` and the network. Every request the client makes with the
+ * account's cookies passes through `request`, which may refuse it by throwing before `send` runs,
+ * and sees the response before the client does.
+ */
+export interface RequestGate {
+  request(url: string, init: RequestInit, send: Send): Promise<Response>;
+  /**
+   * Called before the client scrapes query IDs with the account's cookies, which is a logged-in
+   * request made outside `request`. Throws to refuse it; the client then reads with the IDs it has.
+   */
+  admitQueryIdScrape(): Promise<void>;
+}
+
+/**
+ * Sets the halt when a response's body carries halt evidence. Returns whether it did. A rejected
+ * session is believed from any URL but the account lookup's fallbacks: when the session is truly
+ * rejected, the pinned account check in the same lookup says so too.
+ */
+export function haltOnEvidence(
+  root: string,
+  url: string,
+  status: number,
+  body: string,
+  at: Date,
+): boolean {
+  const evidence = haltEvidence(body);
+  if (!evidence || (evidence.reason === HaltReason.Auth && isAccountCheckFallback(url))) {
+    return false;
+  }
+  setHalt(root, {
+    since: at.toISOString(),
+    reason: evidence.reason,
+    status,
+    operation: operationOf(url),
+    detail: evidence.detail,
+  });
+  console.error(
+    `bird: halted every logged-in request (${evidence.reason}). A person checks the session in the browser, then runs \`bird sync --resume\`.`,
+  );
+  return true;
+}
+
+/**
+ * The gate of every command but `sync`: refuses a request while the halt is in force, archives
+ * the response, and sets the halt when the response shows a lock or a rejected session. Archiving
+ * is best-effort here: a failed save warns and never fails the read that caused it. A process
+ * without a store (a test) passes requests straight through.
+ */
+export const accountGate: RequestGate = {
+  async request(url, init, send) {
+    const root = storeDir();
+    if (!root) {
+      return send(url, init);
+    }
+    refuseIfHalted(root);
+    const response = await send(url, init);
+    const at = new Date();
+    const body = await response
+      .clone()
+      .text()
+      .catch(() => undefined);
+    if (body === undefined) {
+      return response;
+    }
+    haltOnEvidence(root, url, response.status, body, at);
+    if (isArchived(url)) {
+      try {
+        writeArchiveEntry(storePaths(root).archive, archiveEntryOf(url, init, response, body, at));
+      } catch (error) {
+        console.error(`bird: response not archived: ${String(error)}`);
+      }
+    }
+    return response;
+  },
+
+  async admitQueryIdScrape() {
+    const root = storeDir();
+    if (root) {
+      refuseIfHalted(root);
+    }
+  },
+};

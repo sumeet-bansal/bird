@@ -1,87 +1,153 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { z } from "zod";
+import { writeFileDurable } from "./store/files.js";
 
 /** DMs are other people's private messages; account pages hold the owner's settings. */
 const NOT_ARCHIVED = /\/dm\/|\/account\/|\/settings\b/;
-const RATE_LIMIT_HEADERS = ["x-rate-limit-limit", "x-rate-limit-remaining", "x-rate-limit-reset"];
+const RATE_LIMIT_HEADERS = [
+  "x-rate-limit-limit",
+  "x-rate-limit-remaining",
+  "x-rate-limit-reset",
+  "retry-after",
+];
+const ARCHIVE_SUFFIX = ".json.gz";
 
-export type ArchivedResponse = {
-  archivedAt: string;
-  method: string;
-  url: string;
-  status: number;
-  rateLimit: Record<string, string>;
-  body: string;
-};
+const ArchivedResponseSchema = z.object({
+  archivedAt: z.string(),
+  method: z.string(),
+  url: z.string(),
+  status: z.number(),
+  rateLimit: z.record(z.string(), z.string()),
+  body: z.string(),
+});
+export type ArchivedResponse = z.output<typeof ArchivedResponseSchema>;
 
-export function archiveDir(): string | null {
-  const configured = process.env["BIRD_ARCHIVE_DIR"];
-  if (configured === "off") {
-    return null;
-  }
-  if (configured) {
-    return configured;
-  }
-  return process.env.NODE_ENV === "test"
-    ? null
-    : path.join(homedir(), ".local", "share", "bird", "archive");
+/** Whether a response to `url` is kept: everything except DMs and account settings. */
+export function isArchived(url: string): boolean {
+  return !NOT_ARCHIVED.test(url);
 }
 
 /** The last path segment: the GraphQL operation name, or the REST resource. */
-function operationOf(url: string): string {
+export function operationOf(url: string): string {
   const name = new URL(url).pathname.split("/").at(-1) ?? "response";
   return name.replace(/[^a-zA-Z0-9]+/g, "-") || "response";
 }
 
-function writeEntry(dir: string, entry: ArchivedResponse): void {
-  const day = entry.archivedAt.slice(0, 10).replaceAll("-", "/");
-  const stamp = entry.archivedAt.replaceAll(/[:.]/g, "-");
-  const dayDir = path.join(dir, day);
-  const name = `${stamp}-${operationOf(entry.url)}-${randomUUID().slice(0, 8)}.json.gz`;
-  const tmp = path.join(dayDir, `.${name}.tmp`);
-  mkdirSync(dayDir, { recursive: true });
-  writeFileSync(tmp, gzipSync(JSON.stringify(entry)));
-  try {
-    renameSync(tmp, path.join(dayDir, name));
-  } catch (error) {
-    unlinkSync(tmp);
-    throw error;
-  }
+/** A fresh id for one archive record, the last part of its file name. */
+export function newArchiveId(): string {
+  return randomUUID().slice(0, 8);
+}
+
+/** The rate-limit headers an archive record keeps; request headers are never stored. */
+function rateLimitOf(headers: Headers): Record<string, string> {
+  return Object.fromEntries(
+    RATE_LIMIT_HEADERS.flatMap((name) => {
+      const value = headers.get(name);
+      return value ? [[name, value]] : [];
+    }),
+  );
 }
 
 /**
- * Saves one response as its own gzip file, so concurrent bird processes never share a write
- * and a crash leaves no partial entry. Request headers are never stored, so cookies can't reach
- * the archive. Saving is best-effort: a failure here must never fail the read that caused it.
+ * Saves one response as its own gzip file, so concurrent bird processes never share a write and
+ * a crash leaves no partial entry. Returns the record's name: its path under the archive without
+ * `.json.gz`, which is how the ledger refers to it. Throws when the record can't be written.
  */
-export async function archiveResponse(
+export function writeArchiveEntry(
+  dir: string,
+  entry: ArchivedResponse,
+  id: string = newArchiveId(),
+): string {
+  const day = entry.archivedAt.slice(0, 10).replaceAll("-", "/");
+  const stamp = entry.archivedAt.replaceAll(/[:.]/g, "-");
+  const name = `${day}/${stamp}-${operationOf(entry.url)}-${id}`;
+  writeFileDurable(path.join(dir, `${name}${ARCHIVE_SUFFIX}`), gzipSync(JSON.stringify(entry)));
+  return name;
+}
+
+/** Reads the record `name` refers to. Throws when it is missing or isn't an archive record. */
+export function readArchiveEntry(dir: string, name: string): ArchivedResponse {
+  const text = gunzipSync(readFileSync(path.join(dir, `${name}${ARCHIVE_SUFFIX}`))).toString(
+    "utf8",
+  );
+  return ArchivedResponseSchema.parse(JSON.parse(text));
+}
+
+function dayPath(date: Date): string {
+  return date.toISOString().slice(0, 10).replaceAll("-", "/");
+}
+
+/**
+ * The name of the record written with `id` for a request sent at `sentAt`, if its response was
+ * archived: the id is chosen before the request is sent, so a run killed between receiving a
+ * response and recording it finds the response again. A response is archived on the day it
+ * arrives, which is the day it was sent or the next.
+ */
+export function findArchiveEntry(
+  dir: string,
+  operation: string,
+  id: string,
+  sentAt: Date,
+): string | undefined {
+  const ending = `-${operation}-${id}${ARCHIVE_SUFFIX}`;
+  const days = [dayPath(sentAt), dayPath(new Date(sentAt.getTime() + 24 * 60 * 60 * 1000))];
+  for (const day of days) {
+    const dayDir = path.join(dir, day);
+    if (!existsSync(dayDir)) {
+      continue;
+    }
+    const file = readdirSync(dayDir).find((entry) => entry.endsWith(ending));
+    if (file) {
+      return `${day}/${file.slice(0, -ARCHIVE_SUFFIX.length)}`;
+    }
+  }
+  return undefined;
+}
+
+/** Record names of one archive day, as `{ name, operation, at }`, for counting requests. */
+export function listArchiveDay(
+  dir: string,
+  date: Date,
+): Array<{ name: string; operation: string; at: Date }> {
+  const day = dayPath(date);
+  const dayDir = path.join(dir, day);
+  if (!existsSync(dayDir)) {
+    return [];
+  }
+  return readdirSync(dayDir).flatMap((file) => {
+    // <YYYY-MM-DD>T<HH-MM-SS-mmm>Z-<operation>-<id>.json.gz
+    const match =
+      /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z-(.+)-[0-9a-f]{8}\.json\.gz$/.exec(
+        file,
+      );
+    if (!match) {
+      return [];
+    }
+    const [, ymd, hh, mm, ss, ms, operation] = match;
+    const at = new Date(`${ymd}T${hh}:${mm}:${ss}.${ms}Z`);
+    return operation && !Number.isNaN(at.getTime())
+      ? [{ name: `${day}/${file.slice(0, -ARCHIVE_SUFFIX.length)}`, operation, at }]
+      : [];
+  });
+}
+
+/** The archive record of one response, as received. */
+export function archiveEntryOf(
   url: string,
   init: RequestInit,
-  response: Response,
-): Promise<void> {
-  const dir = archiveDir();
-  if (!dir || NOT_ARCHIVED.test(url)) {
-    return;
-  }
-  try {
-    const rateLimit = Object.fromEntries(
-      RATE_LIMIT_HEADERS.flatMap((name) => {
-        const value = response.headers.get(name);
-        return value ? [[name, value]] : [];
-      }),
-    );
-    writeEntry(dir, {
-      archivedAt: new Date().toISOString(),
-      method: init.method ?? "GET",
-      url,
-      status: response.status,
-      rateLimit,
-      body: await response.clone().text(),
-    });
-  } catch (error) {
-    console.error(`bird: response not archived: ${String(error)}`);
-  }
+  response: { status: number; headers: Headers },
+  body: string,
+  at: Date,
+): ArchivedResponse {
+  return {
+    archivedAt: at.toISOString(),
+    method: init.method ?? "GET",
+    url,
+    status: response.status,
+    rateLimit: rateLimitOf(response.headers),
+    body,
+  };
 }

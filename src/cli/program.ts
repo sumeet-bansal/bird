@@ -12,9 +12,14 @@ import { registerPostCommands } from "../commands/post.js";
 import { registerQueryIdsCommand } from "../commands/query-ids.js";
 import { registerReadCommands } from "../commands/read.js";
 import { registerSearchCommands } from "../commands/search.js";
+import { registerSyncCommand } from "../commands/sync.js";
 import { registerTweetActionCommands } from "../commands/tweet-actions.js";
 import { registerUserTweetsCommand } from "../commands/user-tweets.js";
 import { registerUserCommands } from "../commands/users.js";
+import { describeHalt, readHalt } from "../lib/halt.js";
+import { StatusKind } from "../lib/output.js";
+import { storeDir } from "../lib/store/location.js";
+import { exitCodeOf, SyncOutcome } from "../lib/sync/outcome.js";
 import { getCliVersion } from "../lib/version.js";
 import { collectCookieSource } from "./config.js";
 import type { CliContext } from "./shared.js";
@@ -38,6 +43,7 @@ export const KNOWN_COMMANDS = new Set([
   "followers",
   "likes",
   "capture-page",
+  "sync",
   "lists",
   "list-timeline",
   "home",
@@ -50,6 +56,20 @@ export const KNOWN_COMMANDS = new Set([
   "dms",
   "dm",
 ]);
+
+/**
+ * Whether a command sends nothing with the account's session, so the halt doesn't apply to it.
+ * `sync` applies the halt itself: its `--status` reads the store and `--resume` clears the halt.
+ */
+function ignoresHalt(command: Command): boolean {
+  const name = command.name();
+  return (
+    name === "help" ||
+    name === "check" ||
+    name === "sync" ||
+    (name === "query-ids" && command.opts<{ fresh?: boolean }>().fresh !== true)
+  );
+}
 
 export function createProgram(ctx: CliContext): Command {
   const program: Command = new Command();
@@ -122,7 +142,7 @@ export function createProgram(ctx: CliContext): Command {
       `\n\n${ctx.colors.section("Config")}\n${ctx.colors.muted(
         `  Reads ${ctx.colors.argument("~/.config/bird/config.json5")} and ${ctx.colors.argument("./.birdrc.json5")} (JSON5)`,
       )}\n${ctx.colors.muted(
-        `  Supports: chromeProfile, chromeProfileDir, firefoxProfile, cookieSource, cookieTimeoutMs, timeoutMs, quoteDepth`,
+        `  Supports: chromeProfile, chromeProfileDir, firefoxProfile, cookieSource, cookieTimeoutMs, timeoutMs, quoteDepth, storeDir, sync`,
       )}\n\n${ctx.colors.section("Env")}\n${ctx.colors.muted(
         `  ${ctx.colors.option("NO_COLOR")}, ${ctx.colors.option("BIRD_TIMEOUT_MS")}, ${ctx.colors.option("BIRD_COOKIE_TIMEOUT_MS")}, ${ctx.colors.option("BIRD_QUOTE_DEPTH")}`,
       )}`,
@@ -165,6 +185,13 @@ export function createProgram(ctx: CliContext): Command {
 
   program.hook("preAction", (_thisCommand, actionCommand) => {
     ctx.applyOutputFromCommand(actionCommand);
+    // Every logged-in command stops here while the halt is in force, before its first request.
+    const root = storeDir();
+    const halt = root && !ignoresHalt(actionCommand) ? readHalt(root) : undefined;
+    if (halt) {
+      console.error(`${ctx.p(StatusKind.Err)}bird: ${describeHalt(halt)}`);
+      process.exit(exitCodeOf(SyncOutcome.Halted));
+    }
   });
 
   registerHelpCommand(program, ctx);
@@ -172,6 +199,7 @@ export function createProgram(ctx: CliContext): Command {
   registerPostCommands(program, ctx);
   registerReadCommands(program, ctx);
   registerCapturePageCommand(program, ctx);
+  registerSyncCommand(program, ctx);
   registerSearchCommands(program, ctx);
   registerBookmarksCommand(program, ctx);
   registerTweetActionCommands(program, ctx);

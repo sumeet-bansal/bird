@@ -1,3 +1,4 @@
+import { ACCOUNT_CHECK_URL, CURRENT_USER_PAGES, CURRENT_USER_URLS } from "./account-check.js";
 import { decodeResponse } from "./decode.js";
 import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
@@ -37,8 +38,11 @@ type FollowListVariables = {
 
 export interface TwitterClientUserMethods {
   getCurrentUser(): Promise<CurrentUserResult>;
+  checkAccount(): Promise<CurrentUserResult>;
   getFollowing(userId: string, count?: number, cursor?: string): Promise<FollowingResult>;
   getFollowers(userId: string, count?: number, cursor?: string): Promise<FollowingResult>;
+  /** A page of the v1.1 followers list, which answers where the GraphQL one gives a 404. */
+  getFollowersViaRest(userId: string, count: number, cursor?: string): Promise<FollowingResult>;
 }
 
 export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
@@ -76,7 +80,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
         .filter((u) => u !== null);
     }
 
-    private async getFollowersViaRest(
+    async getFollowersViaRest(
       userId: string,
       count: number,
       cursor?: string,
@@ -178,68 +182,60 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
       return { success: false, error: lastError ?? "Unknown error fetching following" };
     }
 
+    /** The signed-in account as one account URL names it. */
+    private async currentUserFrom(url: string): Promise<CurrentUserResult> {
+      try {
+        const response = await this.fetchWithTimeout(url, {
+          method: "GET",
+          headers: this.getHeaders(),
+        });
+
+        if (!response.ok) {
+          const text = await response.text();
+          return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
+        }
+
+        const data = await decodeResponse(response, CurrentUserResponseSchema, "current user");
+        const username = data.screen_name ?? data.user?.screen_name;
+        const userId =
+          (typeof data.user_id === "string" ? data.user_id : null) ??
+          data.user_id_str ??
+          data.id_str ??
+          data.user?.id_str ??
+          (typeof data.user?.id === "string" ? data.user.id : null);
+
+        if (!username || !userId) {
+          return { success: false, error: "Could not determine current user from response" };
+        }
+        this.clientUserId = userId;
+        const name = data.name ?? data.user?.name;
+        return { success: true, user: { id: userId, username, name: name || username } };
+      } catch (error) {
+        return { success: false, error: error instanceof Error ? error.message : String(error) };
+      }
+    }
+
+    /** The signed-in account by one request to the pinned URL, with no fallback. */
+    async checkAccount(): Promise<CurrentUserResult> {
+      return this.currentUserFrom(ACCOUNT_CHECK_URL);
+    }
+
     /**
      * Fetch the account associated with the current cookies
      */
     async getCurrentUser(): Promise<CurrentUserResult> {
-      const candidateUrls = [
-        "https://x.com/i/api/account/settings.json",
-        "https://api.twitter.com/1.1/account/settings.json",
-        "https://x.com/i/api/account/verify_credentials.json?skip_status=true&include_entities=false",
-        "https://api.twitter.com/1.1/account/verify_credentials.json?skip_status=true&include_entities=false",
-      ];
-
       let lastError: string | undefined;
 
-      for (const url of candidateUrls) {
-        try {
-          const response = await this.fetchWithTimeout(url, {
-            method: "GET",
-            headers: this.getHeaders(),
-          });
-
-          if (!response.ok) {
-            const text = await response.text();
-            lastError = `HTTP ${response.status}: ${text.slice(0, 200)}`;
-            continue;
-          }
-
-          const data = await decodeResponse(response, CurrentUserResponseSchema, "current user");
-
-          const username = data.screen_name ?? data.user?.screen_name ?? null;
-
-          const name = data.name ?? data.user?.name ?? username ?? "";
-
-          const userId =
-            (typeof data.user_id === "string" ? data.user_id : null) ??
-            data.user_id_str ??
-            data.user?.id_str ??
-            (typeof data.user?.id === "string" ? data.user.id : null);
-
-          if (username && userId) {
-            this.clientUserId = userId;
-            return {
-              success: true,
-              user: {
-                id: userId,
-                username,
-                name: name || username,
-              },
-            };
-          }
-
-          lastError = "Could not determine current user from response";
-        } catch (error) {
-          lastError = error instanceof Error ? error.message : String(error);
+      for (const url of CURRENT_USER_URLS) {
+        const result = await this.currentUserFrom(url);
+        if (result.success) {
+          return result;
         }
+        lastError = result.error;
       }
 
       // Fallback: scrape the authenticated settings page (HTML) for screen_name/user_id
-      const profilePages = [
-        "https://x.com/settings/account",
-        "https://twitter.com/settings/account",
-      ];
-      for (const page of profilePages) {
+      for (const page of CURRENT_USER_PAGES) {
         try {
           const response = await this.fetchWithTimeout(page, {
             headers: {

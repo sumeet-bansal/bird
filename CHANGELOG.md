@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `bird sync`: collects the account's likes and bookmarks, with their context, into the local store under a rolling cap of 1,500 logged-in requests per 24 hours. Forms: `<tweet-id-or-url>`, `--status`, `--dry-run`, `--rebuild`, `--resume`. One JSON outcome per run, each with its own exit code.
+- The collections ledger in `collections/`, and the rule for when a save counts as removed.
+- The index, `index.sqlite`: tweets, users, context, follows and full-text search, built from the archive and the ledger.
+- The halt: a locked account or a rejected session stops every logged-in command, with exit code `5`, until a person runs `bird sync --resume`.
+- `storeDir` and `sync` in the config file.
+
+### Changed
+- The response archive's location comes from `storeDir` in the config file. The `BIRD_ARCHIVE_DIR` environment variable is gone.
+
 ## 0.10.1 — 2026-10-31
 
 ### Added

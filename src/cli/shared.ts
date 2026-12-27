@@ -13,6 +13,7 @@ import {
   StatusKind,
   statusPrefix,
 } from "../lib/output.js";
+import { resolveStoreDir, useStoreDir } from "../lib/store/location.js";
 import type { TweetData } from "../lib/twitter-client.js";
 import {
   type BirdConfig,
@@ -148,9 +149,14 @@ export function createCliContext(
     return output.plain || !output.color ? prefix : colorLabel(kind, prefix);
   };
 
-  const config = loadConfig(env["HOME"] || homedir(), (message) => {
+  const home = env["HOME"] || homedir();
+  const config = loadConfig(home, (message) => {
     console.error(colors.muted(`${p(StatusKind.Warn)}${message}`));
   });
+  // A test process has no store unless a test sets one, so it never touches a real one.
+  if (process.env.NODE_ENV !== "test") {
+    useStoreDir(resolveStoreDir({ configured: config.storeDir, home }));
+  }
 
   function applyOutputFromCommand(command: Command): void {
     const opts = command.optsWithGlobals<{ plain?: boolean; emoji?: boolean; color?: boolean }>();

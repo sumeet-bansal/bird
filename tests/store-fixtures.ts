@@ -87,7 +87,7 @@ export interface UserSpec {
   bare?: boolean;
 }
 
-function userResult(user: UserSpec): Record<string, unknown> {
+export function userResult(user: UserSpec): Record<string, unknown> {
   if (user.bare) {
     return { __typename: "User", rest_id: user.id, legacy: {} };
   }
@@ -181,22 +181,34 @@ export function tweetEntry(id: string, result: unknown, sortIndex = "1"): Record
   };
 }
 
+/** The items of a conversation module, ending in a "show more" cursor when `showMore` is given. */
+export function moduleItems(
+  id: string,
+  items: readonly { id: string; result: unknown }[],
+  showMore?: string,
+): Record<string, unknown>[] {
+  const tweets = items.map((item) => ({
+    entryId: `conversationthread-${id}-tweet-${item.id}`,
+    item: { itemContent: { itemType: "TimelineTweet", tweet_results: { result: item.result } } },
+  }));
+  const cursor = {
+    entryId: `conversationthread-${id}-cursor-showmore-1`,
+    item: {
+      itemContent: { itemType: "TimelineTimelineCursor", cursorType: "ShowMore", value: showMore },
+    },
+  };
+  return showMore === undefined ? tweets : [...tweets, cursor];
+}
+
 /** A conversation module: replies Twitter groups under one entry. */
 export function moduleEntry(
   id: string,
   items: readonly { id: string; result: unknown }[],
+  showMore?: string,
 ): Record<string, unknown> {
   return {
     entryId: `conversationthread-${id}`,
-    content: {
-      entryType: "TimelineTimelineModule",
-      items: items.map((item) => ({
-        entryId: `conversationthread-${id}-tweet-${item.id}`,
-        item: {
-          itemContent: { itemType: "TimelineTweet", tweet_results: { result: item.result } },
-        },
-      })),
-    },
+    content: { entryType: "TimelineTimelineModule", items: moduleItems(id, items, showMore) },
   };
 }
 
@@ -228,11 +240,18 @@ export function detailPage(
   at: string,
   focalTweetId: string,
   entries: readonly unknown[],
-  options: { id?: string; errors?: unknown[]; status?: number; instructions?: unknown[] } = {},
+  options: {
+    id?: string;
+    errors?: unknown[];
+    status?: number;
+    instructions?: unknown[];
+    cursor?: string;
+  } = {},
 ): Archived {
+  const variables = { focalTweetId, ...(options.cursor ? { cursor: options.cursor } : {}) };
   return {
     at,
-    url: `${GRAPHQL}/TweetDetail?variables=${encodeURIComponent(JSON.stringify({ focalTweetId }))}`,
+    url: `${GRAPHQL}/TweetDetail?variables=${encodeURIComponent(JSON.stringify(variables))}`,
     body: {
       data: {
         threaded_conversation_with_injections_v2: {
@@ -351,6 +370,7 @@ export function presentEntry(tweetId: string, sortIndex = "1"): Record<string, u
     tweetId,
     status: "present",
     firstSeen: "2026-12-20T10:00:00.000Z",
+    lastSeen: "2026-12-20T10:00:00.000Z",
     sortIndex,
     events: [
       {

@@ -1,5 +1,6 @@
 import type { TwitterCookies } from "./cookies.js";
 import type { GraphqlTweetResult } from "./graphql-schemas.js";
+import type { RequestGate } from "./request-gate.js";
 import type { TweetReadFailure } from "./tweet-read-failure.js";
 
 export type { GraphqlMediaEntity, GraphqlTweetResult } from "./graphql-schemas.js";
@@ -180,6 +181,10 @@ export interface TwitterClientOptions {
    * its reads resolve IDs before the pause gate, which must stay the first thing a run does.
    */
   autoRefreshQueryIds?: boolean;
+  /** What every request passes through; the halt-obeying, archiving gate when omitted. */
+  gate?: RequestGate;
+  /** What sends a request; the global `fetch` when omitted. */
+  fetch?: typeof fetch;
 }
 
 export interface TwitterList {

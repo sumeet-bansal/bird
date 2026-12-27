@@ -12,10 +12,12 @@
  * Reads only the local archive.
  */
 import { readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { gunzipSync } from "node:zlib";
 import { z } from "zod";
+import { loadConfig } from "../src/cli/config.js";
 import { DecodeError, decodeText, formatIssuePath } from "../src/lib/decode.js";
 import {
   GraphqlErrorsEnvelopeSchema,
@@ -33,7 +35,7 @@ import {
   StatusUpdateResponseSchema,
   TweetMutationResponseSchema,
 } from "../src/lib/mutation-schemas.js";
-import { archiveDir } from "../src/lib/response-archive.js";
+import { resolveStoreDir, storePaths } from "../src/lib/store/location.js";
 import {
   BookmarkFolderTimelineResponseSchema,
   BookmarksResponseSchema,
@@ -282,11 +284,9 @@ function main(): number {
     console.error("--per-operation takes a positive integer");
     return 2;
   }
-  const root = archiveDir();
-  if (!root) {
-    console.error("The response archive is off (BIRD_ARCHIVE_DIR=off or NODE_ENV=test).");
-    return 2;
-  }
+  const home = homedir();
+  const config = loadConfig(home, (message) => console.error(message));
+  const root = storePaths(resolveStoreDir({ configured: config.storeDir, home })).archive;
 
   // File names start with an ISO timestamp, so name order is time order.
   const byOperation = new Map<string, string[]>();

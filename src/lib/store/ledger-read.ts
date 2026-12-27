@@ -53,9 +53,14 @@ export function readLedgerEntries(storeDir: string, list: LedgerList): LedgerEnt
   return readLines(ledgerEntriesFile(storeDir, list), LedgerEntrySchema);
 }
 
-/** The newest complete read of both follow lists, or undefined when none is recorded. */
-export function latestFollowRead(storeDir: string): LedgerWalk | undefined {
-  return readLines(followWalksFile(storeDir), LedgerWalkSchema).at(-1);
+/** A list's closed walks, in the order they closed. */
+export function readLedgerWalks(storeDir: string, list: LedgerList): LedgerWalk[] {
+  return readLines(ledgerWalksFile(storeDir, list), LedgerWalkSchema);
+}
+
+/** The complete reads of both follow lists, in the order they closed. */
+export function readFollowReads(storeDir: string): LedgerWalk[] {
+  return readLines(followWalksFile(storeDir), LedgerWalkSchema);
 }
 
 /** A digest of every ledger file, which changes whenever any of them does. */

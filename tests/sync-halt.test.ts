@@ -1,0 +1,242 @@
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { rmSync, writeFileSync } from "node:fs";
+import { createProgram } from "../src/cli/program.js";
+import { createCliContext } from "../src/cli/shared.js";
+import {
+  ACCOUNT_CHECK_URL,
+  CURRENT_USER_PAGES,
+  CURRENT_USER_URLS,
+} from "../src/lib/account-check.js";
+import { clearHalt, haltEvidence, HaltReason, readHalt, setHalt } from "../src/lib/halt.js";
+import { storePaths, useStoreDir } from "../src/lib/store/location.js";
+import { TwitterClient } from "../src/lib/twitter-client.js";
+import { validCookies } from "./twitter-client-fixtures.js";
+import { FakeTwitter, tempStore } from "./sync-fixtures.js";
+
+const LOCK_MESSAGE =
+  "To protect our users from spam and other malicious activity, this account is temporarily locked. (invented wording)";
+const errors = (...list: Array<{ code?: number; message: string }>): string =>
+  JSON.stringify({ errors: list });
+const HOME = JSON.stringify({ data: { home: { home_timeline_urt: { instructions: [] } } } });
+
+describe("what halts the account", () => {
+  it.each([
+    ["error 326", errors({ code: 326, message: "invented" }), HaltReason.Locked],
+    [
+      "the temporary-lock message under another code",
+      errors({ code: 64, message: LOCK_MESSAGE }),
+      HaltReason.Locked,
+    ],
+    [
+      "the temporary-lock message with no code",
+      errors({ message: LOCK_MESSAGE }),
+      HaltReason.Locked,
+    ],
+    [
+      "error 32, could not authenticate",
+      errors({ code: 32, message: "invented" }),
+      HaltReason.Auth,
+    ],
+    [
+      "error 89, invalid or expired token",
+      errors({ code: 89, message: "invented" }),
+      HaltReason.Auth,
+    ],
+    ["error 239, bad guest token", errors({ code: 239, message: "invented" }), HaltReason.Auth],
+    ["error 353, CSRF mismatch", errors({ code: 353, message: "invented" }), HaltReason.Auth],
+    [
+      "a lock listed after another error",
+      errors({ code: 88, message: "invented" }, { code: 326, message: "invented" }),
+      HaltReason.Locked,
+    ],
+  ])("%s halts", (_name, body, reason) => {
+    expect(haltEvidence(body)?.reason).toBe(reason);
+  });
+
+  it.each([
+    ["a rate limit", errors({ code: 88, message: "Rate limit exceeded." })],
+    ["a forbidden answer with another code", errors({ code: 200, message: "Forbidden." })],
+    ["a feature mismatch", errors({ code: 336, message: "invented" })],
+    ["a missing tweet", errors({ code: 144, message: "No status found with that ID." })],
+    ["an empty body", ""],
+    ["a body that isn't JSON", "<html>403 Forbidden</html>"],
+    ["no errors at all", JSON.stringify({ data: {} })],
+    [
+      "a tweet whose text says the words",
+      JSON.stringify({
+        data: { tweet: { full_text: "my account is temporarily locked", code: 326 } },
+      }),
+    ],
+  ])("%s doesn't halt", (_name, body) => {
+    expect(haltEvidence(body)).toBeUndefined();
+  });
+});
+
+describe("the halt, for every logged-in command", () => {
+  let root: string;
+  let twitter: FakeTwitter;
+  const client = (): TwitterClient =>
+    new TwitterClient({ cookies: validCookies, fetch: twitter.fetch });
+
+  beforeEach(() => {
+    root = tempStore();
+    useStoreDir(root);
+    twitter = new FakeTwitter();
+    spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    mock.restore();
+    useStoreDir(null);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("is set by a controlled lock response, whatever command received it, and stops the next request", async () => {
+    twitter.route(() => ({ status: 403, body: errors({ code: 326, message: LOCK_MESSAGE }) }));
+
+    const first = await client().getHomeTimeline(1);
+    expect(first.success).toBe(false);
+    // The client's own retries stop too: the response that shows the lock is the last one.
+    const sentBefore = twitter.requests.length;
+    expect(sentBefore).toBe(1);
+    expect(readHalt(root)).toMatchObject({
+      reason: HaltReason.Locked,
+      status: 403,
+      operation: "HomeTimeline",
+    });
+
+    // A second process: a new client finds the halt on disk and sends nothing.
+    const second = await client().getHomeTimeline(1);
+    expect(second.success).toBe(false);
+    expect(await client().getCurrentUser()).toMatchObject({ success: false });
+    expect(twitter.requests).toHaveLength(sentBefore);
+  });
+
+  it("is set by a lock answered with HTTP 200", async () => {
+    twitter.route(() => ({ status: 200, body: errors({ code: 326, message: "invented" }) }));
+    await client().getHomeTimeline(1);
+    expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
+  });
+
+  it("is not set by a 403 or a 401 that names no lock and no authentication error", async () => {
+    let answer = { status: 403, body: errors({ code: 200, message: "Forbidden." }) };
+    twitter.route(() => answer);
+    await client().getHomeTimeline(1);
+    const sent = twitter.requests.length;
+    answer = { status: 401, body: "" };
+    await client().getHomeTimeline(1);
+    expect(twitter.requests.length).toBeGreaterThan(sent);
+    expect(readHalt(root)).toBeUndefined();
+  });
+
+  it("is set by a lock beside an error of an unknown shape", async () => {
+    const body = JSON.stringify({ errors: [null, { code: {} }, { code: 326, extensions: [] }] });
+    twitter.route(() => ({ status: 200, body }));
+    await client().getHomeTimeline(1);
+    expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
+  });
+
+  const REJECTED = { status: 401, body: errors({ code: 32, message: "invented" }) };
+  const UNKNOWN = { status: 404, body: errors({ code: 34, message: "invented" }) };
+  const IDENTITY = {
+    body: JSON.stringify({ id_str: "4200000000000000001", screen_name: "invented_owner" }),
+  };
+  const [SETTINGS, OTHER_SETTINGS, , LAST] = CURRENT_USER_URLS;
+
+  it.each([
+    ["a fallback, while the pinned check succeeds", [SETTINGS, OTHER_SETTINGS], false, true],
+    ["a fallback, while the pinned check says nothing", [SETTINGS, LAST], false, false],
+    ["a settings page, while the pinned check says nothing", CURRENT_USER_PAGES, false, false],
+    ["the pinned check", [ACCOUNT_CHECK_URL], true, false],
+    ["every candidate", CURRENT_USER_URLS, true, false],
+  ])("an auth error in the account lookup from %s", async (_name, rejecting, halts, found) => {
+    twitter.route((url) => {
+      if (rejecting.includes(url.href)) {
+        return REJECTED;
+      }
+      return found && url.href === ACCOUNT_CHECK_URL ? IDENTITY : UNKNOWN;
+    });
+    expect((await client().getCurrentUser()).success).toBe(found);
+    expect(readHalt(root)?.reason).toBe(halts ? HaltReason.Auth : undefined);
+  });
+
+  it("is set by a lock from any URL of the account lookup, which then stops", async () => {
+    twitter.route((url) =>
+      url.href === OTHER_SETTINGS
+        ? { status: 403, body: errors({ code: 326, message: "invented" }) }
+        : UNKNOWN,
+    );
+    await client().getCurrentUser();
+    expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
+    expect(twitter.requests.map((request) => request.url.href)).toEqual(
+      [SETTINGS, OTHER_SETTINGS].map(String),
+    );
+  });
+
+  it("checks the account with one request, whatever it answers", async () => {
+    twitter.route(() => UNKNOWN);
+    expect((await client().checkAccount()).success).toBe(false);
+    expect(twitter.requests.map((request) => request.url.href)).toEqual([ACCOUNT_CHECK_URL]);
+  });
+
+  it("keeps the first evidence when a second response would set it again", () => {
+    const halt = { since: "2026-03-01T12:00:00.000Z", status: 403, operation: "Likes", detail: "" };
+    setHalt(root, { ...halt, reason: HaltReason.Locked });
+    setHalt(root, { ...halt, reason: HaltReason.Auth, operation: "Bookmarks" });
+    expect(readHalt(root)).toMatchObject({ reason: HaltReason.Locked, operation: "Likes" });
+  });
+
+  it("still halts when its file can't be read", async () => {
+    writeFileSync(storePaths(root).halt, "not json");
+    twitter.route(() => ({ body: HOME }));
+
+    expect(readHalt(root)?.reason).toBe(HaltReason.Unreadable);
+    expect((await client().getHomeTimeline(1)).success).toBe(false);
+    expect(twitter.requests).toEqual([]);
+  });
+
+  it("lets requests through again once cleared", async () => {
+    setHalt(root, {
+      since: "2026-03-01T12:00:00.000Z",
+      reason: HaltReason.Locked,
+      status: 403,
+      operation: "Likes",
+      detail: "",
+    });
+    clearHalt(root);
+    twitter.route(() => ({ body: HOME }));
+    expect((await client().getHomeTimeline(1)).success).toBe(true);
+  });
+
+  it.each([
+    ["read", ["read", "1000000000000000001"]],
+    ["whoami", ["whoami"]],
+    ["likes", ["likes"]],
+    ["tweet", ["tweet", "invented text"]],
+    ["dms", ["dms"]],
+    ["capture-page", ["capture-page", "bookmarks", "--capture-dir", "x", "--request-id", "r"]],
+    ["query-ids --fresh", ["query-ids", "--fresh"]],
+  ])(
+    "refuses `bird %s` with the halted exit code before it resolves credentials",
+    async (_name, argv) => {
+      setHalt(root, {
+        since: "2026-03-01T12:00:00.000Z",
+        reason: HaltReason.Locked,
+        status: 403,
+        operation: "Likes",
+        detail: "",
+      });
+      const credentials = mock(async () => {
+        throw new Error("credentials were asked for");
+      });
+      const program = createProgram(createCliContext([], {}, credentials));
+      const exit = spyOn(process, "exit").mockImplementation((code) => {
+        throw new Error(`exit ${code}`);
+      });
+
+      await expect(program.parseAsync(["node", "bird", ...argv])).rejects.toThrow("exit 5");
+      expect(exit).toHaveBeenCalledWith(5);
+      expect(credentials).not.toHaveBeenCalled();
+    },
+  );
+});

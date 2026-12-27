@@ -53,6 +53,7 @@ CREATE TABLE responses (
   subject TEXT,
   problem TEXT
 ) WITHOUT ROWID;
+CREATE INDEX responses_subject ON responses(subject);
 
 CREATE TABLE tweets (
   id TEXT PRIMARY KEY,

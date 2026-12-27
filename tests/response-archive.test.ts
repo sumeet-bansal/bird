@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { type ArchivedResponse, archiveResponse } from "../src/lib/response-archive.js";
+import { type ArchivedResponse, isArchived } from "../src/lib/response-archive.js";
+import { useStoreDir } from "../src/lib/store/location.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { asFetch, expectDefined, validCookies } from "./twitter-client-fixtures.js";
 
@@ -11,9 +12,9 @@ const originalFetch = global.fetch;
 const homeBody = JSON.stringify({ data: { home: { home_timeline_urt: { instructions: [] } } } });
 
 function archivedFiles(dir: string): string[] {
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+  return readdirSync(path.join(dir, "archive"), { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".json.gz"))
-    .map((name) => path.join(dir, name));
+    .map((name) => path.join(dir, "archive", name));
 }
 
 function readEntry(file: string): ArchivedResponse {
@@ -25,7 +26,7 @@ describe("response archive", () => {
 
   beforeEach(() => {
     dir = mkdtempSync(path.join(tmpdir(), "bird-archive-"));
-    vi.stubEnv("BIRD_ARCHIVE_DIR", dir);
+    useStoreDir(dir);
     global.fetch = asFetch(
       vi.fn().mockImplementation(
         async () =>
@@ -39,7 +40,7 @@ describe("response archive", () => {
 
   afterEach(() => {
     global.fetch = originalFetch;
-    vi.unstubAllEnvs();
+    useStoreDir(null);
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -63,21 +64,18 @@ describe("response archive", () => {
   });
 
   it("skips DMs and account settings", async () => {
-    const response = new Response("{}");
-    await archiveResponse(
-      "https://x.com/i/api/1.1/dm/inbox_initial_state.json",
-      { method: "GET" },
-      response,
-    );
-    await archiveResponse("https://x.com/i/api/account/settings.json", { method: "GET" }, response);
-    await archiveResponse("https://x.com/settings/account", { method: "GET" }, response);
-    expect(archivedFiles(dir)).toEqual([]);
+    expect(isArchived("https://x.com/i/api/1.1/dm/inbox_initial_state.json")).toBe(false);
+    expect(isArchived("https://x.com/i/api/account/settings.json")).toBe(false);
+    expect(isArchived("https://x.com/settings/account")).toBe(false);
+
+    const client = new TwitterClient({ cookies: validCookies });
+    await client.getCurrentUser();
+    expect(existsSync(path.join(dir, "archive"))).toBe(false);
   });
 
   it("keeps a failed save from failing the read", async () => {
-    const blocked = path.join(dir, "a-file");
-    writeFileSync(blocked, "");
-    vi.stubEnv("BIRD_ARCHIVE_DIR", blocked);
+    // A file where the archive directory belongs: nothing can be written under it.
+    writeFileSync(path.join(dir, "archive"), "");
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
 
     const client = new TwitterClient({ cookies: validCookies });
@@ -139,13 +137,12 @@ describe("response archive", () => {
     expect(readEntry(file).body).toContain("promoted-tweet-2-abc");
   });
 
-  it("is off when configured off", async () => {
-    vi.stubEnv("BIRD_ARCHIVE_DIR", "off");
-    await archiveResponse(
-      "https://x.com/i/api/graphql/abc/HomeTimeline",
-      { method: "GET" },
-      new Response("{}"),
-    );
-    expect(archivedFiles(dir)).toEqual([]);
+  it("archives nothing in a process without a store", async () => {
+    useStoreDir(null);
+    const client = new TwitterClient({ cookies: validCookies });
+    const result = await client.getHomeTimeline(1);
+
+    expect(result.success).toBe(true);
+    expect(existsSync(path.join(dir, "archive"))).toBe(false);
   });
 });

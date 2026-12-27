@@ -1,8 +1,14 @@
 import type { Database } from "bun:sqlite";
 import { z } from "zod";
 import { ContextState, DetailState, MetaKey } from "./index-schema.js";
-import { latestFollowRead, readLedgerEntries } from "./ledger-read.js";
-import { type LedgerEntry, LedgerList, SaveEventType, SaveStatus } from "./ledger-schema.js";
+import { readFollowReads, readLedgerEntries } from "./ledger-read.js";
+import {
+  type LedgerEntry,
+  LedgerList,
+  type LedgerWalk,
+  SaveEventType,
+  SaveStatus,
+} from "./ledger-schema.js";
 import { FollowList } from "./response-facts.js";
 
 /**
@@ -112,34 +118,41 @@ export function writeSaves(db: Database, storeDir: string): void {
 }
 
 const FollowPageRowSchema = z.object({ list: z.enum(FollowList), user_id: z.string() });
-const PageRowSchema = z.object({ archived_at: z.string().nullable() });
+const PageRowSchema = z.object({
+  archived_at: z.string().nullable(),
+  problem: z.string().nullable(),
+});
 
 /**
- * Rewrites `follows` from the pages of the newest complete read of both follow lists. Every page
- * the read names must be in the archive: a missing one would make an absent user look unfollowed.
+ * Rewrites `follows` from the pages of the newest complete read of both follow lists that the
+ * index could read whole. A read with a page it couldn't read is passed over for the one before,
+ * since the users on that page would look unfollowed. Every page a read names must be in the
+ * archive.
  */
 export function writeFollows(db: Database, storeDir: string): void {
   db.run("DELETE FROM follows");
   db.prepare("DELETE FROM meta WHERE key = ?").run(MetaKey.FollowsAt);
-  const read = latestFollowRead(storeDir);
+  const selectPage = db.prepare("SELECT archived_at, problem FROM responses WHERE name = ?");
+  const pagesOf = (read: LedgerWalk): Array<z.output<typeof PageRowSchema>> =>
+    read.pages.map((page) => {
+      const row: unknown = selectPage.get(page);
+      if (row === null) {
+        throw new Error(`follow read ${read.id} names a page the archive does not hold`);
+      }
+      return PageRowSchema.parse(row);
+    });
+  const read = readFollowReads(storeDir).findLast((candidate) =>
+    pagesOf(candidate).every((page) => page.problem === null),
+  );
   if (!read) {
     return;
   }
-  const selectPage = db.prepare("SELECT archived_at FROM responses WHERE name = ?");
   const selectUsers = db.prepare(
     "SELECT list, user_id FROM follow_pages WHERE response = ? ORDER BY position",
   );
   const members = new Map<string, { following: boolean; follower: boolean }>();
-  const times: string[] = [];
+  const times = pagesOf(read).flatMap((page) => page.archived_at ?? []);
   for (const page of read.pages) {
-    const row: unknown = selectPage.get(page);
-    if (row === null) {
-      throw new Error(`follow read ${read.id} names a page the archive does not hold`);
-    }
-    const archivedAt = PageRowSchema.parse(row).archived_at;
-    if (archivedAt !== null) {
-      times.push(archivedAt);
-    }
     for (const user of z.array(FollowPageRowSchema).parse(selectUsers.all(page))) {
       const current = members.get(user.user_id) ?? { following: false, follower: false };
       switch (user.list) {

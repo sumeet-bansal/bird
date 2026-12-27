@@ -27,6 +27,8 @@ export const CurrentUserResponseSchema = z
     name: z.string().nullish(),
     user_id: RestIdSchema,
     user_id_str: z.string().nullish(),
+    // `verify_credentials` answers with the user object itself.
+    id_str: z.string().nullish(),
     user: z
       .object({
         screen_name: z.string().nullish(),
