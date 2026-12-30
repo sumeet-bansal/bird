@@ -45,9 +45,12 @@ export const StatusUpdateResponseSchema = z
 
 /**
  * FavoriteTweet, UnfavoriteTweet, CreateRetweet, DeleteRetweet, CreateBookmark, and
- * DeleteBookmark: the caller reads only `errors`.
+ * DeleteBookmark: the caller reads `errors`, and whether `data` names a result (such as
+ * `{ "tweet_bookmark_delete": "Done" }`), never what the result holds.
  */
-export const TweetMutationResponseSchema = GraphqlErrorsEnvelopeSchema;
+export const TweetMutationResponseSchema = GraphqlErrorsEnvelopeSchema.extend({
+  data: z.object({}).loose().nullish(),
+});
 
 /** CreateFriendship and DestroyFriendship over GraphQL: the affected user, or `errors`. */
 export const FriendshipMutationResponseSchema = GraphqlErrorsEnvelopeSchema.extend({

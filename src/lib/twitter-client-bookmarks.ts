@@ -20,7 +20,7 @@ export function withBookmarks<TBase extends AbstractConstructor<TwitterClientBas
       });
 
       try {
-        return parseTweetMutationResponse(
+        return await parseTweetMutationResponse(
           "DeleteBookmark",
           await this.postGraphqlMutation("DeleteBookmark", buildBody, buildHeaders),
         );

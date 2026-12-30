@@ -1,6 +1,6 @@
 # bird
 
-`bird` is a command-line client for X (Twitter). It reads tweets, threads, timelines, searches, bookmarks, likes, lists, profiles, follow graphs, news, and Direct Messages, and can post, reply, follow, unfollow, and remove bookmarks. It talks to X's undocumented web GraphQL API with the cookies of a logged-in browser session, so every call runs as that account. It is a fork of [rymalia/bird](https://github.com/rymalia/bird), built from source into a single compiled binary.
+`bird` is a command-line client for X (Twitter). It reads tweets, threads, timelines, searches, bookmarks, likes, lists, profiles, follow graphs, news, and Direct Messages, and can post, reply, follow, unfollow, like, unlike, and remove bookmarks. It talks to X's undocumented web GraphQL API with the cookies of a logged-in browser session, so every call runs as that account. It is a fork of [rymalia/bird](https://github.com/rymalia/bird), built from source into a single compiled binary.
 
 X can change endpoints, query IDs, and anti-bot behavior at any time, so any command can break without notice. Posting from it gets an account blocked quickly; the CLI is for reading.
 
@@ -26,6 +26,8 @@ bird likes --all --max-pages 5 --json
 bird bookmarks --folder-id 123456789123456789 -n 5
 bird bookmarks --all --include-parent --json
 bird unbookmark 1234567890123456789
+bird like 1234567890123456789
+bird unlike 1234567890123456789
 
 bird lists --member-of
 bird list-timeline https://x.com/i/lists/1234567890 --max-pages 3 --json
@@ -51,7 +53,8 @@ bird query-ids --fresh                         # re-scrape GraphQL query IDs; ex
 | `search`, `mentions` | `SearchTimeline` results, 20 tweets a page. |
 | `user-tweets`, `profile`, `about` | A profile timeline, the full profile, and the account's origin and location details. |
 | `home` | The For You or Following feed. |
-| `likes`, `bookmarks`, `unbookmark` | The account's likes and bookmarks (optionally one bookmark folder, with thread-expansion flags), and bookmark removal. |
+| `likes`, `bookmarks` | The account's likes and bookmarks (optionally one bookmark folder, with thread-expansion flags). |
+| `like`, `unlike`, `unbookmark` | Likes each tweet given, or removes its like or its bookmark, one request a tweet. A tweet X took prints one line (`Liked <id>`); any other prints `Failed to like <id>: <why>`, `Failed to unlike <id>: <why>` or `Failed to remove bookmark for <id>: <why>` on stderr. The exit code is `0` only when X took every one. Liking a tweet already liked, or unliking one that isn't, counts as taken; an answer that names neither a result nor an error counts as failed. |
 | `lists`, `list-timeline` | Owned or member-of lists, and a list's timeline. |
 | `following`, `followers`, `follow`, `unfollow` | The follow graph of the account or of `--user <id>`, and follow changes. |
 | `dms`, `dm` | The DM inbox and one conversation, oldest message first, paged backward with `--cursor`. |

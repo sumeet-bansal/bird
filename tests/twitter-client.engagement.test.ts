@@ -68,7 +68,7 @@ describe("TwitterClient engagement", () => {
           ok: true,
           status: 200,
           json: async () => ({
-            errors: [{ message: "You have already favorited this Tweet." }],
+            errors: [{ message: "Not authorized to like this Tweet." }],
           }),
         }),
       );
@@ -77,7 +77,7 @@ describe("TwitterClient engagement", () => {
       const result = await client.like("1234567890");
 
       expectFailure(result);
-      expect(result.error).toContain("already favorited");
+      expect(result.error).toContain("Not authorized");
     });
 
     it("retries on 404 with refreshed query IDs", async () => {

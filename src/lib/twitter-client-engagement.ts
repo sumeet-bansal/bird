@@ -1,10 +1,36 @@
-import { decodeResponse } from "./decode.js";
+import { DecodeError, decodeResponse } from "./decode.js";
+import type { GraphqlError } from "./graphql-schemas.js";
 import { TweetMutationResponseSchema } from "./mutation-schemas.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import type { OperationName } from "./twitter-client-constants.js";
 import type { BookmarkMutationResult } from "./twitter-client-types.js";
 
-/** The result of a like, retweet, or bookmark mutation's response, from its `errors`. */
+/**
+ * How X refuses a like or an unlike whose end state already holds, by v1.1 error code or in words:
+ * 139 is "You have already favorited this status", 144 a status that isn't among the likes or is
+ * gone, which no like can be left on. The archive holds no such answer to check either against.
+ */
+const ALREADY_DONE: Partial<Record<OperationName, { code: number; says: RegExp }>> = {
+  FavoriteTweet: { code: 139, says: /already favorited/i },
+  UnfavoriteTweet: { code: 144, says: /not found in .*(?:favorites|likes)/i },
+};
+
+/** Whether every error only says that what the mutation asks for is so already. */
+function isAlreadyDone(operationName: OperationName, errors: GraphqlError[]): boolean {
+  const already = ALREADY_DONE[operationName];
+  return (
+    already !== undefined &&
+    errors.every(
+      ({ code, message }) => Number(code) === already.code || already.says.test(message ?? ""),
+    )
+  );
+}
+
+/**
+ * The result of a like, retweet, or bookmark mutation's response. It succeeded when X named a
+ * result in `data`, or refused only because the tweet is already as asked. A body with neither a
+ * result nor an error is no answer, and throws a `DecodeError` like any other unreadable one.
+ */
 export async function parseTweetMutationResponse(
   operationName: OperationName,
   response: Response,
@@ -16,7 +42,12 @@ export async function parseTweetMutationResponse(
 
   const data = await decodeResponse(response, TweetMutationResponseSchema, operationName);
   if (data.errors && data.errors.length > 0) {
-    return { success: false, error: data.errors.map((e) => e.message).join(", ") };
+    return isAlreadyDone(operationName, data.errors)
+      ? { success: true }
+      : { success: false, error: data.errors.map((e) => e.message).join(", ") };
+  }
+  if (!Object.values(data.data ?? {}).some((result) => result !== null && result !== undefined)) {
+    throw new DecodeError(operationName, "response names no result");
   }
 
   return { success: true };
@@ -39,11 +70,11 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
   Base: TBase,
 ): Mixin<TBase, TwitterClientEngagementMethods> {
   abstract class TwitterClientEngagement extends Base {
+    /** One request: no lookup of the account comes first, since X has locked accounts over bursts. */
     private async performEngagementMutation(
       operationName: OperationName,
       tweetId: string,
     ): Promise<BookmarkMutationResult> {
-      await this.ensureClientUserId();
       const variables =
         operationName === "DeleteRetweet"
           ? { tweet_id: tweetId, source_tweet_id: tweetId }
@@ -55,7 +86,7 @@ export function withEngagement<TBase extends AbstractConstructor<TwitterClientBa
       });
 
       try {
-        return parseTweetMutationResponse(
+        return await parseTweetMutationResponse(
           operationName,
           await this.postGraphqlMutation(operationName, buildBody, buildHeaders),
         );

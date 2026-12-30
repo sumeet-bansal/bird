@@ -311,35 +311,40 @@ const createTweetPayload = {
 };
 
 const mutationCases: MutationCase[] = [
-  { name: "like", operation: "FavoriteTweet", payload: { data: {} }, call: (c) => c.like("1") },
+  {
+    name: "like",
+    operation: "FavoriteTweet",
+    payload: { data: { favorite_tweet: "Done" } },
+    call: (c) => c.like("1"),
+  },
   {
     name: "unlike",
     operation: "UnfavoriteTweet",
-    payload: { data: {} },
+    payload: { data: { unfavorite_tweet: "Done" } },
     call: (c) => c.unlike("1"),
   },
   {
     name: "retweet",
     operation: "CreateRetweet",
-    payload: { data: {} },
+    payload: { data: { create_retweet: {} } },
     call: (c) => c.retweet("1"),
   },
   {
     name: "unretweet",
     operation: "DeleteRetweet",
-    payload: { data: {} },
+    payload: { data: { unretweet: {} } },
     call: (c) => c.unretweet("1"),
   },
   {
     name: "bookmark",
     operation: "CreateBookmark",
-    payload: { data: {} },
+    payload: { data: { tweet_bookmark_put: "Done" } },
     call: (c) => c.bookmark("1"),
   },
   {
     name: "unbookmark",
     operation: "DeleteBookmark",
-    payload: { data: {} },
+    payload: { data: { tweet_bookmark_delete: "Done" } },
     call: (c) => c.unbookmark("1"),
   },
   {

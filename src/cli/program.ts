@@ -12,7 +12,7 @@ import { registerPostCommands } from "../commands/post.js";
 import { registerQueryIdsCommand } from "../commands/query-ids.js";
 import { registerReadCommands } from "../commands/read.js";
 import { registerSearchCommands } from "../commands/search.js";
-import { registerUnbookmarkCommand } from "../commands/unbookmark.js";
+import { registerTweetActionCommands } from "../commands/tweet-actions.js";
 import { registerUserTweetsCommand } from "../commands/user-tweets.js";
 import { registerUserCommands } from "../commands/users.js";
 import { getCliVersion } from "../lib/version.js";
@@ -30,6 +30,8 @@ export const KNOWN_COMMANDS = new Set([
   "mentions",
   "bookmarks",
   "unbookmark",
+  "like",
+  "unlike",
   "follow",
   "unfollow",
   "following",
@@ -172,7 +174,7 @@ export function createProgram(ctx: CliContext): Command {
   registerCapturePageCommand(program, ctx);
   registerSearchCommands(program, ctx);
   registerBookmarksCommand(program, ctx);
-  registerUnbookmarkCommand(program, ctx);
+  registerTweetActionCommands(program, ctx);
   registerFollowCommands(program, ctx);
   registerListsCommand(program, ctx);
   registerHomeCommand(program, ctx);
