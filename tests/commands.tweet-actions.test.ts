@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import { rmSync } from "node:fs";
 import { Command } from "commander";
 import { registerTweetActionCommands } from "../src/commands/tweet-actions.js";
+import { HaltReason, readHalt } from "../src/lib/halt.js";
+import { useStoreDir } from "../src/lib/store/location.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { cliContext } from "./cli-fixtures.js";
+import { tempStore } from "./sync-fixtures.js";
 
 const context = cliContext({
   resolveTimeoutFromOptions: () => undefined,
@@ -102,6 +106,27 @@ describe.each(COMMANDS)("$name", ({ name, operation, result, done, failed }) => 
     expect(err).toEqual([`${failed} 1: ${why}`]);
     expect(exit).toBe(1);
     expect(sent).toHaveLength(1);
+  });
+
+  it.each([
+    { reason: HaltReason.Locked, code: 326 },
+    { reason: HaltReason.Auth, code: 32 },
+  ])("halts the account on code $code, and sends nothing for the next tweet", async (halt) => {
+    const root = tempStore();
+    useStoreDir(root);
+    try {
+      const { sent, err, exit } = await run([name, "1", "2"], () =>
+        Response.json({ errors: [{ message: "invented", code: halt.code }] }),
+      );
+      expect(readHalt(root)).toMatchObject({ reason: halt.reason, operation });
+      expect(sent).toHaveLength(1);
+      expect(err).toContain(`${failed} 1: invented`);
+      expect(err.at(-1)).toStartWith(`${failed} 2: bird: the account is halted since `);
+      expect(exit).toBe(1);
+    } finally {
+      useStoreDir(null);
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("fails on an error status and on a body that isn't JSON", async () => {
