@@ -112,11 +112,18 @@ describe("the request record's files", () => {
     const running = names.map((name) =>
       Bun.spawn([process.execPath, "-e", code, name, paths.requests, go], { stderr: "inherit" }),
     );
-    while (!names.every((name) => existsSync(go + name))) {
-      await Bun.sleep(5);
+    try {
+      while (!names.every((name) => existsSync(go + name))) {
+        await Bun.sleep(5);
+      }
+      writeFileSync(go, "");
+      expect(await Promise.all(running.map((writer) => writer.exited))).toEqual(names.map(() => 0));
+    } finally {
+      // Only a test that failed or timed out leaves any running.
+      for (const writer of running) {
+        writer.kill();
+      }
     }
-    writeFileSync(go, "");
-    expect(await Promise.all(running.map((writer) => writer.exited))).toEqual(names.map(() => 0));
 
     const written = names.flatMap((name) => range(each).map((n) => name + "x".repeat(n)));
     const read = readRequestDay(paths.requests, NOW).map(({ operation }) => operation);

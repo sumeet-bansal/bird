@@ -4,6 +4,7 @@ import type { CliContext } from "../src/cli/shared.js";
 import { registerNewsCommand } from "../src/commands/news.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { cliContext, plainColors } from "./cli-fixtures.js";
+import { asFetch, validCookies } from "./twitter-client-fixtures.js";
 
 describe("news command", () => {
   let program: Command;
@@ -193,6 +194,7 @@ describe("news command", () => {
           ],
         },
       ],
+      failedTabs: [],
     });
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
 
@@ -218,6 +220,45 @@ describe("news command", () => {
     } finally {
       getNewsSpy.mockRestore();
       logSpy.mockRestore();
+    }
+  });
+
+  it("prints the items it has and exits 1, naming the tab, when a later tab is refused", async () => {
+    registerNewsCommand(
+      program,
+      cliContext({
+        ...mockContext,
+        resolveCredentialsFromOptions: async () => ({ cookies: validCookies, warnings: [] }),
+      }),
+    );
+    const realFetch = global.fetch;
+    const item = { name: "Invented headline" };
+    const entry = { entryId: "trend-1", content: { itemContent: item } };
+    const instructions = [{ type: "TimelineAddEntries", entries: [entry] }];
+    global.fetch = asFetch(
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json({ data: { timeline: { timeline: { instructions } } } }),
+        )
+        .mockResolvedValue(new Response("slow down", { status: 429 })),
+    );
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      await program.parseAsync(["node", "bird", "news", "--for-you", "--sports", "--json"]);
+      expect(process.exitCode).toBe(1);
+      expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject([
+        { headline: "Invented headline" },
+      ]);
+      expect(errorSpy.mock.calls).toEqual([
+        ["[err] Failed to fetch the sports tab: HTTP 429: slow down"],
+      ]);
+    } finally {
+      process.exitCode = 0;
+      global.fetch = realFetch;
+      logSpy.mockRestore();
+      errorSpy.mockRestore();
     }
   });
 });

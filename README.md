@@ -59,7 +59,7 @@ bird query-ids --fresh                         # re-scrape GraphQL query IDs; ex
 | `lists`, `list-timeline` | Owned or member-of lists, and a list's timeline. |
 | `following`, `followers`, `follow`, `unfollow` | The follow graph of the account or of `--user <id>`, and follow changes. |
 | `dms`, `dm` | The DM inbox and one conversation, oldest message first, paged backward with `--cursor`. |
-| `news` | Items from the Explore tabs (For You, News, Sports, Entertainment by default; `--trending-only` and per-tab flags select others), deduplicated by headline. |
+| `news` | Items from the Explore tabs (For You, News, Sports, Entertainment by default; `--trending-only` and per-tab flags select others), deduplicated by headline. When a tab can't be read, the items of the others still print, a line on stderr names the tab and why, and the exit code is `1`. |
 | `tweet`, `reply` | Posts through GraphQL `CreateTweet`, falling back to the legacy `statuses/update.json` endpoint on error 226. `--media` attaches up to 4 images or GIFs, or 1 video, each with an optional `--alt`. |
 | `sync` | Collects the account's likes and bookmarks, with their context, into the local store, under a daily request cap; `sync timelines` records what the For You and Following pages show (Sync, below). |
 | `capture-page` | One raw `Likes`, `Bookmarks`, or `TweetDetail` page, written to a capture directory for archive integrations (below). |
@@ -87,7 +87,7 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 - `read` returns the full text of Notes and Articles.
 - Paid ads are dropped from parsed timelines.
 - A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses. The same holds for a `news` entry or module item and a `dms` or `dm` message, user, or conversation, whose warning never names its id.
-- A successful response whose body doesn't match its schema as a whole fails its request with an error naming the operation and the failing field paths (never their values); some reads then try another query ID or endpoint, a command left without a usable response exits `1`, and a lookup that only adds to a result, such as one `news` tab or the article text `read` fetches separately, is skipped instead.
+- A successful response whose body doesn't match its schema as a whole fails its request with an error naming the operation and the failing field paths (never their values); some reads then try another query ID or endpoint, a command left without a usable response exits `1`, and a lookup that only adds to a result, such as the article text `read` fetches separately, is skipped instead.
 - Exit codes: `0` success, `1` runtime error or invalid usage; some commands exit `2` for an invalid flag value. `capture-page`'s exits are under Raw page capture, `sync`'s under Sync, and `home --synced`'s `7` under The home timelines. Every command that uses the account's session exits `5` without sending anything while the halt is in force (Limits).
 
 ### Raw page capture
@@ -103,7 +103,7 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 | `bird sync` | Everything due, inside the request limits. Meant for a job that starts every 3 hours: a run that spends its whole cap of 300 takes about five hours, so one started at the same time the next day still finds most of the cap spent. |
 | `bird sync <tweet-id-or-url>` | That tweet's context, now, under the same limits, without making it a save. |
 | `bird sync timelines` | One read of For You and one of Following, recorded in the store. |
-| `bird sync --status` | What is stored and pending, each home page's interval, last finished read and last failure, the last 24 hours of requests against each limit (sync's own by operation, `sync timelines`' own, the whole account's, and by operation those that anything but `bird sync` made, where `unreadable` counts lines of the request record that can't be read), and the last run's outcome. Each list's `headReadAt` is when its head was last read whole: a run the limits block still ends in `budget`, so a job that watches sync's health reads that time. Requests nothing. |
+| `bird sync --status` | What is stored and pending, each home page's interval, last finished read and last failure, the last 24 hours of requests against each limit (sync's own by operation, `sync timelines`' own, the whole account's, and by operation those that anything but `bird sync` made, where `unreadable` counts requests whose line in the request record can't be read), and the last run's outcome. Each list's `headReadAt` is when its head was last read whole: a run the limits block still ends in `budget`, so a job that watches sync's health reads that time. Requests nothing. |
 | `bird sync --dry-run` | What a run started now would request. Requests nothing. |
 | `bird sync --rebuild` | Rebuilds the index from the archive and the ledger. Requests nothing. |
 | `bird sync --resume` | Clears a halt after one passing account check. A person runs this after checking the session in the browser; an agent must never run it. |

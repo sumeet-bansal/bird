@@ -206,7 +206,7 @@ describe("TwitterClient news API coverage", () => {
       const result = await client.getNews(10);
 
       expectFailure(result);
-      expect(result.error).toContain("No news items found");
+      expect(result.error).toContain("HTTP 500: Server error");
     });
 
     it("returns error when API returns errors", async () => {
@@ -225,7 +225,7 @@ describe("TwitterClient news API coverage", () => {
       const result = await client.getNews(10);
 
       expectFailure(result);
-      expect(result.error).toContain("No news items found");
+      expect(result.error).toBe("Rate limited; Too many requests");
     });
 
     it("returns error when no news items found", async () => {

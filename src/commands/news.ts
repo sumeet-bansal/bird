@@ -157,6 +157,10 @@ export function registerNewsCommand(program: Command, ctx: CliContext): void {
             emptyMessage: "No news items found.",
             tweetLimit: withTweets ? tweetsPerItem : undefined,
           });
+          for (const { tab, error } of result.failedTabs) {
+            console.error(`${ctx.p(StatusKind.Err)}Failed to fetch the ${tab} tab: ${error}`);
+            process.exitCode = 1;
+          }
         } else {
           console.error(`${ctx.p(StatusKind.Err)}Failed to fetch news: ${result.error}`);
           process.exit(1);

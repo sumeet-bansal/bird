@@ -146,10 +146,14 @@ export interface NewsItem {
   _raw?: any;
 }
 
+type FailedTab = { tab: ExploreTab; error: string };
+
 type NewsResult =
   | {
       success: true;
       items: NewsItem[];
+      /** The tabs that couldn't be read, each with why, when others gave the items. */
+      failedTabs: FailedTab[];
     }
   | {
       success: false;
@@ -183,6 +187,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
       }
 
       let allItems: NewsItem[] = [];
+      const failedTabs: FailedTab[] = [];
 
       // Fetch from each tab
       for (const tab of tabs) {
@@ -212,11 +217,12 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
             console.error(`[getNews] Error fetching tab ${tab}:`, error);
           }
           // Continue with other tabs
+          failedTabs.push({ tab, error: error instanceof Error ? error.message : String(error) });
         }
       }
 
       if (allItems.length === 0) {
-        return { success: false, error: "No news items found" };
+        return { success: false, error: failedTabs.at(-1)?.error ?? "No news items found" };
       }
 
       // Limit to requested count
@@ -226,7 +232,7 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
         await this.enrichWithTweets(items, tweetsPerItem, includeRaw);
       }
 
-      return { success: true, items };
+      return { success: true, items, failedTabs };
     }
 
     /**
