@@ -13,6 +13,7 @@ import {
   StatusKind,
   statusPrefix,
 } from "../lib/output.js";
+import { useHaltChecks } from "../lib/halt.js";
 import { resolveStoreDir, useStoreDir } from "../lib/store/location.js";
 import type { TweetData } from "../lib/twitter-client.js";
 import {
@@ -22,6 +23,7 @@ import {
   resolveCookieSourceOrder,
   resolveQuoteDepth,
   resolveTimeoutMs,
+  timelineIntervals,
 } from "./config.js";
 import { loadMedia, type MediaSpec } from "./media.js";
 
@@ -179,6 +181,7 @@ export function createCliContext(
   // process whose config can't be read, since the file may name another store than the default.
   if (process.env.NODE_ENV !== "test" && configError === undefined) {
     useStoreDir(resolveStoreDir({ configured: config.storeDir, home }), archiveDir);
+    useHaltChecks(timelineIntervals(config) !== undefined);
   }
 
   function applyOutputFromCommand(command: Command): void {

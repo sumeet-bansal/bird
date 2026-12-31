@@ -59,6 +59,11 @@ describe("what halts the account", () => {
       errors({ code: 88, message: "invented" }, { code: 326, message: "invented" }),
       HaltReason.Locked,
     ],
+    [
+      "a rejected session listed after a lock",
+      errors({ code: 326, message: "invented" }, { code: 32, message: "invented" }),
+      HaltReason.Auth,
+    ],
   ])("%s halts", (_name, body, reason) => {
     expect(haltEvidence(body)?.reason).toBe(reason);
   });
@@ -189,12 +194,14 @@ describe("the halt, for every logged-in command", () => {
     expect(readHalt(root)?.reason).toBe(halts ? HaltReason.Auth : undefined);
   });
 
-  it("is set by a lock from any URL of the account lookup, which then stops", async () => {
-    twitter.route((url) =>
-      url.href === OTHER_SETTINGS
-        ? { status: 403, body: errors({ code: 326, message: "invented" }) }
-        : UNKNOWN,
-    );
+  it.each([
+    ["a lock", errors({ code: 326, message: "invented" })],
+    [
+      "a lock beside a sign-in error",
+      errors({ code: 32, message: "invented" }, { code: 326, message: "invented" }),
+    ],
+  ])("is set by %s from any URL of the account lookup, which then stops", async (_name, body) => {
+    twitter.route((url) => (url.href === OTHER_SETTINGS ? { status: 403, body } : UNKNOWN));
     await client().getCurrentUser();
     expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
     expect(twitter.requests.map((request) => request.url.href)).toEqual(
@@ -272,11 +279,14 @@ describe("the halt, for every logged-in command", () => {
     expect(checked.user).toEqual(isThePage ? { ...ACCOUNT, name: "Invented" } : undefined);
   });
 
-  it("keeps the first evidence when a second response would set it again", () => {
+  it("keeps the first evidence, except that a rejected session replaces a lock", () => {
     const halt = { since: "2026-03-01T12:00:00.000Z", status: 403, operation: "Likes", detail: "" };
     setHalt(root, { ...halt, reason: HaltReason.Locked });
-    setHalt(root, { ...halt, reason: HaltReason.Auth, operation: "Bookmarks" });
+    setHalt(root, { ...halt, reason: HaltReason.Locked, operation: "Bookmarks" });
     expect(readHalt(root)).toMatchObject({ reason: HaltReason.Locked, operation: "Likes" });
+    setHalt(root, { ...halt, reason: HaltReason.Auth, operation: "Following" });
+    setHalt(root, { ...halt, reason: HaltReason.Locked, operation: "Bookmarks" });
+    expect(readHalt(root)).toMatchObject({ reason: HaltReason.Auth, operation: "Following" });
   });
 
   it("still halts when its file can't be read", async () => {

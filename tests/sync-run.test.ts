@@ -342,7 +342,7 @@ describe("bird sync", () => {
 
   it.each<[string, string | undefined, HaltReason, string]>([
     ["the page for locked accounts", "/account/access", HaltReason.Locked, "halted since"],
-    ["a login page", "/i/flow/login", HaltReason.Locked, "halted since"],
+    ["a login page", "/i/flow/login", HaltReason.Auth, "Only a person can clear it"],
     ["a 404", undefined, HaltReason.Locked, "no clear answer (HTTP 404)"],
   ])("keeps the halt when --resume meets %s", async (_name, location, reason, said) => {
     setHalt(root, {

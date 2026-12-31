@@ -2,7 +2,11 @@
 
 ## Unreleased
 
+### Added
+- The end of a lock: on a machine that syncs timelines, `bird sync timelines` finds out by itself when the lock is over and clears the halt. It asks for one page of For You after 30 minutes, then at growing intervals up to four hours, and goes on once the page comes without an error. `halt.nextCheckAt` in `bird sync --status` gives the next time.
+
 ### Changed
+- An authentication error beside a lock error, or after a lock, leaves the halt to a person.
 - A settings page that says the account is locked, without a redirect to `/account/access`, sets no halt.
 
 ## 0.11.0 — 2026-12-30

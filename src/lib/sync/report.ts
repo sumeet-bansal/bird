@@ -1,5 +1,5 @@
 import { countBy, partition, uniqBy } from "es-toolkit";
-import { type Halt, readHalt } from "../halt.js";
+import { type Halt, nextHaltCheck, readHalt } from "../halt.js";
 import { HomePage } from "../home-page.js";
 import type { TweetFacts } from "../store/index-facts.js";
 import { readFollowReads, readLedgerWalks } from "../store/ledger-read.js";
@@ -64,7 +64,8 @@ type PageStatus = {
 
 export type SyncStatus = {
   store: string;
-  halt: Halt | null;
+  /** The halt in force, with when `bird sync timelines` next checks it, where it does. */
+  halt: (Halt & { nextCheckAt: string | null }) | null;
   lastRun: LastRun | null;
   collections: Record<LedgerList, ListStatus>;
   /** When both follow lists were last read whole. */
@@ -104,6 +105,8 @@ function pageStatus(paths: StorePaths, page: HomePage, settings: SyncSettings): 
 
 export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date): SyncStatus {
   const state = readState(paths.state);
+  const halt = readHalt(paths.root);
+  const nextCheck = halt && settings.timelines ? nextHaltCheck(halt) : undefined;
   const ledger = new Ledger(paths);
   const recent = requestsInWindow(state.requests, now);
   const account = accountRequests(paths, state.requests, now);
@@ -145,7 +148,7 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
   };
   return {
     store: paths.root,
-    halt: readHalt(paths.root) ?? null,
+    halt: halt ? { ...halt, nextCheckAt: nextCheck?.toISOString() ?? null } : null,
     lastRun: state.lastRun ?? null,
     collections: {
       [LedgerList.Likes]: statusOf(LedgerList.Likes),

@@ -341,7 +341,7 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
         `\n${ctx.colors.section("Outcome")}\n${ctx.colors.muted(
           "  A run prints one JSON line whose `outcome` sets the exit code:\n  complete 0, error 1, budget 3, busy 4, halted 5, dry_run 6.",
         )}\n\n${ctx.colors.section("Halt")}\n${ctx.colors.muted(
-          "  A locked account or a rejected session halts every logged-in bird command.\n  Only a person clears it, with --resume. An agent must never run --resume.",
+          "  A locked account or a rejected session halts every logged-in bird command.\n  `sync timelines` finds out by itself when a lock is over, where the config turns it on.\n  Anything else only a person clears, with --resume. An agent must never run --resume.",
         )}`,
     )
     .action(async (argument: string | undefined, flags: SyncFlags) => {

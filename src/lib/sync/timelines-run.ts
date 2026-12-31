@@ -1,4 +1,5 @@
-import { describeHalt, readHalt } from "../halt.js";
+import { once } from "es-toolkit";
+import { describeHalt, type Halt, nextHaltCheck, readHalt, replaceLock } from "../halt.js";
 import { homeOperation, HomePage, homePageTitle, type ReadIntervals } from "../home-page.js";
 import { readArchiveEntry } from "../response-archive.js";
 import type { StorePaths } from "../store/location.js";
@@ -19,8 +20,10 @@ import { type AccountReader, verifyAccount } from "./verify-account.js";
 
 /**
  * One run of `bird sync timelines`: a read of For You, then a read of Following, each when it is
- * due and recorded when it finishes or fails. A read stands only when every response it asked for was archived and
- * is a page; the two pages succeed or fail apart. Every request goes through the run's gate.
+ * due and recorded when it finishes or fails. While a lock halts the account, a run whose check is
+ * due asks for the first page of For You alone, and goes on from it once the lock is over. A read
+ * stands only when every response it asked for was archived and is a page; the two pages succeed
+ * or fail apart. Every request goes through the run's gate.
  */
 
 export interface TimelinesReader extends AccountReader {
@@ -32,6 +35,7 @@ export interface TimelinesReader extends AccountReader {
 }
 
 const MINUTE_MS = 60 * 1000;
+const MISSING_CREDENTIALS = "Missing required credentials";
 /** The most a start is allowed for being off its time. */
 const MOST_SLACK_MINUTES = 7.5;
 
@@ -58,6 +62,16 @@ type PageReport =
   /** The page isn't due a read before `dueAt`, so nothing was sent. */
   | { result: "early"; dueAt: string };
 
+/** One page of a read, as its archived response `name` shows it. */
+type ShownPage = {
+  ok: true;
+  name: string;
+  at: number;
+  topLevel: string[];
+  nextCursor: string | undefined;
+};
+type Asked = ShownPage | { ok: false; cause: string };
+
 export type TimelinesReport = {
   outcome: SyncOutcome;
   detail?: string;
@@ -78,6 +92,8 @@ export type TimelinesDeps = {
 export class TimelinesRun {
   private readonly pages: TimelinesReport["pages"] = {};
   private readonly startedAt: Date;
+  /** The signed-in account's reader, resolved once. */
+  private readonly reader = once(() => this.deps.reader());
 
   constructor(private readonly deps: TimelinesDeps) {
     this.startedAt = deps.now();
@@ -86,10 +102,15 @@ export class TimelinesRun {
   async execute(): Promise<TimelinesReport> {
     const { paths, gate } = this.deps;
     const halt = readHalt(paths.root);
-    if (halt) {
-      return this.report(SyncOutcome.Halted, describeHalt(halt));
+    const checked = halt && (await this.checkLock(halt));
+    if (halt && checked === undefined) {
+      return this.report(SyncOutcome.Halted, describeHalt(readHalt(paths.root) ?? halt));
     }
-    const due = Object.values(HomePage).filter((page) => !this.isEarly(page));
+    // A check that passed is the first page of a read of For You, due or not.
+    const first: Partial<Record<HomePage, ShownPage>> = { [HomePage.ForYou]: checked };
+    const due = Object.values(HomePage).filter(
+      (page) => first[page] !== undefined || !this.isEarly(page),
+    );
     if (due.length === 0) {
       return this.report(SyncOutcome.Complete, "neither page is due a read yet");
     }
@@ -98,7 +119,7 @@ export class TimelinesRun {
       this.record(
         page,
         ready.ok
-          ? await this.read(page, ready.reader)
+          ? await this.read(page, ready.reader, first[page])
           : this.failed(ready.cause, gate.answered > 0),
       );
     }
@@ -143,15 +164,48 @@ export class TimelinesRun {
     return true;
   }
 
+  /**
+   * Asks for the first page of For You past the lock `halt`, when its next check is due. A page
+   * Twitter serves whole, with no error, clears the halt, and is returned for the read to go on
+   * from. Anything else leaves the halt, and is a failed read of For You.
+   *
+   * The check is counted as it is sent, so one that times out or dies with the run still moves
+   * the next one on. Only a request that never left this machine is taken back.
+   */
+  private async checkLock(halt: Halt): Promise<ShownPage | undefined> {
+    const { paths, gate } = this.deps;
+    const next = nextHaltCheck(halt);
+    if (!next || next.getTime() > this.startedAt.getTime()) {
+      return undefined;
+    }
+    const pass = {
+      onSend: (at: Date) => {
+        const checks = { made: (halt.checks?.made ?? 0) + 1, lastAt: at.toISOString() };
+        replaceLock(paths.root, halt, { ...halt, checks });
+      },
+      onNeverLeft: () => replaceLock(paths.root, halt, halt),
+    };
+    const reader = await this.reader();
+    const asked: Asked = reader
+      ? await gate.pastHalt(pass, () => this.ask(HomePage.ForYou, reader, undefined))
+      : { ok: false, cause: MISSING_CREDENTIALS };
+    if (!asked.ok) {
+      this.record(HomePage.ForYou, this.failed(asked.cause, gate.answered > 0));
+      return undefined;
+    }
+    replaceLock(paths.root, halt, undefined);
+    return asked;
+  }
+
   /** The reader, once the store has an account: the first run checks and records whose it is. */
   private async prepare(): Promise<
     { ok: true; reader: TimelinesReader } | { ok: false; cause: string }
   > {
     const { paths, gate } = this.deps;
     try {
-      const reader = await this.deps.reader();
+      const reader = await this.reader();
       if (!reader) {
-        return { ok: false, cause: "Missing required credentials" };
+        return { ok: false, cause: MISSING_CREDENTIALS };
       }
       if (!readAccount(paths)) {
         await verifyAccount({ gate, reader, paths });
@@ -204,49 +258,71 @@ export class TimelinesRun {
     return newestTweet(shown);
   }
 
-  /** Reads `page` from its top down as far as its depth asks. */
-  private async read(page: HomePage, reader: TimelinesReader): Promise<TimelineRead> {
-    const { paths, gate, now } = this.deps;
+  /** Asks for the page of `page` at `cursor`, or its first, and reads the archived answer. */
+  private async ask(
+    page: HomePage,
+    reader: TimelinesReader,
+    cursor: string | undefined,
+  ): Promise<Asked> {
+    const { paths, gate } = this.deps;
+    const { result: error, responses: answers } = await gate.during({ label: page }, async () => {
+      const asked = await reader.getHomePage(page, cursor);
+      return asked.success ? undefined : asked.error;
+    });
+    // An answer to a stale query ID comes before the one that settles the request.
+    const name = answers.findLast((answer) => answer.operation === homeOperation(page))?.name;
+    if (name === undefined) {
+      return { ok: false, cause: gate.stop?.detail ?? error ?? "no response" };
+    }
+    const archived = readArchiveEntry(paths.archive, name);
+    const answer = readTimelinePage(archived);
+    if (!answer.ok) {
+      return answer;
+    }
+    const { topLevel, nextCursor } = answer;
+    if (cursor === undefined && topLevel.length === 0) {
+      return { ok: false, cause: "the page showed no tweets" };
+    }
+    return { ok: true, name, at: Date.parse(archived.archivedAt), topLevel, nextCursor };
+  }
+
+  /**
+   * Reads `page` from its top down as far as its depth asks, going on from `first` when that page
+   * has been fetched.
+   */
+  private async read(
+    page: HomePage,
+    reader: TimelinesReader,
+    first: ShownPage | undefined,
+  ): Promise<TimelineRead> {
+    const { gate, now } = this.deps;
     const newestBefore = page === HomePage.Following ? this.newestBefore() : undefined;
     const answeredBefore = gate.answered;
     const fail = (cause: string): TimelineRead =>
-      this.failed(cause, gate.answered > answeredBefore);
+      this.failed(cause, first !== undefined || gate.answered > answeredBefore);
     const responses: string[] = [];
     const shown: string[] = [];
     let firstAt: number | undefined;
     let cursor: string | undefined;
     for (;;) {
-      const { result: error, responses: answers } = await gate.during({ label: page }, async () => {
-        const asked = await reader.getHomePage(page, cursor);
-        return asked.success ? undefined : asked.error;
-      });
-      // An answer to a stale query ID comes before the one that settles the request.
-      const name = answers.findLast((answer) => answer.operation === homeOperation(page))?.name;
-      if (name === undefined) {
-        return fail(gate.stop?.detail ?? error ?? "no response");
+      const asked: Asked =
+        first && firstAt === undefined ? first : await this.ask(page, reader, cursor);
+      if (!asked.ok) {
+        return fail(asked.cause);
       }
-      const archived = readArchiveEntry(paths.archive, name);
-      const answer = readTimelinePage(archived);
-      if (!answer.ok) {
-        return fail(answer.cause);
-      }
-      const at = Date.parse(archived.archivedAt);
-      firstAt ??= at;
-      if (at - firstAt > READ_SPAN_MINUTES * MINUTE_MS) {
+      firstAt ??= asked.at;
+      if (asked.at - firstAt > READ_SPAN_MINUTES * MINUTE_MS) {
         return fail(
           `the read took longer than ${READ_SPAN_MINUTES} minutes, so its pages don't join`,
         );
       }
-      responses.push(name);
-      shown.push(...answer.topLevel);
-      if (shown.length === 0) {
-        return fail("the page showed no tweets");
-      }
+      responses.push(asked.name);
+      shown.push(...asked.topLevel);
       const missed = missedBetween(newestBefore, shown);
       const ended =
-        answer.topLevel.length === 0 ||
-        answer.nextCursor === undefined ||
-        answer.nextCursor === cursor;
+        asked.topLevel.length === 0 ||
+        asked.nextCursor === undefined ||
+        asked.nextCursor === cursor;
       if (ended || responses.length === PAGES_DEEP || !wantsMore(page, missed)) {
         return {
           result: ReadResult.Finished,
@@ -256,7 +332,7 @@ export class TimelinesRun {
           ...(missed ? { missed } : {}),
         };
       }
-      cursor = answer.nextCursor;
+      cursor = asked.nextCursor;
     }
   }
 }

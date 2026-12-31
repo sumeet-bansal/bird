@@ -1,5 +1,13 @@
 import { accountPageEvidence, isAccountCheckFallback, type PageResponse } from "./account-check.js";
-import { haltEvidence, HaltReason, refuseIfHalted, setHalt } from "./halt.js";
+import {
+  describeHaltEnd,
+  type Halt,
+  haltEvidence,
+  HaltReason,
+  readHalt,
+  refuseIfHalted,
+  setHalt,
+} from "./halt.js";
 import { archiveEntryOf, isArchived, operationOf, writeArchiveEntry } from "./response-archive.js";
 import { archiveDirFor, storeDir, storePaths } from "./store/location.js";
 import { recordRequest } from "./store/request-record.js";
@@ -36,20 +44,22 @@ export function haltOnEvidence(
   body: string,
   at: Date,
 ): boolean {
-  const evidence = haltEvidence(body) ?? accountPageEvidence(url, response);
-  if (!evidence || (evidence.reason === HaltReason.Auth && isAccountCheckFallback(url))) {
+  const believesRejection = !isAccountCheckFallback(url);
+  const evidence = haltEvidence(body, believesRejection) ?? accountPageEvidence(url, response);
+  if (!evidence || (evidence.reason === HaltReason.Auth && !believesRejection)) {
     return false;
   }
-  setHalt(root, {
+  const found: Halt = {
     since: at.toISOString(),
     reason: evidence.reason,
     status: response.status,
     operation: operationOf(url),
     detail: evidence.detail,
-  });
-  console.error(
-    `bird: halted every logged-in request (${evidence.reason}). A person checks the session in the browser, then runs \`bird sync --resume\`.`,
-  );
+  };
+  setHalt(root, found);
+  // One already in force may stand, and it is the one to describe.
+  const halt = readHalt(root) ?? found;
+  console.error(`bird: halted every logged-in request (${halt.reason}). ${describeHaltEnd(halt)}`);
   return true;
 }
 
