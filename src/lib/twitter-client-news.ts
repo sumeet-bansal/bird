@@ -222,7 +222,9 @@ export function withNews<TBase extends AbstractConstructor<TwitterClientBase>>(
       }
 
       if (allItems.length === 0) {
-        return { success: false, error: failedTabs.at(-1)?.error ?? "No news items found" };
+        const failed = failedTabs.at(-1);
+        const error = failed ? `the ${failed.tab} tab: ${failed.error}` : "No news items found";
+        return { success: false, error };
       }
 
       // Limit to requested count
