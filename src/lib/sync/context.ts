@@ -1,4 +1,5 @@
 import { TweetContent, type TweetFacts } from "../store/index-facts.js";
+import { readTooSoon } from "../store/thread-pages.js";
 import type { Attempt } from "./state.js";
 
 /**
@@ -17,6 +18,8 @@ export enum ContextRoute {
 export enum ContextNeed {
   /** The save's own conversation. */
   Conversation = "conversation",
+  /** The same once more, for what the author added after the first read. */
+  LaterConversation = "later conversation",
   /** The save itself, which the logged-in API withholds and the embed endpoint may still serve. */
   Tweet = "tweet",
   /** A tweet in the chain of quotes. */
@@ -38,6 +41,8 @@ export type ContextRequest = {
   cursor?: string;
 };
 
+/** How long after a save was published its conversation may be read for the second time. */
+const READ_AGAIN_AFTER_MS = 48 * 60 * 60 * 1000;
 const QUOTE_DEPTH = 3;
 /** Chains stop here, and end cleanly on a loop. */
 const MAX_CHAIN = 64;
@@ -75,7 +80,7 @@ function planQuotes(saveId: string, save: TweetFacts, facts: Facts): ContextRequ
     }
     if (known.truncated && !known.unavailable) {
       requests.push({ route: ContextRoute.LoggedIn, need: ContextNeed.FullText, tweetId: quoted });
-    } else if (level === 1 && !known.conversationObserved && !known.unavailable) {
+    } else if (level === 1 && known.conversationAt === null && !known.unavailable) {
       requests.push({
         route: ContextRoute.LoggedIn,
         need: ContextNeed.QuoteConversation,
@@ -107,17 +112,36 @@ function planParents(saveId: string, save: TweetFacts, facts: Facts): ContextReq
 }
 
 /**
- * Every request the index's facts call for on one save, most useful first. The save's own
- * conversation comes alone, because its response may close every other gap.
+ * Whether a save's conversation is due its second read: the newest one stored was read too soon
+ * after publication to hold what the author went on to add. A second read is never too soon, so
+ * there is no third.
  */
-export function planSave(saveId: string, facts: Facts): ContextRequest[] {
+export function isDueSecondRead(save: TweetFacts | undefined, now: Date): boolean {
+  return (
+    save !== undefined &&
+    !save.unavailable &&
+    save.publishedAt !== null &&
+    save.conversationAt !== null &&
+    readTooSoon(save.conversationAt, save.publishedAt) &&
+    now.getTime() - save.publishedAt >= READ_AGAIN_AFTER_MS
+  );
+}
+
+/**
+ * Every request the index's facts call for on one save, most useful first. The first read of the
+ * save's own conversation comes alone, because its response may close every other gap.
+ */
+export function planSave(saveId: string, facts: Facts, now: Date): ContextRequest[] {
   const save = facts(saveId);
-  if (!save?.conversationObserved && !save?.unavailable) {
+  if (!save || (save.conversationAt === null && !save.unavailable)) {
     return [{ route: ContextRoute.LoggedIn, need: ContextNeed.Conversation, tweetId: saveId }];
   }
   if (!hasContent(save)) {
     return embedFor(saveId, save, ContextNeed.Tweet);
   }
+  const again: ContextRequest[] = isDueSecondRead(save, now)
+    ? [{ route: ContextRoute.LoggedIn, need: ContextNeed.LaterConversation, tweetId: saveId }]
+    : [];
   const thread: ContextRequest[] =
     save.threadCursor === null
       ? []
@@ -129,7 +153,12 @@ export function planSave(saveId: string, facts: Facts): ContextRequest[] {
             cursor: save.threadCursor,
           },
         ];
-  return [...planQuotes(saveId, save, facts), ...planParents(saveId, save, facts), ...thread];
+  return [
+    ...again,
+    ...planQuotes(saveId, save, facts),
+    ...planParents(saveId, save, facts),
+    ...thread,
+  ];
 }
 
 const ATTEMPTS_BEFORE_PARKING = 3;

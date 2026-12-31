@@ -175,10 +175,11 @@ describe("what a save's context still needs", () => {
   const stored: TweetFacts = {
     ...NO_FACTS,
     content: TweetContent.LoggedIn,
-    conversationObserved: true,
+    conversationAt: "2026-02-01T00:00:00.000Z",
   };
+  const NOW = new Date("2026-03-01T12:00:00.000Z");
   const plan = (facts: Record<string, Partial<TweetFacts>>): ContextRequest[] =>
-    planSave(tid(1), (id) => (facts[id] ? { ...stored, ...facts[id] } : undefined));
+    planSave(tid(1), (id) => (facts[id] ? { ...stored, ...facts[id] } : undefined), NOW);
   const embedFor = (n: number, need: ContextNeed): ContextRequest => ({
     route: ContextRoute.Embed,
     need,
@@ -190,17 +191,34 @@ describe("what a save's context still needs", () => {
     tweetId: tid(n),
   });
 
+  it.each([
+    ["read in its first day, two days on", 23, 48, false, true],
+    ["read in its first day, sooner than that", 23, 47, false, false],
+    ["read a day after it was posted", 24, 480, false, false],
+    ["read again two days after it was posted", 48, 480, false, false],
+    ["read in its first day, and withheld since", 23, 48, true, false],
+  ])("the conversation of a save %s: read again only when due", (...given) => {
+    const [, readAfter, hoursOld, unavailable, due] = given;
+    const publishedAt = NOW.getTime() - hoursOld * 60 * 60 * 1000;
+    const conversationAt = new Date(publishedAt + readAfter * 60 * 60 * 1000).toISOString();
+    const save = { publishedAt, conversationAt, unavailable, quotes: tid(2) };
+    expect(plan({ [tid(1)]: save })).toEqual([
+      ...(due ? [loggedIn(1, ContextNeed.LaterConversation)] : []),
+      embedFor(2, ContextNeed.Quote),
+    ]);
+  });
+
   it.each<[string, Record<string, Partial<TweetFacts>>, ContextRequest[]]>([
     ["a save never seen: its conversation", {}, [loggedIn(1, ContextNeed.Conversation)]],
     [
       "a save known from a list page only: its conversation, alone",
-      { [tid(1)]: { conversationObserved: false, quotes: tid(2), inReplyTo: tid(3) } },
+      { [tid(1)]: { conversationAt: null, quotes: tid(2), inReplyTo: tid(3) } },
       [loggedIn(1, ContextNeed.Conversation)],
     ],
     ["a save with its conversation and nothing else to fetch", { [tid(1)]: {} }, []],
     [
       "a save Twitter withholds from the API: the embed endpoint may still serve it",
-      { [tid(1)]: { content: TweetContent.None, conversationObserved: false, unavailable: true } },
+      { [tid(1)]: { content: TweetContent.None, conversationAt: null, unavailable: true } },
       [embedFor(1, ContextNeed.Tweet)],
     ],
     [
@@ -208,7 +226,7 @@ describe("what a save's context still needs", () => {
       {
         [tid(1)]: {
           content: TweetContent.None,
-          conversationObserved: false,
+          conversationAt: null,
           unavailable: true,
           embedAnswered: true,
         },
@@ -222,14 +240,14 @@ describe("what a save's context still needs", () => {
     ],
     [
       "a stored quoted tweet without its conversation: logged in",
-      { [tid(1)]: { quotes: tid(2) }, [tid(2)]: { conversationObserved: false } },
+      { [tid(1)]: { quotes: tid(2) }, [tid(2)]: { conversationAt: null } },
       [loggedIn(2, ContextNeed.QuoteConversation)],
     ],
     [
       "a quoted long post cut short by the embed endpoint: its full text, logged in",
       {
         [tid(1)]: { quotes: tid(2) },
-        [tid(2)]: { content: TweetContent.Embed, truncated: true, conversationObserved: false },
+        [tid(2)]: { content: TweetContent.Embed, truncated: true, conversationAt: null },
       },
       [loggedIn(2, ContextNeed.FullText)],
     ],
@@ -238,7 +256,7 @@ describe("what a save's context still needs", () => {
       {
         [tid(1)]: { quotes: tid(2) },
         [tid(2)]: { quotes: tid(3) },
-        [tid(3)]: { quotes: tid(4), conversationObserved: false },
+        [tid(3)]: { quotes: tid(4), conversationAt: null },
         [tid(4)]: { quotes: tid(5) },
       },
       [],

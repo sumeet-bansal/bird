@@ -1,4 +1,4 @@
-import { countBy, uniqBy } from "es-toolkit";
+import { countBy, partition, uniqBy } from "es-toolkit";
 import { type Halt, readHalt } from "../halt.js";
 import { HomePage } from "../home-page.js";
 import type { TweetFacts } from "../store/index-facts.js";
@@ -12,7 +12,7 @@ import {
   readTimelineReads,
 } from "../store/timelines.js";
 import { accountRequests } from "./account-requests.js";
-import { ContextRoute, isParked, planSave, requestKey } from "./context.js";
+import { ContextNeed, ContextRoute, isParked, planSave, requestKey } from "./context.js";
 import { EMBED_DAILY_ALLOWANCE } from "./embed.js";
 import { awaitsRemovalWhy, Ledger } from "./ledger.js";
 import { reachedListEnd, SAVE_LISTS, walkEndOf } from "./lists.js";
@@ -223,12 +223,17 @@ export function planDryRun(
       .entries(list)
       .filter((entry) => entry.status === SaveStatus.Present)
       .flatMap((entry) =>
-        planSave(entry.tweetId, facts)
+        planSave(entry.tweetId, facts, now)
           .filter((request) => !isParked(state.attempts[requestKey(request)], now))
           .slice(0, 1),
       ),
   );
-  const context = uniqBy(planned, requestKey);
+  // A run reads the conversations due a second read before it fills older saves' context.
+  const [again, rest] = partition(
+    planned,
+    (request) => request.need === ContextNeed.LaterConversation,
+  );
+  const context = uniqBy([...again, ...rest], requestKey);
   const byRoute = countBy(context, (request) => request.route);
   const removalReasons = SAVE_LISTS.flatMap((list) =>
     ledger.entries(list).filter(awaitsRemovalWhy),

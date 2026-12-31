@@ -9,6 +9,7 @@ import {
   readThreadPage,
   threadCursor,
   type ThreadPage,
+  type ThreadStart,
   type ThreadTweets,
 } from "./thread-pages.js";
 
@@ -30,8 +31,13 @@ export type TweetFacts = {
   truncated: boolean;
   /** Twitter withholds the tweet, or says it doesn't exist, and hasn't shown it since. */
   unavailable: boolean;
-  /** A 200 conversation response lists the tweet as an entry of its own. */
-  conversationObserved: boolean;
+  /** When it was posted, in Unix milliseconds; null while no response shows its content. */
+  publishedAt: number | null;
+  /**
+   * When the newest 200 conversation response that lists the tweet as an entry of its own
+   * arrived; null when none does.
+   */
+  conversationAt: string | null;
   /** An embed answer settled the tweet: it, a tombstone, or a "not found". */
   embedAnswered: boolean;
   inReplyTo: string | null;
@@ -44,11 +50,12 @@ const FactsRowSchema = z.object({
   route: z.enum(Route).nullable(),
   text_truncated: z.number().nullable(),
   author_id: z.string().nullable(),
+  published_at: z.number().nullable(),
   in_reply_to_id: z.string().nullable(),
   quoted_id: z.string().nullable(),
   last_seen_at: z.string().nullable(),
   withheld_at: z.string().nullable(),
-  observed: z.number(),
+  conversation_at: z.string().nullable(),
   embed_answered: z.number(),
 });
 
@@ -107,16 +114,16 @@ export class IndexFacts {
       throw new Error("the index has another schema version: run `bird sync --rebuild`");
     }
     this.select = this.db.prepare(
-      `SELECT t.route, t.text_truncated, t.author_id, t.in_reply_to_id, t.quoted_id, t.last_seen_at,
-              w.observed_at AS withheld_at,
-              EXISTS (SELECT 1 FROM details WHERE tweet_id = asked.id) AS observed,
+      `SELECT t.route, t.text_truncated, t.author_id, t.published_at, t.in_reply_to_id,
+              t.quoted_id, t.last_seen_at, w.observed_at AS withheld_at,
+              (SELECT observed_at FROM details WHERE tweet_id = asked.id) AS conversation_at,
               EXISTS (SELECT 1 FROM embed_answers WHERE tweet_id = asked.id) AS embed_answered
        FROM (SELECT ? AS id) asked
        LEFT JOIN tweets t ON t.id = asked.id LEFT JOIN tombstones w ON w.tweet_id = asked.id`,
     );
     this.selectLinks = this.db.prepare("SELECT author_id, in_reply_to_id FROM tweets WHERE id = ?");
     this.selectReply = this.db.prepare(
-      "SELECT 1 FROM tweets WHERE in_reply_to_id = ? AND author_id = ? LIMIT 1",
+      "SELECT 1 FROM tweets WHERE in_reply_to_id = ? AND author_id = ? AND last_seen_at >= ? LIMIT 1",
     );
     this.selectDetails = this.db.prepare(
       `SELECT name FROM responses WHERE subject = ? AND kind = '${ResponseKind.TweetDetail}'
@@ -131,9 +138,13 @@ export class IndexFacts {
   /** What the index holds about `tweetId`; undefined when no response said anything of it. */
   facts(tweetId: string): TweetFacts | undefined {
     const row = FactsRowSchema.parse(this.select.get(tweetId));
-    const observed = row.observed === 1;
     const embedAnswered = row.embed_answered === 1;
-    if (row.route === null && row.withheld_at === null && !observed && !embedAnswered) {
+    if (
+      row.route === null &&
+      row.withheld_at === null &&
+      row.conversation_at === null &&
+      !embedAnswered
+    ) {
       return undefined;
     }
     return {
@@ -142,12 +153,19 @@ export class IndexFacts {
       unavailable:
         row.withheld_at !== null &&
         (row.last_seen_at === null || row.last_seen_at <= row.withheld_at),
-      conversationObserved: observed,
+      publishedAt: row.published_at,
+      conversationAt: row.conversation_at,
       embedAnswered,
       inReplyTo: row.in_reply_to_id,
       quotes: row.quoted_id,
       threadCursor:
-        observed && row.author_id !== null ? this.threadCursorOf(tweetId, row.author_id) : null,
+        row.conversation_at !== null && row.author_id !== null && row.published_at !== null
+          ? this.threadCursorOf({
+              id: tweetId,
+              authorId: row.author_id,
+              publishedAt: row.published_at,
+            })
+          : null,
     };
   }
 
@@ -159,17 +177,17 @@ export class IndexFacts {
   private readonly tweets: ThreadTweets = {
     authorOf: (id) => this.linksOf(id)?.author_id ?? undefined,
     parentOf: (id) => this.linksOf(id)?.in_reply_to_id ?? undefined,
-    hasReplyBy: (id, authorId) => this.selectReply.get(id, authorId) !== null,
+    hasReplyBy: (id, authorId, since) => this.selectReply.get(id, authorId, since) !== null,
   };
 
   /** Read from the archived conversation, and only for a tweet its author replied to. */
-  private threadCursorOf(tweetId: string, authorId: string): string | null {
-    if (!this.tweets.hasReplyBy(tweetId, authorId)) {
+  private threadCursorOf(start: ThreadStart): string | null {
+    if (!this.tweets.hasReplyBy(start.id, start.authorId, "")) {
       return null;
     }
-    const names = z.array(NameRowSchema).parse(this.selectDetails.all(tweetId));
+    const names = z.array(NameRowSchema).parse(this.selectDetails.all(start.id));
     const pages = names.flatMap(({ name }) => this.pageOf(name) ?? []);
-    return threadCursor(tweetId, authorId, pages, this.tweets);
+    return threadCursor(start, pages, this.tweets);
   }
 
   private pageOf(name: string): ThreadPage | undefined {

@@ -24,6 +24,8 @@ type ThreadModule = {
 
 /** What one TweetDetail response says of the modules below its tweet. */
 export type ThreadPage = {
+  /** When the response arrived, ISO 8601 with milliseconds. */
+  at: string;
   /** The cursor the response answers: null for a conversation's first page. */
   requestCursor: string | null;
   /** The body carries a timeline and no error, so the request needs no repeat. */
@@ -91,6 +93,7 @@ export function readThreadPage(record: ArchivedRecord): ThreadPage | undefined {
       });
     }
     return {
+      at: record.archivedAt,
       requestCursor: requestCursorOf(record.url),
       answered: instructions !== undefined && (decoded.data.errors ?? []).length === 0,
       modules: [...modules.values()],
@@ -104,22 +107,44 @@ export function readThreadPage(record: ArchivedRecord): ThreadPage | undefined {
 export type ThreadTweets = {
   authorOf: (tweetId: string) => string | undefined;
   parentOf: (tweetId: string) => string | undefined;
-  /** Whether a stored tweet by `authorId` replies to `tweetId`. */
-  hasReplyBy: (tweetId: string, authorId: string) => boolean;
+  /** Whether a tweet by `authorId` that a response showed at `since` or later replies to `tweetId`. */
+  hasReplyBy: (tweetId: string, authorId: string, since: string) => boolean;
 };
 
+/** The tweet a thread starts from. */
+export type ThreadStart = { id: string; authorId: string; publishedAt: number };
+
+/** An author may still be adding to a thread for this long after its first tweet. */
+const THREAD_GROWS_MS = 24 * 60 * 60 * 1000;
+
+/** Whether a conversation read at `at` may be missing what the author went on to add. */
+export function readTooSoon(at: string, publishedAt: number): boolean {
+  return Date.parse(at) - publishedAt < THREAD_GROWS_MS;
+}
+
 /**
- * The cursor that continues `tweetId`'s own thread by `authorId`, from its responses newest first,
+ * When a conversation read too soon was first read again. Its thread is then followed from that
+ * response as if for the first time, since a thread already read to its end may have grown there.
+ */
+function readAgainAt(pages: readonly ThreadPage[], publishedAt: number): string | undefined {
+  const reads = pages.filter((page) => page.requestCursor === null && page.answered);
+  const later = reads.filter((page) => !readTooSoon(page.at, publishedAt)).map((page) => page.at);
+  return later.length < reads.length ? later.toSorted()[0] : undefined;
+}
+
+/**
+ * The cursor that continues the author's own thread below `start`, from its responses newest first,
  * or null when the stored pages reach the thread's end. Only a module of the author's tweets alone
  * counts, since after another person's reply the cursor leads into their branch. A cursor is done
  * with once a stored page answers it, or once the store holds the author's next tweet.
  */
 export function threadCursor(
-  tweetId: string,
-  authorId: string,
-  pages: readonly ThreadPage[],
+  { id: tweetId, authorId, publishedAt }: ThreadStart,
+  stored: readonly ThreadPage[],
   tweets: ThreadTweets,
 ): string | null {
+  const since = readAgainAt(stored, publishedAt) ?? "";
+  const pages = stored.filter((page) => page.at >= since);
   const answered = new Set(
     pages.flatMap((page) =>
       page.answered && page.requestCursor !== null ? [page.requestCursor] : [],
@@ -141,7 +166,7 @@ export function threadCursor(
         continues &&
         module.tweetIds.every((id) => tweets.authorOf(id) === authorId) &&
         !answered.has(module.showMore) &&
-        !tweets.hasReplyBy(last, authorId)
+        !tweets.hasReplyBy(last, authorId, since)
       ) {
         return module.showMore;
       }

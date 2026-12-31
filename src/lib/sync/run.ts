@@ -11,6 +11,7 @@ import {
   ContextNeed,
   type ContextRequest,
   ContextRoute,
+  isDueSecondRead,
   isParked,
   planSave,
   requestKey,
@@ -62,8 +63,8 @@ import {
 
 /**
  * One sync run: the account check, the heads of Bookmarks and Likes, context for the new saves,
- * the weekly and monthly walks, the follow lists, then context for older saves. Every logged-in
- * request goes through the run's gate, which holds the limits; this module decides what to ask
+ * the weekly and monthly walks, the follow lists, the conversations due a second read, then
+ * context for older saves. Every logged-in request goes through the run's gate, which holds the limits; this module decides what to ask
  * next from what the store shows.
  */
 
@@ -294,7 +295,7 @@ export class SyncRun {
   }
 
   private async everythingDue(): Promise<void> {
-    const { settings } = this.deps;
+    const { settings, index, now } = this.deps;
     const fresh = [
       ...(await this.headWalk(LedgerList.Bookmarks)),
       ...(await this.headWalk(LedgerList.Likes)),
@@ -306,14 +307,14 @@ export class SyncRun {
     await this.explainRemovals();
     await this.followListsIfDue();
     this.updateIndex();
-    await this.fillContexts(
-      SAVE_LISTS.flatMap((list) =>
-        this.ledger
-          .entries(list)
-          .filter((entry) => entry.status === SaveStatus.Present)
-          .map((entry) => entry.tweetId),
-      ),
+    const saves = SAVE_LISTS.flatMap((list) =>
+      this.ledger
+        .entries(list)
+        .filter((entry) => entry.status === SaveStatus.Present)
+        .map((entry) => entry.tweetId),
     );
+    await this.fillContexts(saves.filter((id) => isDueSecondRead(index.facts(id), now())));
+    await this.fillContexts(saves);
   }
 
   /** Throws, writing nothing, when another run holds the store: its ledger is the newer one. */
@@ -897,7 +898,9 @@ export class SyncRun {
     const { index, state, now } = this.deps;
     const facts = (id: string): TweetFacts | undefined => index.facts(id);
     const next = (id: string): ContextRequest | undefined =>
-      planSave(id, facts).find((planned) => this.canAsk(planned, this.threadPages.get(id) ?? 0));
+      planSave(id, facts, now()).find((planned) =>
+        this.canAsk(planned, this.threadPages.get(id) ?? 0),
+      );
     let pending = tweetIds.filter((id) => next(id) !== undefined);
     for (let round = 0; round < REQUESTS_PER_SAVE && pending.length > 0; round += 1) {
       const again: string[] = [];
@@ -921,7 +924,7 @@ export class SyncRun {
           this.updateIndex();
         }
         for (const { id, key } of sent) {
-          if (planSave(id, facts).some((planned) => requestKey(planned) === key)) {
+          if (planSave(id, facts, now()).some((planned) => requestKey(planned) === key)) {
             state.noteAttempt(key, now());
           } else {
             state.clearAttempt(key);

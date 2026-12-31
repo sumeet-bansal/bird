@@ -320,7 +320,8 @@ export const NO_FACTS: TweetFacts = {
   content: TweetContent.None,
   truncated: false,
   unavailable: false,
-  conversationObserved: false,
+  publishedAt: null,
+  conversationAt: null,
   embedAnswered: false,
   inReplyTo: null,
   quotes: null,
@@ -369,7 +370,7 @@ export class FakeIndex implements StoreIndex {
       this.held.set(id, {
         ...NO_FACTS,
         content: TweetContent.LoggedIn,
-        conversationObserved: true,
+        conversationAt: "2026-02-01T00:00:00.000Z",
       });
     }
     return this;

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { cpSync, existsSync, rmSync, writeFileSync } from "node:fs";
-import { countBy } from "es-toolkit";
+import { countBy, range } from "es-toolkit";
 import { z } from "zod";
 import { runSync, SyncForm, type SyncReport } from "../src/commands/sync.js";
 import { readHalt } from "../src/lib/halt.js";
@@ -252,6 +252,97 @@ describe("bird sync, end to end", () => {
       WalkEnd.ListEnd,
       WalkEnd.ListEnd,
     ]);
+  });
+
+  /** Serves the author's thread below `start`, two parts to a page, beside what `serve` does. */
+  const serveThread = (start: string, thread: { parts: string[]; replies: string[] }): void => {
+    const healthy = serve();
+    likes = [start];
+    bookmarks = [];
+    twitter = new FakeTwitter().route((url) => {
+      if (!url.pathname.endsWith("/TweetDetail")) {
+        return healthy.answer(url);
+      }
+      const { parts, replies } = thread;
+      const from = Number(detailRequest(url).cursor?.slice("part-".length) ?? 0);
+      const items = parts.slice(from, from + 2).map((id, index) => ({
+        id,
+        result: result(id, { author: AUTHOR, replyTo: parts[from + index - 1] ?? start }),
+      }));
+      const id = parts[0] ?? "";
+      const more = from + 2 < parts.length ? `part-${from + 2}` : undefined;
+      const instructions =
+        from > 0
+          ? [{ type: "TimelineAddToModule", moduleItems: moduleItems(id, items, more) }]
+          : [
+              {
+                type: "TimelineAddEntries",
+                entries: [
+                  tweetEntry(start, result(start, { author: AUTHOR })),
+                  ...(items.length > 0 ? [moduleEntry(id, items, more)] : []),
+                  ...replies.map((reply) =>
+                    moduleEntry(reply, [{ id: reply, result: result(reply, { replyTo: start }) }]),
+                  ),
+                ],
+              },
+            ];
+      return {
+        body: JSON.stringify({
+          data: { threaded_conversation_with_injections_v2: { instructions } },
+        }),
+      };
+    });
+  };
+
+  it("follows a thread cut short to its end, three more pages a run", async () => {
+    const start = tid(22);
+    const parts = range(11).map((n) => tid(500 + n));
+    serveThread(start, { parts, replies: [] });
+    const askedByRun: string[][] = [];
+    for (let day = 0; day < 3; day += 1) {
+      const before = twitter.requests.length;
+      expect((await sync()).exitCode).toBe(0);
+      askedByRun.push(conversationsAsked(before));
+      clock.advance(DAY_MS);
+    }
+    expect(askedByRun).toEqual([
+      [start, `${start} part-2`, `${start} part-4`, `${start} part-6`],
+      [`${start} part-8`, `${start} part-10`],
+      [],
+    ]);
+    expect(tweetsHeld(root)).toEqual([start, ...parts].toSorted());
+  });
+
+  it("reads a new save's conversation once more two days on, and keeps what is gone by then", async () => {
+    // Posted two hours before the first run; an id holds its time.
+    const posted = clock.now().getTime() - 2 * 60 * 60 * 1000;
+    const idAt = (n: number): string =>
+      String(((BigInt(posted) - 1_288_834_974_657n) << 22n) + BigInt(n));
+    const start = idAt(0);
+    const later = range(1, 8).map(idAt);
+    const gone = idAt(9);
+    const thread = { parts: later.slice(0, 4), replies: [gone] };
+    serveThread(start, thread);
+    await sync();
+    expect(conversationsAsked()).toEqual([start, `${start} part-2`]);
+
+    thread.parts = later;
+    thread.replies = [];
+    const askedAt = async (hoursOld: number): Promise<string[]> => {
+      clock.advance(posted + hoursOld * 60 * 60 * 1000 - clock.now().getTime());
+      const before = twitter.requests.length;
+      expect((await sync()).exitCode).toBe(0);
+      return conversationsAsked(before);
+    };
+    expect(await askedAt(47)).toEqual([]);
+    expect(await askedAt(49)).toEqual([
+      start,
+      `${start} part-2`,
+      `${start} part-4`,
+      `${start} part-6`,
+    ]);
+    expect(await askedAt(24 * 30)).toEqual([]);
+    expect(tweetsHeld(root)).toEqual([start, ...later, gone].toSorted());
   });
 
   it("asks on the next run for nothing it already holds", async () => {

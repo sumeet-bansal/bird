@@ -527,6 +527,33 @@ describe("bird sync", () => {
     expect(readState(paths.state).attempts).toEqual({});
   });
 
+  it("reads a conversation again after the new saves', before it fills older ones", async () => {
+    await sync();
+    const [fresh, older, again] = [tid(1), tid(11), tid(23)];
+    bookmarks = [fresh, ...BOOKMARKS];
+    index.held.delete(older);
+    const posted = clock.now().getTime() - DAY_MS;
+    index.held.set(again, {
+      ...NO_FACTS,
+      content: TweetContent.LoggedIn,
+      publishedAt: posted,
+      conversationAt: new Date(posted).toISOString(),
+    });
+    twitter.route((url) =>
+      url.pathname.endsWith("/TweetDetail") ? { body: JSON.stringify({ data: {} }) } : undefined,
+    );
+    clock.advance(DAY_MS);
+    expect((await report(SyncForm.DryRun)).context?.map((request) => request.tweetId)).toEqual([
+      again,
+      older,
+    ]);
+    await sync();
+    const asked = twitter.requests
+      .filter((request) => request.operation === "TweetDetail")
+      .map((request) => JSON.parse(request.url.searchParams.get("variables") ?? "{}").focalTweetId);
+    expect(asked).toEqual([fresh, again, older]);
+  });
+
   it("counts a fetch that left its gap open, and parks it after three tries", async () => {
     index = new FakeIndex().settle([...BOOKMARKS.slice(1), ...LIKES]);
     twitter.route((url) =>
@@ -951,7 +978,7 @@ describe("bird sync", () => {
     index.held.set(tid(11), {
       ...NO_FACTS,
       content: TweetContent.LoggedIn,
-      conversationObserved: true,
+      conversationAt: "2026-02-01T00:00:00.000Z",
       inReplyTo: tid(90),
     });
     embed.answers.set("20", { status: 404, body: "" });

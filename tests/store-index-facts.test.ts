@@ -24,6 +24,9 @@ import {
 const T1 = "2026-12-20T10:00:00.000Z";
 const T2 = "2026-12-21T10:00:00.000Z";
 const T3 = "2026-12-22T10:00:00.000Z";
+const T4 = "2026-12-22T11:00:00.000Z";
+/** The invented tweets state `T2` as their time, so this is in their first day and `T3` past it. */
+const FIRST_DAY = "2026-12-21T20:00:00.000Z";
 const AUTHOR = { id: "9001" };
 const OTHER = { id: "9002" };
 
@@ -67,12 +70,12 @@ describe("what the index holds of a tweet", () => {
   it("tells a tweet a list showed from one whose conversation was read", () => {
     expect(factsOf([likesPage(T1, [focal])], "101")).toMatchObject({
       content: TweetContent.LoggedIn,
-      conversationObserved: false,
+      conversationAt: null,
       embedAnswered: false,
       unavailable: false,
     });
     expect(factsOf([detailPage(T1, "101", [focal])], "101")).toMatchObject({
-      conversationObserved: true,
+      conversationAt: T1,
     });
   });
 
@@ -87,7 +90,8 @@ describe("what the index holds of a tweet", () => {
       content: TweetContent.Embed,
       truncated: true,
       unavailable: false,
-      conversationObserved: false,
+      publishedAt: Date.parse(T2),
+      conversationAt: null,
       embedAnswered: true,
       inReplyTo: null,
       quotes: "102",
@@ -100,7 +104,7 @@ describe("what the index holds of a tweet", () => {
     expect(factsOf([withheld], "101")).toMatchObject({
       content: TweetContent.None,
       unavailable: true,
-      conversationObserved: true,
+      conversationAt: T2,
     });
     expect(factsOf([likesPage(T1, [focal]), withheld], "101")?.unavailable).toBe(true);
     expect(factsOf([withheld, likesPage(T3, [focal])], "101")?.unavailable).toBe(false);
@@ -152,9 +156,28 @@ describe("where an author's thread goes on", () => {
       [
         first(own, "more-1"),
         later(T2, "more-1", [tweet("104", AUTHOR, "103")], { showMore: "more-2" }),
-        detailPage(T3, "101", [focal, moduleEntry("102", own, "more-1")]),
+        detailPage(FIRST_DAY, "101", [focal, moduleEntry("102", own, "more-1")]),
       ],
       "more-2",
+    ],
+    [
+      "a thread read to its end in its first day and read again since, under the same cursor",
+      [
+        first(own, "more-1"),
+        later(T2, "more-1", [tweet("104", AUTHOR, "103")]),
+        detailPage(T3, "101", [focal, moduleEntry("102", own, "more-1")]),
+      ],
+      "more-1",
+    ],
+    [
+      "the same, that cursor answered again",
+      [
+        first(own, "more-1"),
+        later(T2, "more-1", [tweet("104", AUTHOR, "103")]),
+        detailPage(T3, "101", [focal, moduleEntry("102", own, "more-1")]),
+        later(T4, "more-1", [tweet("104", AUTHOR, "103"), tweet("105", AUTHOR, "104")]),
+      ],
+      null,
     ],
     ["a later page that held nothing", [first(own, "more-1"), later(T2, "more-1", [])], null],
     [
