@@ -17,6 +17,11 @@ import { moduleEntry, tweetEntry, tweetResult, userResult, wrapped } from "./sto
 
 export const ACCOUNT = { id: "4200000000000000001", username: "invented_owner" };
 
+/** The settings page of a signed-in account, as much of it as bird reads. */
+export function accountPage(user: { id: string; username: string } = ACCOUNT): string {
+  return `<html><script>{"session":{"user_id":"${user.id}"},"user":{"name":"Invented","screen_name":"${user.username}"}}</script></html>`;
+}
+
 /** A clock tests move by hand; `sleep` moves it, so paced code runs without waiting. */
 export class FakeClock {
   private time: number;
@@ -242,9 +247,7 @@ export class FakeTwitter {
   /** Answers the account check as a healthy session of `ACCOUNT`. */
   account(user: { id: string; username: string } = ACCOUNT): this {
     return this.route((url) =>
-      url.href === ACCOUNT_CHECK_URL
-        ? { body: JSON.stringify({ screen_name: user.username, id_str: user.id }) }
-        : undefined,
+      url.href === ACCOUNT_CHECK_URL ? { body: accountPage(user) } : undefined,
     );
   }
 

@@ -380,7 +380,7 @@ export class SyncGate implements RequestGate {
 
     // The halt comes first: a response that can't be archived must still stop every command.
     try {
-      if (haltOnEvidence(this.deps.root, url, response.status, body, at)) {
+      if (haltOnEvidence(this.deps.root, url, response, body, at)) {
         const halt = readHalt(this.deps.root);
         this.stop ??= {
           reason: StopReason.Halted,

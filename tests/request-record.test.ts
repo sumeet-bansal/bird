@@ -78,7 +78,7 @@ describe("the request record, for every command but sync", () => {
     const lines = recordedLines();
     expect(atSend).toEqual(range(1, lines.length));
     expect(new Set(lines.map((line) => JSON.parse(line).operation))).toEqual(
-      new Set(["dm-conversation", "verify-credentials-json", "HomeTimeline", "QueryIds"]),
+      new Set(["dm-conversation", "account", "HomeTimeline", "QueryIds"]),
     );
     for (const line of lines) {
       expect(Object.keys(JSON.parse(line))).toEqual(["at", "operation"]);

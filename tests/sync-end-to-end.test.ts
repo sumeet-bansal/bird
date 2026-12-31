@@ -356,7 +356,7 @@ describe("bird sync, end to end", () => {
     expect((await sync()).exitCode).toBe(0);
     // The account check and the two head reads, each ending with the head read again.
     expect(countBy(twitter.requests.slice(sent), (request) => request.operation)).toEqual({
-      "verify_credentials.json": 1,
+      account: 1,
       Bookmarks: 4,
       Likes: 4,
     });

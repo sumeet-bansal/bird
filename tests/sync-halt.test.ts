@@ -11,13 +11,23 @@ import { clearHalt, haltEvidence, HaltReason, readHalt, setHalt } from "../src/l
 import { storePaths, useStoreDir } from "../src/lib/store/location.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
 import { validCookies } from "./twitter-client-fixtures.js";
-import { FakeTwitter, lockedConversationBody, tempStore, tid } from "./sync-fixtures.js";
+import {
+  ACCOUNT,
+  accountPage,
+  FakeTwitter,
+  lockedConversationBody,
+  tempStore,
+  tid,
+} from "./sync-fixtures.js";
 
 const LOCK_MESSAGE =
   "To protect our users from spam and other malicious activity, this account is temporarily locked. (invented wording)";
 const errors = (...list: Array<{ code?: number; message: string }>): string =>
   JSON.stringify({ errors: list });
 const HOME = JSON.stringify({ data: { home: { home_timeline_urt: { instructions: [] } } } });
+
+/** An answer of the settings page: `to` is a redirect's target, `url` where a followed one ended. */
+type Answer = { status?: number; body?: string; to?: string; url?: string };
 
 describe("what halts the account", () => {
   it.each([
@@ -155,15 +165,17 @@ describe("the halt, for every logged-in command", () => {
 
   const REJECTED = { status: 401, body: errors({ code: 32, message: "invented" }) };
   const UNKNOWN = { status: 404, body: errors({ code: 34, message: "invented" }) };
-  const IDENTITY = {
-    body: JSON.stringify({ id_str: "4200000000000000001", screen_name: "invented_owner" }),
+  const IDENTITY = { body: accountPage() };
+  const API_IDENTITY = {
+    body: JSON.stringify({ id_str: ACCOUNT.id, screen_name: ACCOUNT.username }),
   };
-  const [SETTINGS, OTHER_SETTINGS, , LAST] = CURRENT_USER_URLS;
+  const [, SETTINGS, OTHER_SETTINGS, LAST] = CURRENT_USER_URLS;
+  const OTHER_PAGE = CURRENT_USER_PAGES.filter((page) => page !== ACCOUNT_CHECK_URL);
 
   it.each([
-    ["a fallback, while the pinned check succeeds", [SETTINGS, OTHER_SETTINGS], false, true],
+    ["a fallback, while a later one succeeds", [SETTINGS, OTHER_SETTINGS], false, true],
     ["a fallback, while the pinned check says nothing", [SETTINGS, LAST], false, false],
-    ["a settings page, while the pinned check says nothing", CURRENT_USER_PAGES, false, false],
+    ["the other settings page, while the pinned one says nothing", OTHER_PAGE, false, false],
     ["the pinned check", [ACCOUNT_CHECK_URL], true, false],
     ["every candidate", CURRENT_USER_URLS, true, false],
   ])("an auth error in the account lookup from %s", async (_name, rejecting, halts, found) => {
@@ -171,7 +183,7 @@ describe("the halt, for every logged-in command", () => {
       if (rejecting.includes(url.href)) {
         return REJECTED;
       }
-      return found && url.href === ACCOUNT_CHECK_URL ? IDENTITY : UNKNOWN;
+      return found && url.href === LAST ? API_IDENTITY : UNKNOWN;
     });
     expect((await client().getCurrentUser()).success).toBe(found);
     expect(readHalt(root)?.reason).toBe(halts ? HaltReason.Auth : undefined);
@@ -186,14 +198,83 @@ describe("the halt, for every logged-in command", () => {
     await client().getCurrentUser();
     expect(readHalt(root)?.reason).toBe(HaltReason.Locked);
     expect(twitter.requests.map((request) => request.url.href)).toEqual(
-      [SETTINGS, OTHER_SETTINGS].map(String),
+      [ACCOUNT_CHECK_URL, SETTINGS, OTHER_SETTINGS].map(String),
     );
+  });
+
+  it.each([
+    ["to the lock page halts", "/account/access", HaltReason.Locked],
+    ["to a login page doesn't", "/login", undefined],
+  ])("a redirect from the other settings page %s", async (_name, location, halts) => {
+    twitter.route((url) =>
+      OTHER_PAGE.includes(url.href) ? { status: 302, body: "", headers: { location } } : UNKNOWN,
+    );
+    await client().getCurrentUser();
+    expect(readHalt(root)?.reason).toBe(halts);
   });
 
   it("checks the account with one request, whatever it answers", async () => {
     twitter.route(() => UNKNOWN);
     expect((await client().checkAccount()).success).toBe(false);
     expect(twitter.requests.map((request) => request.url.href)).toEqual([ACCOUNT_CHECK_URL]);
+  });
+
+  // `sync` follows no redirect and reads where one points; the other commands end up there.
+  it.each<[string, Answer, HaltReason | undefined]>([
+    ["the account's page", { ...IDENTITY }, undefined],
+    [
+      "the account's page with words about a lock in it",
+      { body: `${accountPage()}<p>If your account has been locked</p>` },
+      undefined,
+    ],
+    ["a redirect to the lock page", { status: 302, to: "/account/access" }, HaltReason.Locked],
+    [
+      "the lock page, though it names the account",
+      { ...IDENTITY, url: "https://x.com/account/access?flow=x" },
+      HaltReason.Locked,
+    ],
+    [
+      "a page that only says the account is locked",
+      { body: "<p>Your account has been locked.</p>" },
+      HaltReason.Locked,
+    ],
+    [
+      "a redirect to a login page",
+      { status: 302, to: "https://x.com/i/flow/login?redirect_after_login=%2Fsettings" },
+      HaltReason.Auth,
+    ],
+    [
+      "a login page, though it names an account",
+      { ...IDENTITY, url: "https://x.com/login" },
+      HaltReason.Auth,
+    ],
+    ["a redirect to somewhere else", { status: 302, to: "/home" }, undefined],
+    [
+      "a redirect to a login page that isn't X's",
+      { status: 302, to: "https://portal.invalid/login" },
+      undefined,
+    ],
+    ["a redirect to nowhere", { status: 302 }, undefined],
+    ["a 404", { status: 404 }, undefined],
+    ["a page that names no account", { body: "<html>Settings</html>" }, undefined],
+    [
+      "a page with a handle and no id",
+      { body: `<script>{"screen_name":"${ACCOUNT.username}"}</script>` },
+      undefined,
+    ],
+  ])("reads the account check's answer: %s", async (_name, answer, halts) => {
+    const fetch = async (): Promise<Response> => {
+      const headers = answer.to === undefined ? undefined : { location: answer.to };
+      const response = new Response(answer.body, { status: answer.status ?? 200, headers });
+      return Object.defineProperty(response, "url", { value: answer.url ?? ACCOUNT_CHECK_URL });
+    };
+    const checked = await new TwitterClient({
+      cookies: validCookies,
+      fetch: Object.assign(fetch, { preconnect: () => undefined }),
+    }).checkAccount();
+    expect(readHalt(root)?.reason).toBe(halts);
+    const isThePage = answer.body?.startsWith(accountPage()) === true && answer.url === undefined;
+    expect(checked.user).toEqual(isThePage ? { ...ACCOUNT, name: "Invented" } : undefined);
   });
 
   it("keeps the first evidence when a second response would set it again", () => {

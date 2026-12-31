@@ -1,4 +1,10 @@
-import { ACCOUNT_CHECK_URL, CURRENT_USER_PAGES, CURRENT_USER_URLS } from "./account-check.js";
+import {
+  ACCOUNT_CHECK_URL,
+  accountOnPage,
+  accountPageEvidence,
+  CURRENT_USER_PAGES,
+  CURRENT_USER_URLS,
+} from "./account-check.js";
 import { decodeResponse } from "./decode.js";
 import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
@@ -13,12 +19,7 @@ import {
 } from "./timeline-instructions.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { truncateErrorBody } from "./twitter-client-base.js";
-import {
-  SETTINGS_NAME_REGEX,
-  SETTINGS_SCREEN_NAME_REGEX,
-  SETTINGS_USER_ID_REGEX,
-  TWITTER_API_BASE,
-} from "./twitter-client-constants.js";
+import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildFollowingFeatures } from "./twitter-client-features.js";
 import type { CurrentUserResult, FollowingResult, TwitterUser } from "./twitter-client-types.js";
 import {
@@ -182,34 +183,62 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
       return { success: false, error: lastError ?? "Unknown error fetching following" };
     }
 
-    /** The signed-in account as one account URL names it. */
+    /** The account a settings page names, asked for as a browser without the web app's headers. */
+    private async accountFromPage(page: string): Promise<CurrentUserResult> {
+      const response = await this.fetchWithTimeout(page, {
+        headers: { cookie: this.cookieHeader, "user-agent": this.userAgent },
+      });
+      if (!response.ok) {
+        return { success: false, error: `HTTP ${response.status} (settings page)` };
+      }
+      const html = await response.text();
+      // A followed redirect can end on a page that names the account and isn't its settings.
+      const against = accountPageEvidence(page, response, html);
+      if (against) {
+        return { success: false, error: `settings page: ${against.detail}` };
+      }
+      const user = accountOnPage(html);
+      return user
+        ? { success: true, user }
+        : { success: false, error: "Could not parse settings page for user info" };
+    }
+
+    /** The account an API URL names. */
+    private async accountFromApi(url: string): Promise<CurrentUserResult> {
+      const response = await this.fetchWithTimeout(url, {
+        method: "GET",
+        headers: this.getHeaders(),
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
+      }
+
+      const data = await decodeResponse(response, CurrentUserResponseSchema, "current user");
+      const username = data.screen_name ?? data.user?.screen_name;
+      const userId =
+        (typeof data.user_id === "string" ? data.user_id : null) ??
+        data.user_id_str ??
+        data.id_str ??
+        data.user?.id_str ??
+        (typeof data.user?.id === "string" ? data.user.id : null);
+
+      if (!username || !userId) {
+        return { success: false, error: "Could not determine current user from response" };
+      }
+      const name = data.name ?? data.user?.name;
+      return { success: true, user: { id: userId, username, name: name || username } };
+    }
+
+    /** The signed-in account as one of `CURRENT_USER_URLS` names it. */
     private async currentUserFrom(url: string): Promise<CurrentUserResult> {
       try {
-        const response = await this.fetchWithTimeout(url, {
-          method: "GET",
-          headers: this.getHeaders(),
-        });
-
-        if (!response.ok) {
-          const text = await response.text();
-          return { success: false, error: `HTTP ${response.status}: ${text.slice(0, 200)}` };
-        }
-
-        const data = await decodeResponse(response, CurrentUserResponseSchema, "current user");
-        const username = data.screen_name ?? data.user?.screen_name;
-        const userId =
-          (typeof data.user_id === "string" ? data.user_id : null) ??
-          data.user_id_str ??
-          data.id_str ??
-          data.user?.id_str ??
-          (typeof data.user?.id === "string" ? data.user.id : null);
-
-        if (!username || !userId) {
-          return { success: false, error: "Could not determine current user from response" };
-        }
-        this.clientUserId = userId;
-        const name = data.name ?? data.user?.name;
-        return { success: true, user: { id: userId, username, name: name || username } };
+        const result = CURRENT_USER_PAGES.includes(url)
+          ? await this.accountFromPage(url)
+          : await this.accountFromApi(url);
+        this.clientUserId = result.user?.id ?? this.clientUserId;
+        return result;
       } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : String(error) };
       }
@@ -225,7 +254,6 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
      */
     async getCurrentUser(): Promise<CurrentUserResult> {
       let lastError: string | undefined;
-
       for (const url of CURRENT_USER_URLS) {
         const result = await this.currentUserFrom(url);
         if (result.success) {
@@ -233,52 +261,7 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
         }
         lastError = result.error;
       }
-
-      // Fallback: scrape the authenticated settings page (HTML) for screen_name/user_id
-      for (const page of CURRENT_USER_PAGES) {
-        try {
-          const response = await this.fetchWithTimeout(page, {
-            headers: {
-              cookie: this.cookieHeader,
-              "user-agent": this.userAgent,
-            },
-          });
-
-          if (!response.ok) {
-            lastError = `HTTP ${response.status} (settings page)`;
-            continue;
-          }
-
-          const html = await response.text();
-          const usernameMatch = SETTINGS_SCREEN_NAME_REGEX.exec(html);
-          const idMatch = SETTINGS_USER_ID_REGEX.exec(html);
-          const nameMatch = SETTINGS_NAME_REGEX.exec(html);
-
-          const username = usernameMatch?.[1];
-          const userId = idMatch?.[1];
-          const name = nameMatch?.[1]?.replace(/\\"/g, '"');
-
-          if (username && userId) {
-            return {
-              success: true,
-              user: {
-                id: userId,
-                username,
-                name: name || username,
-              },
-            };
-          }
-
-          lastError = "Could not parse settings page for user info";
-        } catch (error) {
-          lastError = error instanceof Error ? error.message : String(error);
-        }
-      }
-
-      return {
-        success: false,
-        error: lastError ?? "Unknown error fetching current user",
-      };
+      return { success: false, error: lastError ?? "Unknown error fetching current user" };
     }
 
     /**

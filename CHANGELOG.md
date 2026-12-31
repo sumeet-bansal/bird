@@ -13,6 +13,7 @@
 - `storeDir` and `sync` in the config file.
 
 ### Changed
+- `whoami`, and every command that looks up the account's own id, asks the settings page first, which takes one request where the API URLs answer with a 404.
 - `news` gives the last failed tab and its error when no Explore tab could be read, in place of "No news items found", and when only some could it prints their items, names the others on stderr and exits `1`.
 - Every timeline command prints tweets whose author limits who can reply. They were left out.
 - `--timeout` covers the whole response, not only its headers.

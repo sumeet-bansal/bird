@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import { range } from "es-toolkit";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { runSync, SyncForm, type SyncEnvironment, type SyncReport } from "../src/commands/sync.js";
+import { ACCOUNT_CHECK_URL } from "../src/lib/account-check.js";
 import { HaltReason, readHalt, setHalt } from "../src/lib/halt.js";
 import { readArchiveEntry } from "../src/lib/response-archive.js";
 import { readFollowReads, readLedgerWalks } from "../src/lib/store/ledger-read.js";
@@ -334,9 +335,7 @@ describe("bird sync", () => {
     twitter = serve();
     const resumed = await sync(SyncForm.Resume);
     expect(resumed.exitCode).toBe(0);
-    expect(twitter.requests.map((request) => request.operation)).toEqual([
-      "verify_credentials.json",
-    ]);
+    expect(twitter.requests.map((request) => request.operation)).toEqual(["account"]);
     expect(readHalt(root)).toBeUndefined();
     expect((await sync()).exitCode).toBe(0);
   });
@@ -369,6 +368,17 @@ describe("bird sync", () => {
     expect(existsSync(paths.account)).toBe(false);
     twitter = serve();
     expect((await sync()).exitCode).toBe(0);
+  });
+
+  it("halts when the account check is sent to the page for locked accounts, and follows it nowhere", async () => {
+    twitter = new FakeTwitter().route(() => ({
+      status: 302,
+      body: "",
+      headers: { location: "https://x.com/account/access" },
+    }));
+    expect((await sync()).exitCode).toBe(5);
+    expect(readHalt(root)).toMatchObject({ reason: HaltReason.Locked, status: 302 });
+    expect(twitter.requests.map((request) => request.url.href)).toEqual([ACCOUNT_CHECK_URL]);
   });
 
   it("ends without halting when the account check gets no clear answer", async () => {
@@ -581,7 +591,7 @@ describe("bird sync", () => {
 
     expect(result.exitCode).toBe(0);
     expect(twitter.requests.map((request) => request.operation)).toEqual([
-      "verify_credentials.json",
+      "account",
       "TweetDetail",
     ]);
     expect(entry(LedgerList.Bookmarks, asked)).toBeUndefined();

@@ -1,4 +1,4 @@
-import { isAccountCheckFallback } from "./account-check.js";
+import { accountPageEvidence, isAccountCheckFallback, type PageResponse } from "./account-check.js";
 import { haltEvidence, HaltReason, refuseIfHalted, setHalt } from "./halt.js";
 import { archiveEntryOf, isArchived, operationOf, writeArchiveEntry } from "./response-archive.js";
 import { archiveDirFor, storeDir, storePaths } from "./store/location.js";
@@ -25,25 +25,25 @@ export interface RequestGate {
 }
 
 /**
- * Sets the halt when a response's body carries halt evidence. Returns whether it did. A rejected
+ * Sets the halt when a response carries halt evidence. Returns whether it did. A rejected
  * session is believed from any URL but the account lookup's fallbacks: when the session is truly
  * rejected, the pinned account check in the same lookup says so too.
  */
 export function haltOnEvidence(
   root: string,
   url: string,
-  status: number,
+  response: PageResponse,
   body: string,
   at: Date,
 ): boolean {
-  const evidence = haltEvidence(body);
+  const evidence = haltEvidence(body) ?? accountPageEvidence(url, response, body);
   if (!evidence || (evidence.reason === HaltReason.Auth && isAccountCheckFallback(url))) {
     return false;
   }
   setHalt(root, {
     since: at.toISOString(),
     reason: evidence.reason,
-    status,
+    status: response.status,
     operation: operationOf(url),
     detail: evidence.detail,
   });
@@ -92,7 +92,7 @@ export const accountGate: RequestGate = {
     if (body === undefined) {
       return response;
     }
-    haltOnEvidence(root, url, response.status, body, at);
+    haltOnEvidence(root, url, response, body, at);
     if (isArchived(url)) {
       try {
         writeArchiveEntry(archiveDirFor(root), archiveEntryOf(url, init, response, body, at));
