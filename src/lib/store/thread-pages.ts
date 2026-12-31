@@ -7,6 +7,7 @@ import {
 } from "../graphql-schemas.js";
 import { TweetDetailResponseSchema } from "../twitter-client-tweet-detail.js";
 import type { ArchivedRecord } from "./archive-files.js";
+import { factsOfResponse } from "./response-facts.js";
 
 /**
  * Where an author's thread goes on. A TweetDetail response lists each run of replies below its
@@ -28,6 +29,8 @@ export type ThreadPage = {
   at: string;
   /** The cursor the response answers: null for a conversation's first page. */
   requestCursor: string | null;
+  /** The index counts the response as its tweet's own conversation. */
+  conversation: boolean;
   /** The body carries a timeline and no error, so the request needs no repeat. */
   answered: boolean;
   modules: ThreadModule[];
@@ -95,6 +98,7 @@ export function readThreadPage(record: ArchivedRecord): ThreadPage | undefined {
     return {
       at: record.archivedAt,
       requestCursor: requestCursorOf(record.url),
+      conversation: factsOfResponse(record)?.conversationOf !== undefined,
       answered: instructions !== undefined && (decoded.data.errors ?? []).length === 0,
       modules: [...modules.values()],
     };
@@ -127,7 +131,7 @@ export function readTooSoon(at: string, publishedAt: number): boolean {
  * response as if for the first time, since a thread already read to its end may have grown there.
  */
 function readAgainAt(pages: readonly ThreadPage[], publishedAt: number): string | undefined {
-  const reads = pages.filter((page) => page.requestCursor === null && page.answered);
+  const reads = pages.filter((page) => page.conversation);
   const later = reads.filter((page) => !readTooSoon(page.at, publishedAt)).map((page) => page.at);
   return later.length < reads.length ? later.toSorted()[0] : undefined;
 }

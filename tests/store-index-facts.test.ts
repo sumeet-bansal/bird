@@ -170,6 +170,17 @@ describe("where an author's thread goes on", () => {
       "more-1",
     ],
     [
+      "the same, read again beside an error",
+      [
+        first(own, "more-1"),
+        later(T2, "more-1", [tweet("104", AUTHOR, "103")]),
+        detailPage(T3, "101", [focal, moduleEntry("102", own, "more-1")], {
+          errors: [{ message: "invented" }],
+        }),
+      ],
+      "more-1",
+    ],
+    [
       "the same, that cursor answered again",
       [
         first(own, "more-1"),
