@@ -9,7 +9,7 @@ import {
   TimelineEntrySchema,
   TimelineModuleItemSchema,
 } from "./graphql-schemas.js";
-import { mapTweetResult } from "./tweet-mapping.js";
+import { mapTweetResult, unwrapTweetResult } from "./tweet-mapping.js";
 import type { TweetData, TwitterUser } from "./twitter-client-types.js";
 
 /**
@@ -98,6 +98,7 @@ export function findFocalTweet(
   };
 }
 
+/** The tweets an entry holds, each out of the wrapper around one whose author limits replies. */
 function collectTweetResultsFromEntry(entry: TimelineEntry): GraphqlTweetResult[] {
   const content = entry.content;
   return [
@@ -108,7 +109,9 @@ function collectTweetResultsFromEntry(entry: TimelineEntry): GraphqlTweetResult[
       item.itemContent?.tweet_results?.result,
       item.content?.itemContent?.tweet_results?.result,
     ]),
-  ].filter((result): result is GraphqlTweetResult => Boolean(result?.rest_id));
+  ]
+    .map(unwrapTweetResult)
+    .filter((result): result is GraphqlTweetResult => Boolean(result?.rest_id));
 }
 
 /** A place a timeline holds one tweet: an entry of its own, or one item of a module. */
@@ -244,9 +247,10 @@ export function parseTweetsFromInstructions(
         ? decodeBookmarkSortIndex(entry.sortIndex)
         : undefined;
       // The save time belongs to the entry's own tweet, never to tweets nested in a module.
-      const ownResult =
+      const ownResult = unwrapTweetResult(
         entry.content?.itemContent?.tweet_results?.result ??
-        entry.content?.item?.itemContent?.tweet_results?.result;
+          entry.content?.item?.itemContent?.tweet_results?.result,
+      );
       return collectTweetResultsFromEntry(entry).flatMap((result) => {
         const mapped = mapTweetResult(result, { quoteDepth, includeRaw });
         if (!mapped) {

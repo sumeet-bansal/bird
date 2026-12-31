@@ -71,6 +71,24 @@ describe("parseTweetsFromInstructions with includeBookmarkedAt", () => {
     expect(tweets.map((tweet) => [tweet.id, tweet.bookmarkedAt])).toEqual([["42", saved]]);
   });
 
+  it("stamps a bookmarked tweet whose author limits replies", () => {
+    const wrapped = {
+      ...entry("43", sortIndexAt(saved)),
+      content: {
+        itemContent: {
+          tweet_results: {
+            result: { __typename: "TweetWithVisibilityResults", tweet: tweetResult("43") },
+          },
+        },
+      },
+    };
+    const tweets = parseTweetsFromInstructions(page([wrapped]), {
+      quoteDepth: 1,
+      includeBookmarkedAt: true,
+    });
+    expect(tweets.map((tweet) => [tweet.id, tweet.bookmarkedAt])).toEqual([["43", saved]]);
+  });
+
   it("never stamps tweets nested in a module entry", () => {
     const moduleEntry = {
       entryId: "conversation-1",

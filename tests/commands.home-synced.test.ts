@@ -144,6 +144,16 @@ describe("bird home --synced", () => {
     expect((await home(["--synced"])).out).toContain(`${at}, position 4`);
   });
 
+  it("prints a tweet whose author limits replies, its _raw the tweet without the wrapper", async () => {
+    readOf(HomePage.ForYou, 1, [[tid(3), { limited: tid(2) }]]);
+    const { out } = await home(["--synced", "--json-full"]);
+    expect(JSON.parse(out)[1]).toMatchObject({
+      id: tid(2),
+      position: 2,
+      _raw: { rest_id: tid(2), legacy: expect.any(Object) },
+    });
+  });
+
   it("prints every read after --since, oldest first, a tweet once for each that showed it", async () => {
     const at = readOf(HomePage.Following, 65, [[tid(3)]]);
     readOf(HomePage.Following, 35, [[tid(5), tid(4)]]);

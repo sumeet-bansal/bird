@@ -14,6 +14,7 @@
 
 ### Changed
 - `news` gives the last failed tab and its error when no Explore tab could be read, in place of "No news items found", and when only some could it prints their items, names the others on stderr and exits `1`.
+- Every timeline command prints tweets whose author limits who can reply. They were left out.
 - `--timeout` covers the whole response, not only its headers.
 - A config file that exists but can't be read or parsed, or whose `storeDir`, `sync.dailyRequests`, `sync.accountDailyRequests` or `sync.timelines` can't be used, is an error for every command that uses the store or the session.
 - The response archive lives in the store that `storeDir` in the config file names. `BIRD_ARCHIVE_DIR` moves the archive alone, takes an absolute path or one from `~/`, and has no `off`; any other value is an error. `bird sync` refuses to write the store while it is set.

@@ -11,7 +11,7 @@ import { TweetContent, type TweetFacts } from "../src/lib/store/index-facts.js";
 import type { StoreIndex } from "../src/lib/sync/index-port.js";
 import { readListPage, type RecordedPage } from "../src/lib/sync/list-page.js";
 import { FollowListName, type WalkedList } from "../src/lib/sync/lists.js";
-import { moduleEntry, tweetEntry, tweetResult, userResult } from "./store-fixtures.js";
+import { moduleEntry, tweetEntry, tweetResult, userResult, wrapped } from "./store-fixtures.js";
 
 /** Everything here is invented: ids, cursors, names and text. */
 
@@ -141,9 +141,10 @@ export function pageBody(list: WalkedList, spec: PageSpec): string {
 }
 
 /**
- * One entry of a home page: a tweet, a conversation as the ids of its tweets in order, or an ad.
+ * One entry of a home page: a tweet, a conversation as the ids of its tweets in order, an ad, or a
+ * tweet whose author limits who can reply.
  */
-export type HomeEntry = string | string[] | { ad: string };
+export type HomeEntry = string | string[] | { ad: string } | { limited: string };
 
 /** The response body of one home page, its bottom cursor `null` where the timeline ends. */
 export function homeBody(entries: readonly HomeEntry[], bottom: string | null = null): string {
@@ -160,12 +161,16 @@ export function homeBody(entries: readonly HomeEntry[], bottom: string | null = 
           if (typeof entry === "string") {
             return tweetEntry(entry, shown(entry).result);
           }
-          return Array.isArray(entry)
-            ? moduleEntry(entry[0] ?? "", entry.map(shown))
-            : {
-                ...tweetEntry(entry.ad, shown(entry.ad).result),
-                entryId: `promoted-tweet-${entry.ad}`,
-              };
+          if (Array.isArray(entry)) {
+            return moduleEntry(entry[0] ?? "", entry.map(shown));
+          }
+          if ("limited" in entry) {
+            return tweetEntry(entry.limited, wrapped(shown(entry.limited).result));
+          }
+          return {
+            ...tweetEntry(entry.ad, shown(entry.ad).result),
+            entryId: `promoted-tweet-${entry.ad}`,
+          };
         }),
         ...(bottom === null ? [] : [cursor]),
       ],
