@@ -187,7 +187,7 @@ describe("a walk judged from its pages", () => {
   });
 
   it("removes nothing below a list cut short twice at one depth, and still removes above it", () => {
-    // Twitter ends a list of 3,000 saves after save 4, both times; save 2 is truly gone.
+    // Twitter ends a longer list after save 4, both times; save 2 is truly gone.
     const pages = () => [
       page(null, [1, 3], "c1"),
       page("c1", [4], "c2"),
