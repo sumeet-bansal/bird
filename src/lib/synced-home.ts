@@ -25,7 +25,7 @@ const MINUTE_MS = 60 * 1000;
 /** A read this many of its page's intervals old is stale: a new one is half an interval overdue. */
 const STALE_AFTER_INTERVALS = 1.5;
 /** How long to wait for a new read: a laptop that just woke has a run on its way. */
-const WAIT_MS = 90 * 1000;
+const WAIT_MS = 45 * 1000;
 const POLL_MS = 1000;
 
 export enum SyncedOutcome {

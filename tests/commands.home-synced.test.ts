@@ -178,16 +178,16 @@ describe("bird home --synced", () => {
   it.each([
     ["the last failure's cause", "HTTP 429: Rate limit exceeded", "failed: HTTP 429: Rate limit"],
     ["that no try is on record", undefined, "`bird sync timelines` may not be running"],
-  ])("waits 90 seconds, then exits 7 with the read's age and %s", async (_name, cause, said) => {
+  ])("waits 45 seconds, then exits 7 with the read's age and %s", async (_name, cause, said) => {
     failedRead(HomePage.ForYou, 120, "an older failure");
     const at = readOf(HomePage.ForYou, 60, [[tid(1)]]);
     if (cause !== undefined) {
       failedRead(HomePage.ForYou, 30, cause);
     }
     const { exitCode, out, err } = await home(["--synced", "--json"]);
-    expect([exitCode, out, clock.slept]).toEqual([7, "", 90_000]);
+    expect([exitCode, out, clock.slept]).toEqual([7, "", 45_000]);
     expect(err).toEqual([expect.stringContaining(said)]);
-    expect(err[0]).toContain(`the last finished For You read is 61 min old (${at})`);
+    expect(err[0]).toContain(`the last finished For You read is 60 min old (${at})`);
     expect(err[0]).not.toContain("an older failure");
     expect([requests, credentials]).toEqual([0, 0]);
   });

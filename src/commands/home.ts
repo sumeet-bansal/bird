@@ -95,7 +95,7 @@ export function registerHomeCommand(
       "after",
       () =>
         `\n${ctx.colors.section("With --synced")}\n${ctx.colors.muted(
-          "  Exits 5 while the account is halted, and 7 when the page's last read is one and a half of\n  its intervals old and no new one finishes within 90 seconds. Neither fetches.",
+          "  Exits 5 while the account is halted, and 7 when the page's last read is one and a half of\n  its intervals old and no new one finishes within 45 seconds. Neither fetches.",
         )}`,
     )
     .action(async (cmdOpts: HomeFlags) => {
