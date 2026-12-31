@@ -4,6 +4,7 @@ import JSON5 from "json5";
 import { z } from "zod";
 import { CookieSource } from "../lib/cookies.js";
 import { validate } from "../lib/decode.js";
+import { HomePage, type ReadIntervals } from "../lib/home-page.js";
 import { isNotFound } from "../lib/store/files.js";
 import { resolveStoreDir } from "../lib/store/location.js";
 
@@ -22,29 +23,42 @@ const SyncConfigSchema = z.object({
   accountDailyRequests: z.number().int().positive().optional(),
   bookmarksWalkDays: z.number().positive().optional(),
   likesWalkDays: z.number().positive().optional(),
-  /** Whether this machine runs `bird sync timelines`, and how often: `true` or the minutes. */
-  timelines: z.union([z.boolean(), z.number().positive()]).optional(),
+  /** Whether this machine runs `bird sync timelines`, and the minutes between reads of a page. */
+  timelines: z
+    .union([
+      z.boolean(),
+      // Strict: a misspelled page would quietly be read at the default interval.
+      z.strictObject({
+        forYou: z.number().positive().optional(),
+        following: z.number().positive().optional(),
+      }),
+    ])
+    .optional(),
 });
 
 const DEFAULT_TIMELINES_MINUTES = 30;
 
 /**
- * Minutes between two runs of `bird sync timelines` on this machine, or undefined when it doesn't
- * run them: `sync.timelines` is `true` for every thirty, or a number of minutes.
+ * How often this machine's timelines job reads each page, or undefined when it runs none:
+ * `sync.timelines` is `true` for the default interval of both, or gives a page's own.
  */
-export function timelinesMinutes(config: BirdConfig): number | undefined {
+export function timelineIntervals(config: BirdConfig): ReadIntervals | undefined {
   const setting = config.sync?.timelines ?? false;
-  if (typeof setting === "number") {
-    return setting;
+  if (setting === false) {
+    return undefined;
   }
-  return setting ? DEFAULT_TIMELINES_MINUTES : undefined;
+  const minutes = setting === true ? {} : setting;
+  return {
+    [HomePage.ForYou]: minutes.forYou ?? DEFAULT_TIMELINES_MINUTES,
+    [HomePage.Following]: minutes.following ?? DEFAULT_TIMELINES_MINUTES,
+  };
 }
 
 /** What each of these fields of `sync` must be; an unusable value stops the command. */
 const REQUIRED_USABLE = {
   dailyRequests: "a positive whole number",
   accountDailyRequests: "a positive whole number",
-  timelines: "true, false or a positive number of minutes",
+  timelines: "true, false, or { forYou, following } in minutes",
 } as const;
 
 const BirdConfigSchema = z.object({

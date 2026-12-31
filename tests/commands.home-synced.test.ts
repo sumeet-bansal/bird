@@ -163,14 +163,16 @@ describe("bird home --synced", () => {
     );
   });
 
-  it("calls a read stale at one and a half of the config's intervals", async () => {
+  it("calls a read stale at one and a half of its page's own interval", async () => {
     readOf(HomePage.ForYou, 44, [[tid(1)]]);
     expect((await home(["--synced"])).exitCode).toBe(0);
     clock.advance(MINUTE);
     expect((await home(["--synced"])).exitCode).toBe(7);
 
-    configure("60");
+    configure("{ forYou: 60 }");
+    readOf(HomePage.Following, 45, [[tid(1)]]);
     expect((await home(["--synced"])).exitCode).toBe(0);
+    expect((await home(["--synced", "--following"])).exitCode).toBe(7);
   });
 
   it.each([

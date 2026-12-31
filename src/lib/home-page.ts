@@ -4,6 +4,9 @@ export enum HomePage {
   Following = "following",
 }
 
+/** For each page, the minutes between two reads of it by `bird sync timelines`. */
+export type ReadIntervals = Record<HomePage, number>;
+
 /** The page's name as Twitter shows it. */
 export function homePageTitle(page: HomePage): string {
   switch (page) {

@@ -22,7 +22,7 @@ import type { TweetData } from "./twitter-client-types.js";
  */
 
 const MINUTE_MS = 60 * 1000;
-/** A read this many intervals old is stale: a run was due half an interval ago and left none. */
+/** A read this many of its page's intervals old is stale: a new one is half an interval overdue. */
 const STALE_AFTER_INTERVALS = 1.5;
 /** How long to wait for a new read: a laptop that just woke has a run on its way. */
 const WAIT_MS = 90 * 1000;
@@ -93,7 +93,7 @@ export async function syncedTweets(
   request: {
     paths: StorePaths;
     page: HomePage;
-    /** Minutes between two runs of the timelines job. */
+    /** Minutes between two reads of the page by the timelines job. */
     everyMinutes: number;
     /** Every read that finished after this, in place of the last one. */
     since: Date | undefined;

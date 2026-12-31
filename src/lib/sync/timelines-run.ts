@@ -1,5 +1,5 @@
 import { describeHalt, readHalt } from "../halt.js";
-import { homeOperation, HomePage, homePageTitle } from "../home-page.js";
+import { homeOperation, HomePage, homePageTitle, type ReadIntervals } from "../home-page.js";
 import { readArchiveEntry } from "../response-archive.js";
 import type { StorePaths } from "../store/location.js";
 import {
@@ -17,8 +17,8 @@ import { missedBetween, newestTweet, readTimelinePage } from "./timeline-page.js
 import { type AccountReader, verifyAccount } from "./verify-account.js";
 
 /**
- * One run of `bird sync timelines`: a read of For You, then a read of Following, each recorded
- * when it finishes or fails. A read stands only when every response it asked for was archived and
+ * One run of `bird sync timelines`: a read of For You, then a read of Following, each when it is
+ * due and recorded when it finishes or fails. A read stands only when every response it asked for was archived and
  * is a page; the two pages succeed or fail apart. Every request goes through the run's gate.
  */
 
@@ -31,13 +31,19 @@ export interface TimelinesReader extends AccountReader {
 }
 
 const MINUTE_MS = 60 * 1000;
+/**
+ * The share of its interval after which a page is due. The rest is slack for a run that starts
+ * early after one that ended late; the job starts more often than some pages are due, so it must
+ * stay small.
+ */
+const DUE_AFTER = 0.75;
 /** The pages of For You a read takes, and the most of Following one takes to meet the last read. */
 const PAGES_DEEP = 3;
 
 type PageReport =
   | { result: ReadResult.Finished; responses: number; missed?: FinishedRead["missed"] }
   | { result: ReadResult.Failed; cause: string }
-  /** The last finished read is under half an interval old, so nothing was sent. */
+  /** The page's interval hasn't passed since its last finished read, so nothing was sent. */
   | { result: "early"; lastReadAt: string };
 
 export type TimelinesReport = {
@@ -53,8 +59,7 @@ export type TimelinesDeps = {
   gate: SyncGate;
   /** The reader for the signed-in account; undefined without credentials. */
   reader: () => Promise<TimelinesReader | undefined>;
-  /** Minutes between two runs. */
-  everyMinutes: number;
+  every: ReadIntervals;
   now: () => Date;
 };
 
@@ -71,10 +76,7 @@ export class TimelinesRun {
     }
     const due = Object.values(HomePage).filter((page) => !this.isEarly(page));
     if (due.length === 0) {
-      return this.report(
-        SyncOutcome.Complete,
-        "both pages were read less than half an interval ago",
-      );
+      return this.report(SyncOutcome.Complete, "neither page is due a read yet");
     }
     const ready = await this.prepare();
     for (const page of due) {
@@ -102,11 +104,11 @@ export class TimelinesRun {
     };
   }
 
-  /** Whether `page` was read under half an interval ago, and says so in the report if it was. */
+  /** Whether `page` isn't due a read yet, which the report then says. */
   private isEarly(page: HomePage): boolean {
-    const { paths, now, everyMinutes } = this.deps;
+    const { paths, now, every } = this.deps;
     const last = lastFinishedRead(readTimelineReads(paths, page));
-    if (!last || now().getTime() - Date.parse(last.at) >= (everyMinutes * MINUTE_MS) / 2) {
+    if (!last || now().getTime() - Date.parse(last.at) >= every[page] * MINUTE_MS * DUE_AFTER) {
       return false;
     }
     this.pages[page] = { result: "early", lastReadAt: last.at };

@@ -1,6 +1,6 @@
 import type { Command } from "commander";
 import { z } from "zod";
-import { timelinesMinutes } from "../cli/config.js";
+import { timelineIntervals } from "../cli/config.js";
 import type { CliContext } from "../cli/shared.js";
 import { describeHalt, readHalt } from "../lib/halt.js";
 import { HomePage, homePageTitle } from "../lib/home-page.js";
@@ -45,7 +45,7 @@ export function registerHomeCommand(
     flags: HomeFlags,
   ): Promise<boolean> => {
     const root = storeDir();
-    const everyMinutes = timelinesMinutes(ctx.config);
+    const everyMinutes = timelineIntervals(ctx.config)?.[page];
     if (!root || everyMinutes === undefined) {
       const halt = root ? readHalt(root) : undefined;
       return halt ? fail(`bird: ${describeHalt(halt)}`, exitCodeOf(SyncOutcome.Halted)) : false;
@@ -95,7 +95,7 @@ export function registerHomeCommand(
       "after",
       () =>
         `\n${ctx.colors.section("With --synced")}\n${ctx.colors.muted(
-          "  Exits 5 while the account is halted, and 7 when no read has finished in one and a\n  half intervals and none does within 90 seconds. Neither fetches.",
+          "  Exits 5 while the account is halted, and 7 when the page's last read is one and a half of\n  its intervals old and no new one finishes within 90 seconds. Neither fetches.",
         )}`,
     )
     .action(async (cmdOpts: HomeFlags) => {

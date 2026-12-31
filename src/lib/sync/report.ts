@@ -56,6 +56,8 @@ type ListStatus = {
 
 /** What is on record of a home page: null where there has been none. */
 type PageStatus = {
+  /** Minutes between two reads by `bird sync timelines`; null on a machine that doesn't run it. */
+  everyMinutes: number | null;
   lastRead: { at: string; responses: number; missed?: FinishedRead["missed"] } | null;
   lastFailure: { at: string; cause: string } | null;
 };
@@ -67,11 +69,7 @@ export type SyncStatus = {
   collections: Record<LedgerList, ListStatus>;
   /** When both follow lists were last read whole. */
   followsReadAt: string | null;
-  timelines: {
-    /** Minutes between two runs of `bird sync timelines`; null on a machine that runs none. */
-    everyMinutes: number | null;
-    pages: Record<HomePage, PageStatus>;
-  };
+  timelines: Record<HomePage, PageStatus>;
   requests: {
     /** Sync's logged-in requests in the last 24 hours, against its cap. */
     sync: { cap: number; sent: number; left: number; byOperation: Record<string, number> };
@@ -87,11 +85,12 @@ export type SyncStatus = {
   pendingRetries: number;
 };
 
-function pageStatus(paths: StorePaths, page: HomePage): PageStatus {
+function pageStatus(paths: StorePaths, page: HomePage, settings: SyncSettings): PageStatus {
   const reads = readTimelineReads(paths, page);
   const finished = lastFinishedRead(reads);
   const failed = lastFailedRead(reads);
   return {
+    everyMinutes: settings.timelines?.[page] ?? null,
     lastRead: finished
       ? {
           at: finished.at,
@@ -154,11 +153,8 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
     },
     followsReadAt: readFollowReads(paths.root).at(-1)?.closedAt ?? null,
     timelines: {
-      everyMinutes: settings.timelinesMinutes ?? null,
-      pages: {
-        [HomePage.ForYou]: pageStatus(paths, HomePage.ForYou),
-        [HomePage.Following]: pageStatus(paths, HomePage.Following),
-      },
+      [HomePage.ForYou]: pageStatus(paths, HomePage.ForYou, settings),
+      [HomePage.Following]: pageStatus(paths, HomePage.Following, settings),
     },
     requests: {
       sync: {

@@ -1,5 +1,6 @@
 import { chunk } from "es-toolkit";
 import { clearHalt, readHalt } from "../halt.js";
+import type { ReadIntervals } from "../home-page.js";
 import { findArchiveEntry, readArchiveEntry } from "../response-archive.js";
 import type { IndexBuildResult } from "../store/index-build.js";
 import type { TweetFacts } from "../store/index-facts.js";
@@ -100,8 +101,8 @@ export type SyncSettings = {
   /** Days between two walks of all of Bookmarks, and of all of Likes. */
   bookmarksWalkDays: number;
   likesWalkDays: number;
-  /** Minutes between two runs of `bird sync timelines`; undefined on a machine that runs none. */
-  timelinesMinutes: number | undefined;
+  /** How often `bird sync timelines` reads each page; undefined on a machine that doesn't run it. */
+  timelines: ReadIntervals | undefined;
 };
 
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
@@ -109,11 +110,11 @@ export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   accountDailyRequests: 5500,
   bookmarksWalkDays: 7,
   likesWalkDays: 30,
-  timelinesMinutes: undefined,
+  timelines: undefined,
 };
 
 /** Logged-in requests `bird sync timelines` may send in any 24 hours, apart from `bird sync`'s. */
-export const TIMELINES_DAILY_REQUESTS = 300;
+export const TIMELINES_DAILY_REQUESTS = 750;
 
 /** The most requests a day the walk of all of Likes takes; it resumes from its cursor the next day. */
 const LIKES_WALK_DAILY_REQUESTS = 600;

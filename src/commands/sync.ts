@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import type { Command } from "commander";
-import { timelinesMinutes } from "../cli/config.js";
+import { timelineIntervals } from "../cli/config.js";
 import type { CliContext } from "../cli/shared.js";
 import { extractTweetId } from "../lib/extract-tweet-id.js";
 import { describeHalt, readHalt } from "../lib/halt.js";
@@ -198,7 +198,7 @@ async function syncTimelines(
   settings: SyncSettings,
   env: SyncEnvironment,
 ): Promise<SyncReport> {
-  if (settings.timelinesMinutes === undefined) {
+  if (settings.timelines === undefined) {
     const detail = "this machine isn't set to sync timelines: set `sync.timelines` in the config";
     return { outcome: SyncOutcome.Error, detail };
   }
@@ -224,7 +224,7 @@ async function syncTimelines(
       paths,
       gate,
       reader: () => env.reader(gate),
-      everyMinutes: settings.timelinesMinutes,
+      every: settings.timelines,
       now: env.now,
     });
     return await run.execute();
@@ -362,7 +362,6 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
       void once(process, "SIGTERM").then(stop);
 
       const opts = program.opts();
-      const { timelines: _timelines, ...limits } = ctx.config.sync ?? {};
       const result = await runSync(
         {
           form: parsed.form,
@@ -370,8 +369,8 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
           root,
           settings: {
             ...DEFAULT_SYNC_SETTINGS,
-            ...limits,
-            timelinesMinutes: timelinesMinutes(ctx.config),
+            ...ctx.config.sync,
+            timelines: timelineIntervals(ctx.config),
           },
         },
         {

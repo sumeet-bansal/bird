@@ -102,7 +102,10 @@ describe("bird sync timelines", () => {
     root = tempStore();
     paths = storePaths(root);
     clock = new FakeClock();
-    settings = { ...DEFAULT_SYNC_SETTINGS, timelinesMinutes: 30 };
+    settings = {
+      ...DEFAULT_SYNC_SETTINGS,
+      timelines: { [HomePage.ForYou]: 30, [HomePage.Following]: 30 },
+    };
     signedIn = true;
     served = {
       HomeTimeline: timeline([tweets(901, 902), tweets(903), tweets(904), tweets(905)]),
@@ -169,11 +172,8 @@ describe("bird sync timelines", () => {
       following: { result: ReadResult.Finished, responses: 1 },
     });
     expect((await status()).timelines).toMatchObject({
-      everyMinutes: 30,
-      pages: {
-        "for-you": { lastRead: null, lastFailure: { cause: "HTTP 503" } },
-        following: { lastRead: { responses: 1 }, lastFailure: null },
-      },
+      "for-you": { everyMinutes: 30, lastRead: null, lastFailure: { cause: "HTTP 503" } },
+      following: { lastRead: { responses: 1 }, lastFailure: null },
     });
   });
 
@@ -264,30 +264,47 @@ describe("bird sync timelines", () => {
     clock.advance(30 * MINUTE);
     served.HomeLatestTimeline = timeline([tweets(40, 39)]);
     await run();
-    expect((await status()).timelines.pages.following.lastRead).toMatchObject({
+    expect((await status()).timelines.following.lastRead).toMatchObject({
       missed: { after: tid(12), before: tid(39) },
     });
   });
 
-  it("sends nothing for a page read under half an interval ago, and says so", async () => {
+  it("reads each page at its own interval, a few minutes early or late", async () => {
+    settings = { ...settings, timelines: { [HomePage.ForYou]: 10, [HomePage.Following]: 30 } };
+    const read: string[] = [];
+    // Started every ten minutes, the third run two minutes late and the fourth on time.
+    for (const wait of [0, 10, 12, 8, 10, 10, 10]) {
+      clock.advance(wait * MINUTE);
+      const started = clock.now().getTime();
+      const { pages } = (await run()).report;
+      read.push(`${pages?.[HomePage.ForYou]?.result} ${pages?.following?.result}`);
+      clock.advance(started - clock.now().getTime());
+    }
+    expect(read).toEqual([
+      "finished finished",
+      "finished early",
+      "finished early",
+      "finished finished",
+      "finished early",
+      "finished early",
+      "finished finished",
+    ]);
+  });
+
+  it("sends nothing on a second start, says so, and tries a page that failed again", async () => {
     served.HomeTimeline[0] = { status: 503, body: "" };
     await run();
     served.HomeTimeline = timeline([tweets(901)]);
-    clock.advance(14 * MINUTE);
-    let before = twitter.requests.length;
-    const early = await run();
-    expect(sentSince(before)).toEqual({ HomeTimeline: 1 });
-    expect(early.exitCode).toBe(0);
-    expect(early.report.pages).toMatchObject({
+    const second = await run();
+    expect(second.exitCode).toBe(0);
+    expect(second.report.pages).toMatchObject({
       "for-you": { result: "finished" },
       following: { result: "early", lastReadAt: expect.any(String) },
     });
 
-    before = twitter.requests.length;
-    expect((await run()).report.detail).toContain("less than half an interval ago");
+    const before = twitter.requests.length;
+    expect((await run()).report.detail).toBe("neither page is due a read yet");
     expect(twitter.requests).toHaveLength(before);
-    clock.advance(16 * MINUTE);
-    expect((await run()).report.pages?.following).toMatchObject({ result: "finished" });
   });
 
   it("requests and records nothing while the halt is in force", async () => {
@@ -328,7 +345,7 @@ describe("bird sync timelines", () => {
     expect((await run()).exitCode).toBe(0);
   });
 
-  it("stops at its own 300 requests in 24 hours, which bird sync's don't count toward", async () => {
+  it("stops at its own 750 requests in 24 hours, which bird sync's don't count toward", async () => {
     const request = (n: number) => ({
       id: String(n),
       at: clock.now().toISOString(),
@@ -344,16 +361,16 @@ describe("bird sync timelines", () => {
         attempts: {},
       });
     writeFileSync(paths.state, stateWith(300));
-    writeFileSync(paths.timelinesState, stateWith(296));
+    writeFileSync(paths.timelinesState, stateWith(746));
     clock.advance(MINUTE);
     // The account check and For You's three pages are the last four.
     const { exitCode, report } = await run();
     expect(exitCode).toBe(3);
     expect(report.pages).toMatchObject({
       "for-you": { result: "finished" },
-      following: { result: "failed", cause: "300 requests sent in the last 24 hours" },
+      following: { result: "failed", cause: "750 requests sent in the last 24 hours" },
     });
-    expect((await status()).requests.timelines).toEqual({ cap: 300, sent: 300, left: 0 });
+    expect((await status()).requests.timelines).toEqual({ cap: 750, sent: 750, left: 0 });
   });
 
   it("sends nothing once the whole account is at its limit", async () => {
