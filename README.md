@@ -152,7 +152,7 @@ Its JSON line gives `pages`, what became of each page, and `sent`, the requests 
 | The page's last finished read is less than one and a half of its intervals old (45 minutes at the default) | Prints it, or the reads after `--since` |
 | The last finished read is older, or there is none | Waits up to 45 seconds for a new one, since a laptop that just woke has a run on its way, then exits `7` |
 
-Where `sync.timelines` is set it never makes a request, so a caller that gets a `5` or a `7` has a failed read and shouldn't fetch for itself. Both print one line on stderr with the cause, in Twitter's words where it gave any (`temporarily locked`, `HTTP 429`, `HTTP 401`), and the age of the last finished read.
+Where `sync.timelines` is set it never makes a request, so a caller that gets a `5` or a `7` has a failed read and shouldn't fetch for itself. Both print one line on stderr with the cause, in Twitter's words where it gave any (`temporarily locked`, `HTTP 429`, `HTTP 401`), and the age of the last finished read, which a `5` leaves out when the record of reads can't be read.
 
 ### When a save counts as removed
 

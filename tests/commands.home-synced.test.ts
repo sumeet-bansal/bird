@@ -229,6 +229,13 @@ describe("bird home --synced", () => {
       expect.stringMatching(/temporarily locked\..*the last finished For You read is \d+ min old/),
     ]);
 
+    // A record that can't be read costs the age, not the halt.
+    rmSync(paths.timelines, { recursive: true });
+    mkdirSync(path.join(paths.timelines, `${HomePage.ForYou}.jsonl`), { recursive: true });
+    const unreadable = await home(["--synced"], { whole: true });
+    expect(unreadable.exitCode).toBe(5);
+    expect(unreadable.err).toEqual([expect.stringMatching(/temporarily locked\.(?!.*Meanwhile)/)]);
+
     configure("false");
     const fetching = await home(["--synced"], { whole: true });
     expect(fetching.exitCode).toBe(5);

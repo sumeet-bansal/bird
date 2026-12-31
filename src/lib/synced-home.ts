@@ -54,6 +54,16 @@ function describeAge(read: FinishedRead | undefined, page: HomePage, now: Date):
   return `the last finished ${title} read is ${minutes} min old (${read.at})`;
 }
 
+/** The same, or nothing when the reads can't be read: a halt is told either way. */
+function describeAgeIfReadable(paths: StorePaths, page: HomePage, now: Date): string {
+  try {
+    const last = lastFinishedRead(readTimelineReads(paths, page));
+    return ` Meanwhile ${describeAge(last, page, now)}.`;
+  } catch {
+    return "";
+  }
+}
+
 /** What went wrong since the last finished read, as the job recorded it. */
 function describeFailure(reads: readonly TimelineRead[]): string {
   const failed = lastFailedRead(reads.slice(reads.findLastIndex(isFinished) + 1));
@@ -107,12 +117,12 @@ export async function syncedTweets(
   for (;;) {
     const now = env.now();
     const halt = readHalt(paths.root);
+    if (halt) {
+      const why = `${describeHalt(halt)}${describeAgeIfReadable(paths, page, now)}`;
+      return { outcome: SyncedOutcome.Halted, why };
+    }
     const reads = readTimelineReads(paths, page);
     const last = lastFinishedRead(reads);
-    const age = describeAge(last, page, now);
-    if (halt) {
-      return { outcome: SyncedOutcome.Halted, why: `${describeHalt(halt)} Meanwhile ${age}.` };
-    }
     if (last && now.getTime() - Date.parse(last.at) < staleMs) {
       const after = since?.getTime();
       const wanted =
@@ -125,7 +135,10 @@ export async function syncedTweets(
       };
     }
     if (now.getTime() >= deadline) {
-      return { outcome: SyncedOutcome.Stale, why: `${age}; ${describeFailure(reads)}` };
+      return {
+        outcome: SyncedOutcome.Stale,
+        why: `${describeAge(last, page, now)}; ${describeFailure(reads)}`,
+      };
     }
     await env.sleep(POLL_MS);
   }
