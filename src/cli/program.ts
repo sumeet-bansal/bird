@@ -72,6 +72,14 @@ function ignoresHalt(command: Command): boolean {
   );
 }
 
+/**
+ * Whether a command refuses on the halt itself, saying more than the shared line does: `home
+ * --synced` adds how old its last read is.
+ */
+function answersHaltItself(command: Command): boolean {
+  return command.name() === "home" && command.opts<{ synced?: boolean }>().synced === true;
+}
+
 export function createProgram(ctx: CliContext): Command {
   const program: Command = new Command();
 
@@ -193,7 +201,8 @@ export function createProgram(ctx: CliContext): Command {
     }
     // Every logged-in command stops here while the halt is in force, before its first request.
     const root = storeDir();
-    const halt = root && !ignoresHalt(actionCommand) ? readHalt(root) : undefined;
+    const answered = ignoresHalt(actionCommand) || answersHaltItself(actionCommand);
+    const halt = root && !answered ? readHalt(root) : undefined;
     if (halt) {
       console.error(`${ctx.p(StatusKind.Err)}bird: ${describeHalt(halt)}`);
       process.exit(exitCodeOf(SyncOutcome.Halted));

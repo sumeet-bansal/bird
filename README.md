@@ -22,6 +22,7 @@ bird profile @handle --json
 bird about @handle
 
 bird home -n 20                                # For You; --following for the Following feed
+bird home --synced --json                      # the last read `bird sync timelines` made; asks X for nothing
 bird likes --all --max-pages 5 --json
 bird bookmarks --folder-id 123456789123456789 -n 5
 bird bookmarks --all --include-parent --json
@@ -52,7 +53,7 @@ bird query-ids --fresh                         # re-scrape GraphQL query IDs; ex
 | `read`, `replies`, `thread` | One tweet, its replies, or its conversation. `thread` filters with `--author-chain` (the author's connected self-replies), `--author-only`, `--rooted-thread` (root through the focal tweet and its descendants), and `--thread-meta` (adds `isThread`, `threadPosition`, `hasSelfReplies`, `threadRootId`). |
 | `search`, `mentions` | `SearchTimeline` results, 20 tweets a page. |
 | `user-tweets`, `profile`, `about` | A profile timeline, the full profile, and the account's origin and location details. |
-| `home` | The For You or Following feed. |
+| `home` | The For You or Following feed. `--synced` prints what `bird sync timelines` recorded in place of fetching (The home timelines, below). |
 | `likes`, `bookmarks` | The account's likes and bookmarks (optionally one bookmark folder, with thread-expansion flags). |
 | `like`, `unlike`, `unbookmark` | Likes each tweet given, or removes its like or its bookmark, one request a tweet. A tweet X took prints one line (`Liked <id>`); any other prints `Failed to like <id>: <why>`, `Failed to unlike <id>: <why>` or `Failed to remove bookmark for <id>: <why>` on stderr. The exit code is `0` only when X took every one. Liking a tweet already liked, or unliking one that isn't, counts as taken; an answer that names neither a result nor an error counts as failed. While the halt is in force (Limits) the command prints the halt instead of a line for each tweet and exits `5`; when an answer sets the halt partway, each tweet after it prints its failure line without being sent. |
 | `lists`, `list-timeline` | Owned or member-of lists, and a list's timeline. |
@@ -69,7 +70,7 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 ## Output
 
 - Default output is human-readable; `--plain` drops emoji and color for stable script output.
-- `--json` prints tweet objects (`id`, `text`, `author {username, name}`, `authorId`, `createdAt`, `replyCount`, `retweetCount`, `likeCount`, `conversationId`, `inReplyToStatusId`, and when present `lang` (Twitter's detected language: a BCP 47 code, or `und`, `zxx` or `qme` for none), `isTranslatable` (whether Twitter offers the signed-in account a Translate button, so false in the account's own language), `bookmarkedAt` (`bookmarks` only: when the account saved the tweet, ISO 8601, decoded from the timeline entry's sort index; quoted, parent and thread-context tweets don't carry it, and the human-readable output prints it as `Bookmarked:`), `quotedTweet`, `media`, `article`), user objects, list objects, or news items. Tweet-list commands print a bare array, or `{ tweets, nextCursor }` when `--all`, `--cursor`, or `--max-pages` is set or `user-tweets -n` exceeds 20; `read` prints one tweet object; paginated `following` and `followers` print `{ users, nextCursor }`.
+- `--json` prints tweet objects (`id`, `text`, `author {username, name}`, `authorId`, `createdAt`, `replyCount`, `retweetCount`, `likeCount`, `conversationId`, `inReplyToStatusId`, and when present `lang` (Twitter's detected language: a BCP 47 code, or `und`, `zxx` or `qme` for none), `isTranslatable` (whether Twitter offers the signed-in account a Translate button, so false in the account's own language), `bookmarkedAt` (`bookmarks` only: when the account saved the tweet, ISO 8601, decoded from the timeline entry's sort index; quoted, parent and thread-context tweets don't carry it, and the human-readable output prints it as `Bookmarked:`), `readAt` and `position` (`home --synced` only: when the read that showed the tweet finished, ISO 8601, and the tweet's place in it, from 1 with ads left out; the human-readable output prints them as `Read:`), `quotedTweet`, `media`, `article`), user objects, list objects, or news items. Tweet-list commands print a bare array, or `{ tweets, nextCursor }` when `--all`, `--cursor`, or `--max-pages` is set or `user-tweets -n` exceeds 20; `read` prints one tweet object; paginated `following` and `followers` print `{ users, nextCursor }`.
 - `--json-full` adds the raw API payload under `_raw` on tweet commands.
 - When `read --json` or `read --json-full` fails, stdout carries one error object, `{ "error": { "kind", "reason", "status", "message" } }` (`reason` and `status` are `null` when absent), stderr keeps the human message, and the exit code is `1`. `not_found` comes only from an explicit verdict; anything ambiguous falls into a retryable kind:
 
@@ -87,7 +88,7 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 - Paid ads are dropped from parsed timelines.
 - A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses. The same holds for a `news` entry or module item and a `dms` or `dm` message, user, or conversation, whose warning never names its id.
 - A successful response whose body doesn't match its schema as a whole fails its request with an error naming the operation and the failing field paths (never their values); some reads then try another query ID or endpoint, a command left without a usable response exits `1`, and a lookup that only adds to a result, such as one `news` tab or the article text `read` fetches separately, is skipped instead.
-- Exit codes: `0` success, `1` runtime error or invalid usage; some commands exit `2` for an invalid flag value. `capture-page`'s exits are under Raw page capture and `sync`'s under Sync. Every command that uses the account's session exits `5` without sending anything while the halt is in force (Limits).
+- Exit codes: `0` success, `1` runtime error or invalid usage; some commands exit `2` for an invalid flag value. `capture-page`'s exits are under Raw page capture, `sync`'s under Sync, and `home --synced`'s `7` under The home timelines. Every command that uses the account's session exits `5` without sending anything while the halt is in force (Limits).
 
 ### Raw page capture
 
@@ -141,6 +142,17 @@ Every form but `--status` prints one JSON line to stdout whose `outcome` sets th
 - **The first run checks the account** as `bird sync` does, when the store has no `account.json` yet.
 
 Its JSON line gives `pages`, what became of each page, and `sent`, the requests it made.
+
+`bird home --synced`, with `--following` for the other page, prints the last finished read as `bird home` would under the same output flags, `_raw` included under `--json-full`, and adds `readAt` and `position` to each tweet. It prints the whole read: `-n` is accepted and has no effect. `--since <time>`, an ISO 8601 time with its zone, prints every read that finished after that time instead, oldest first, a tweet once for each read that showed it, so a caller that passes the newest `readAt` it has seen misses no read. It checks, in this order:
+
+| This machine | `bird home --synced` |
+| --- | --- |
+| The account is halted | Exits `5` |
+| `sync.timelines` isn't set | Fetches as `bird home` does, `-n` included; `--since` then has no effect |
+| The last finished read is less than one and a half intervals old (45 minutes at the default) | Prints it, or the reads after `--since` |
+| The last finished read is older, or there is none | Waits up to 90 seconds for a new one, since a laptop that just woke has a run on its way, then exits `7` |
+
+Where `sync.timelines` is set it never makes a request, so a caller that gets a `5` or a `7` has a failed read and shouldn't fetch for itself. Both print one line on stderr with the cause, in Twitter's words where it gave any (`temporarily locked`, `HTTP 429`, `HTTP 401`), and the age of the last finished read.
 
 ### When a save counts as removed
 

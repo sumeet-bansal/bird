@@ -74,6 +74,10 @@ export interface TweetData {
   // When the signed-in account bookmarked it (ISO 8601); only the bookmarks timelines set it,
   // and never on quoted, parent or thread-context tweets.
   bookmarkedAt?: string;
+  // When the timelines job finished the read that showed it (ISO 8601), and its place in that read,
+  // from 1 with ads left out; only `home --synced` sets them, never on quoted tweets.
+  readAt?: string;
+  position?: number;
   // Optional quoted tweet; depth controlled by quoteDepth (default: 1).
   quotedTweet?: TweetData;
   // Media attachments (photos, videos, GIFs)

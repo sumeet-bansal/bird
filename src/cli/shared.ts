@@ -107,6 +107,7 @@ function colorLabel(kind: LabelKind, prefix: string): string {
       return kleur.cyan(prefix);
     case LabelKind.Date:
     case LabelKind.Bookmarked:
+    case LabelKind.Read:
     case LabelKind.UserId:
       return kleur.magenta(prefix);
     case LabelKind.Source:
@@ -304,6 +305,9 @@ export function createCliContext(
       }
       if (tweet.bookmarkedAt) {
         console.log(`${l(LabelKind.Bookmarked)}${tweet.bookmarkedAt}`);
+      }
+      if (tweet.readAt) {
+        console.log(`${l(LabelKind.Read)}${tweet.readAt}, position ${tweet.position}`);
       }
       const tweetUrl = `https://x.com/${tweet.author.username}/status/${tweet.id}`;
       console.log(`${l(LabelKind.Url)}${hyperlink(tweetUrl, tweetUrl, output)}`);

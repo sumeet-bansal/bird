@@ -73,7 +73,7 @@ export function readTimelineReads(paths: StorePaths, page: HomePage): TimelineRe
   });
 }
 
-function isFinished(read: TimelineRead): read is FinishedRead {
+export function isFinished(read: TimelineRead): read is FinishedRead {
   return read.result === ReadResult.Finished;
 }
 
