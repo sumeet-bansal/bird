@@ -178,6 +178,8 @@ export class SyncGate implements RequestGate {
   private collected: GateResponse[] = [];
   /** Logged-in requests this run has counted against the cap. */
   sent = 0;
+  /** Responses this run received. */
+  answered = 0;
   private readonly paces = new Map<string, Pace>();
 
   constructor(private readonly deps: SyncGateDeps) {}
@@ -373,6 +375,7 @@ export class SyncGate implements RequestGate {
       this.paces.set(operation, afterError(pace, at.getTime()));
       throw new Error(`${operation}: no response`);
     }
+    this.answered += 1;
     const { response, body } = answer;
 
     // The halt comes first: a response that can't be archived must still stop every command.

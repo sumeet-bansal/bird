@@ -49,7 +49,7 @@ describe("bird home --synced", () => {
 
   const failedRead = (page: HomePage, minutesAgo: number, cause: string): void => {
     const at = new Date(clock.now().getTime() - minutesAgo * MINUTE).toISOString();
-    appendTimelineRead(paths, page, { result: ReadResult.Failed, at, cause });
+    appendTimelineRead(paths, page, { result: ReadResult.Failed, at, cause, answered: true });
   };
 
   /** Runs `bird home`, through the whole program or the command alone with the tests' clock. */

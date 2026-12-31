@@ -53,6 +53,10 @@ describe("bird sync timelines", () => {
   let twitter: FakeTwitter;
   let settings: SyncSettings;
   let signedIn: boolean;
+  /** Whether no request gets an answer. */
+  let offline: boolean;
+  /** How long the machine sleeps while the second page is on its way. */
+  let napMinutes: number;
   /** What Twitter serves now, by operation, top page first; tests change it between runs. */
   let served: Record<"HomeTimeline" | "HomeLatestTimeline", Answer[]>;
 
@@ -107,16 +111,24 @@ describe("bird sync timelines", () => {
       timelines: { [HomePage.ForYou]: 30, [HomePage.Following]: 30 },
     };
     signedIn = true;
+    offline = false;
+    napMinutes = 0;
     served = {
       HomeTimeline: timeline([tweets(901, 902), tweets(903), tweets(904), tweets(905)]),
       HomeLatestTimeline: timeline([tweets(12, 11, 10), tweets(9)]),
     };
-    twitter = new FakeTwitter().account().route((url) => {
-      const operation = url.pathname.split("/").at(-1);
-      return operation === "HomeTimeline" || operation === "HomeLatestTimeline"
-        ? served[operation][Number(requestCursor(url)?.slice("page-".length) ?? 0)]
-        : undefined;
-    });
+    twitter = new FakeTwitter()
+      .route(() => (offline ? "no response" : undefined))
+      .account()
+      .route((url) => {
+        const operation = url.pathname.split("/").at(-1);
+        if (requestCursor(url) === "page-1") {
+          clock.advance(napMinutes * MINUTE);
+        }
+        return operation === "HomeTimeline" || operation === "HomeLatestTimeline"
+          ? served[operation][Number(requestCursor(url)?.slice("page-".length) ?? 0)]
+          : undefined;
+      });
     // Setting the halt says so on stderr.
     spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -291,20 +303,51 @@ describe("bird sync timelines", () => {
     ]);
   });
 
-  it("sends nothing on a second start, says so, and tries a page that failed again", async () => {
-    served.HomeTimeline[0] = { status: 503, body: "" };
-    await run();
-    served.HomeTimeline = timeline([tweets(901)]);
-    const second = await run();
-    expect(second.exitCode).toBe(0);
-    expect(second.report.pages).toMatchObject({
-      "for-you": { result: "finished" },
-      following: { result: "early", lastReadAt: expect.any(String) },
-    });
+  it("tries again at once after no answer, then sends nothing before a page is due and says when", async () => {
+    offline = true;
+    expect((await run()).exitCode).toBe(1);
+    offline = false;
+    expect((await run()).exitCode).toBe(0);
 
     const before = twitter.requests.length;
-    expect((await run()).report.detail).toBe("neither page is due a read yet");
+    const { report } = await run();
+    expect(report.detail).toBe("neither page is due a read yet");
+    const [, read] = readTimelineReads(paths, HomePage.Following);
+    expect(report.pages?.following).toEqual({
+      result: "early",
+      dueAt: new Date(Date.parse(read?.at ?? "") + 22.5 * MINUTE).toISOString(),
+    });
     expect(twitter.requests).toHaveLength(before);
+  });
+
+  it.each([[503], [404]])(
+    "asks a page that keeps answering %p no more often than one that works",
+    async (httpStatus) => {
+      served.HomeTimeline = [{ status: httpStatus, body: "" }];
+      // An hour of starts, one every five minutes.
+      const start = clock.now().getTime();
+      for (const minutes of range(0, 60, 5)) {
+        clock.advance(start + minutes * MINUTE - clock.now().getTime());
+        await run();
+      }
+      const results = (page: HomePage) => readTimelineReads(paths, page).map((read) => read.result);
+      expect(results(HomePage.ForYou)).toEqual(Array(3).fill(ReadResult.Failed));
+      expect(results(HomePage.Following)).toEqual(Array(3).fill(ReadResult.Finished));
+    },
+  );
+
+  it.each<[number, NonNullable<SyncReport["pages"]>[HomePage]]>([
+    [4, { result: ReadResult.Finished, responses: 3 }],
+    [
+      6,
+      {
+        result: ReadResult.Failed,
+        cause: "the read took longer than 5 minutes, so its pages don't join",
+      },
+    ],
+  ])("ends a read the machine slept %p minutes in as it should", async (minutes, expected) => {
+    napMinutes = minutes;
+    expect((await run()).report.pages?.[HomePage.ForYou]).toEqual(expected);
   });
 
   it("requests and records nothing while the halt is in force", async () => {

@@ -38,6 +38,8 @@ const FailedReadSchema = z.object({
   at: z.iso.datetime(),
   /** Why, in Twitter's own words where it gave any. */
   cause: z.string(),
+  /** Whether Twitter answered any request of the read. */
+  answered: z.boolean(),
 });
 export type FailedRead = z.output<typeof FailedReadSchema>;
 
@@ -79,6 +81,11 @@ export function isFinished(read: TimelineRead): read is FinishedRead {
 
 export function lastFinishedRead(reads: readonly TimelineRead[]): FinishedRead | undefined {
   return reads.findLast(isFinished);
+}
+
+/** The last read Twitter answered, finished or failed: the one a page's next read is timed from. */
+export function lastAnsweredRead(reads: readonly TimelineRead[]): TimelineRead | undefined {
+  return reads.findLast((read) => isFinished(read) || read.answered);
 }
 
 export function lastFailedRead(reads: readonly TimelineRead[]): FailedRead | undefined {

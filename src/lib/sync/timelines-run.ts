@@ -5,6 +5,7 @@ import type { StorePaths } from "../store/location.js";
 import {
   appendTimelineRead,
   type FinishedRead,
+  lastAnsweredRead,
   lastFinishedRead,
   ReadResult,
   readTimelineReads,
@@ -37,14 +38,19 @@ const MINUTE_MS = 60 * 1000;
  * stay small.
  */
 const DUE_AFTER = 0.75;
+/**
+ * The longest a read may take from its first response to its last. Its requests are seconds apart,
+ * so a longer one spans a sleep, and its first page no longer joins what follows.
+ */
+const READ_SPAN_MINUTES = 5;
 /** The pages of For You a read takes, and the most of Following one takes to meet the last read. */
 const PAGES_DEEP = 3;
 
 type PageReport =
   | { result: ReadResult.Finished; responses: number; missed?: FinishedRead["missed"] }
   | { result: ReadResult.Failed; cause: string }
-  /** The page's interval hasn't passed since its last finished read, so nothing was sent. */
-  | { result: "early"; lastReadAt: string };
+  /** The page isn't due a read before `dueAt`, so nothing was sent. */
+  | { result: "early"; dueAt: string };
 
 export type TimelinesReport = {
   outcome: SyncOutcome;
@@ -80,7 +86,12 @@ export class TimelinesRun {
     }
     const ready = await this.prepare();
     for (const page of due) {
-      this.record(page, ready.ok ? await this.read(page, ready.reader) : this.failed(ready.cause));
+      this.record(
+        page,
+        ready.ok
+          ? await this.read(page, ready.reader)
+          : this.failed(ready.cause, gate.answered > 0),
+      );
     }
     const failures = due.flatMap((page) => {
       const read = this.pages[page];
@@ -104,14 +115,22 @@ export class TimelinesRun {
     };
   }
 
-  /** Whether `page` isn't due a read yet, which the report then says. */
+  /**
+   * Whether `page` isn't due a read yet, which the report then says. A failure Twitter answered
+   * holds the next read back as a finished read does, so an endpoint that keeps failing is asked
+   * no more often than one that works. One without an answer costs nothing to try again.
+   */
   private isEarly(page: HomePage): boolean {
     const { paths, now, every } = this.deps;
-    const last = lastFinishedRead(readTimelineReads(paths, page));
-    if (!last || now().getTime() - Date.parse(last.at) >= every[page] * MINUTE_MS * DUE_AFTER) {
+    const last = lastAnsweredRead(readTimelineReads(paths, page));
+    if (!last) {
       return false;
     }
-    this.pages[page] = { result: "early", lastReadAt: last.at };
+    const dueAt = Date.parse(last.at) + every[page] * MINUTE_MS * DUE_AFTER;
+    if (now().getTime() >= dueAt) {
+      return false;
+    }
+    this.pages[page] = { result: "early", dueAt: new Date(dueAt).toISOString() };
     return true;
   }
 
@@ -135,8 +154,8 @@ export class TimelinesRun {
     }
   }
 
-  private failed(cause: string): TimelineRead {
-    return { result: ReadResult.Failed, at: this.deps.now().toISOString(), cause };
+  private failed(cause: string, answered: boolean): TimelineRead {
+    return { result: ReadResult.Failed, at: this.deps.now().toISOString(), cause, answered };
   }
 
   private record(page: HomePage, read: TimelineRead): void {
@@ -174,8 +193,12 @@ export class TimelinesRun {
   private async read(page: HomePage, reader: TimelinesReader): Promise<TimelineRead> {
     const { paths, gate, now } = this.deps;
     const newestBefore = page === HomePage.Following ? this.newestBefore() : undefined;
+    const answeredBefore = gate.answered;
+    const fail = (cause: string): TimelineRead =>
+      this.failed(cause, gate.answered > answeredBefore);
     const responses: string[] = [];
     const shown: string[] = [];
+    let firstAt: number | undefined;
     let cursor: string | undefined;
     for (;;) {
       const { result: error, responses: answers } = await gate.during({ label: page }, async () => {
@@ -185,16 +208,24 @@ export class TimelinesRun {
       // An answer to a stale query ID comes before the one that settles the request.
       const name = answers.findLast((answer) => answer.operation === homeOperation(page))?.name;
       if (name === undefined) {
-        return this.failed(gate.stop?.detail ?? error ?? "no response");
+        return fail(gate.stop?.detail ?? error ?? "no response");
       }
-      const answer = readTimelinePage(readArchiveEntry(paths.archive, name));
+      const archived = readArchiveEntry(paths.archive, name);
+      const answer = readTimelinePage(archived);
       if (!answer.ok) {
-        return this.failed(answer.cause);
+        return fail(answer.cause);
+      }
+      const at = Date.parse(archived.archivedAt);
+      firstAt ??= at;
+      if (at - firstAt > READ_SPAN_MINUTES * MINUTE_MS) {
+        return fail(
+          `the read took longer than ${READ_SPAN_MINUTES} minutes, so its pages don't join`,
+        );
       }
       responses.push(name);
       shown.push(...answer.topLevel);
       if (shown.length === 0) {
-        return this.failed("the page showed no tweets");
+        return fail("the page showed no tweets");
       }
       const missed = missedBetween(newestBefore, shown);
       const ended =
