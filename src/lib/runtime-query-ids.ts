@@ -182,9 +182,15 @@ export type RuntimeQueryIdStore = {
   /**
    * One refresh of a missing or stale cache, shared across processes: a lock file lets one bird
    * process run it while the others carry on with what they have, and failed runs back off
-   * 1h, 6h, then 24h. Never throws. `BIRD_QUERY_IDS_AUTO_REFRESH=0` turns it off.
+   * 1h, 6h, then 24h. `admit` is called once the refresh is certain to run, just before it; when
+   * it throws, the refresh doesn't run and counts as no failure. Never throws.
+   * `BIRD_QUERY_IDS_AUTO_REFRESH=0` turns it off.
    */
-  refreshIfStale: (operationNames: string[], cookieHeader: string) => Promise<void>;
+  refreshIfStale: (
+    operationNames: string[],
+    cookieHeader: string,
+    admit: () => Promise<void>,
+  ) => Promise<void>;
   clearMemory: () => void;
 };
 
@@ -578,6 +584,7 @@ export function createRuntimeQueryIdStore(
   const refreshIfStale: RuntimeQueryIdStore["refreshIfStale"] = async (
     operationNames,
     cookieHeader,
+    admit,
   ) => {
     if (process.env["BIRD_QUERY_IDS_AUTO_REFRESH"] === "0") {
       return;
@@ -608,6 +615,7 @@ export function createRuntimeQueryIdStore(
         if (lockedState.nextAttemptAt > now()) {
           return;
         }
+        await admit();
         // Record the failure first, so a run that dies midway still backs off.
         const failures = lockedState.failures + 1;
         await writeFileAtomic(

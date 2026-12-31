@@ -2,6 +2,7 @@ import type { Command } from "commander";
 import { sumBy } from "es-toolkit";
 import type { CliContext } from "../cli/shared.js";
 import { StatusKind } from "../lib/output.js";
+import { accountGate } from "../lib/request-gate.js";
 import {
   type FeatureOverrides,
   getFeatureOverridesSnapshot,
@@ -45,6 +46,9 @@ export function registerQueryIdsCommand(program: Command, ctx: CliContext): void
           );
         }
         try {
+          if (cookieHeader) {
+            await accountGate.admitQueryIdScrape();
+          }
           const { found } = await runtimeQueryIds.refresh(operations, {
             force: true,
             ...(cookieHeader ? { cookieHeader } : {}),

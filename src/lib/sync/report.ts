@@ -66,7 +66,7 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
   const state = readState(paths.state);
   const ledger = new Ledger(paths);
   const recent = requestsInWindow(state.requests, now);
-  const account = accountRequests(paths.archive, state.requests, now);
+  const account = accountRequests(paths, state.requests, now);
   const statusOf = (list: LedgerList): ListStatus => {
     const entries = ledger.entries(list);
     const counts = countBy(entries, (entry) => entry.status);
@@ -189,7 +189,7 @@ export function planDryRun(
       0,
       Math.min(
         settings.dailyRequests - requestsInWindow(state.requests, now).length,
-        settings.accountDailyRequests - accountRequests(paths.archive, state.requests, now).total,
+        settings.accountDailyRequests - accountRequests(paths, state.requests, now).total,
       ),
     ),
     halted: readHalt(paths.root) !== undefined,

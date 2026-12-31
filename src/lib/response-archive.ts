@@ -30,9 +30,13 @@ export function isArchived(url: string): boolean {
   return !NOT_ARCHIVED.test(url);
 }
 
-/** The last path segment: the GraphQL operation name, or the REST resource. */
+/**
+ * What a request asks for: the last path segment, which is the GraphQL operation name or the REST
+ * resource. A direct-message URL ends in the conversation's id, so its name is cut before that.
+ */
 export function operationOf(url: string): string {
-  const name = new URL(url).pathname.split("/").at(-1) ?? "response";
+  const { pathname } = new URL(url);
+  const name = /\/(dm\/[^/]+)/.exec(pathname)?.[1] ?? pathname.split("/").at(-1) ?? "response";
   return name.replace(/[^a-zA-Z0-9]+/g, "-") || "response";
 }
 

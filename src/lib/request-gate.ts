@@ -2,8 +2,12 @@ import { isAccountCheckFallback } from "./account-check.js";
 import { haltEvidence, HaltReason, refuseIfHalted, setHalt } from "./halt.js";
 import { archiveEntryOf, isArchived, operationOf, writeArchiveEntry } from "./response-archive.js";
 import { storeDir, storePaths } from "./store/location.js";
+import { recordRequest } from "./store/request-record.js";
 
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
+
+/** The operation a query-ID scrape is recorded as; its page has no operation name of its own. */
+export const QUERY_ID_SCRAPE = "QueryIds";
 
 /**
  * What stands between a `TwitterClient` and the network. Every request the client makes with the
@@ -13,8 +17,9 @@ export type Send = (url: string, init: RequestInit) => Promise<Response>;
 export interface RequestGate {
   request(url: string, init: RequestInit, send: Send): Promise<Response>;
   /**
-   * Called before the client scrapes query IDs with the account's cookies, which is a logged-in
-   * request made outside `request`. Throws to refuse it; the client then reads with the IDs it has.
+   * Called just before query IDs are scraped with the account's cookies, which is a logged-in
+   * request made outside `request`, and counts it as sent. Throws to refuse it; the client then
+   * reads with the IDs it has.
    */
   admitQueryIdScrape(): Promise<void>;
 }
@@ -49,10 +54,26 @@ export function haltOnEvidence(
 }
 
 /**
- * The gate of every command but `sync`: refuses a request while the halt is in force, archives
- * the response, and sets the halt when the response shows a lock or a rejected session. Archiving
- * is best-effort here: a failed save warns and never fails the read that caused it. A process
- * without a store (a test) passes requests straight through.
+ * Records a request about to be sent. Throws when it can't be, and the request then isn't sent:
+ * sync holds the whole account to a limit, which a request missing from the record would pass
+ * unseen.
+ */
+function recordOrRefuse(root: string, operation: string): void {
+  try {
+    recordRequest(storePaths(root).requests, operation, new Date());
+  } catch (error) {
+    throw new Error(
+      `bird: request not sent, because it can't be recorded in the store: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+/**
+ * The gate of every command but `sync`: refuses a request while the halt is in force or when it
+ * can't be recorded, archives the response, and sets the halt when the response shows a lock or a
+ * rejected session. Archiving is best-effort here: a failed save warns and never fails the read
+ * that caused it. A process without a store (a test) passes requests straight through.
  */
 export const accountGate: RequestGate = {
   async request(url, init, send) {
@@ -61,6 +82,7 @@ export const accountGate: RequestGate = {
       return send(url, init);
     }
     refuseIfHalted(root);
+    recordOrRefuse(root, operationOf(url));
     const response = await send(url, init);
     const at = new Date();
     const body = await response
@@ -85,6 +107,7 @@ export const accountGate: RequestGate = {
     const root = storeDir();
     if (root) {
       refuseIfHalted(root);
+      recordOrRefuse(root, QUERY_ID_SCRAPE);
     }
   },
 };

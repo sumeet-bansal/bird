@@ -103,10 +103,11 @@ export abstract class TwitterClientBase {
     if (
       this.autoRefreshQueryIds &&
       process.env.NODE_ENV !== "test" &&
-      !(await runtimeQueryIds.getSnapshotInfo())?.isFresh &&
-      (await this.queryIdScrapeAdmitted())
+      !(await runtimeQueryIds.getSnapshotInfo())?.isFresh
     ) {
-      await runtimeQueryIds.refreshIfStale(TARGET_QUERY_ID_OPERATIONS, this.cookieHeader);
+      await runtimeQueryIds.refreshIfStale(TARGET_QUERY_ID_OPERATIONS, this.cookieHeader, () =>
+        this.gate.admitQueryIdScrape(),
+      );
     }
     const cached = await runtimeQueryIds.getQueryId(operationName);
     return cached ?? QUERY_IDS[operationName];
@@ -257,7 +258,8 @@ export abstract class TwitterClientBase {
 
   /**
    * Every Twitter request goes through here, and so through the client's gate, which refuses it
-   * while the account is halted and archives the response as it returns.
+   * while the account is halted, records it before it is sent and archives the response as it
+   * returns.
    */
   protected async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
     return this.gate.request(url, init, (gatedUrl, gatedInit) =>

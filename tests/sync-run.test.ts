@@ -13,6 +13,7 @@ import {
   WalkKind,
 } from "../src/lib/store/ledger-schema.js";
 import { type StorePaths, storePaths } from "../src/lib/store/location.js";
+import { recordRequest } from "../src/lib/store/request-record.js";
 import { ContextNeed, ContextRoute } from "../src/lib/sync/context.js";
 import { SyncOutcome } from "../src/lib/sync/outcome.js";
 import { Ledger, readAccount } from "../src/lib/sync/ledger.js";
@@ -623,18 +624,15 @@ describe("bird sync", () => {
     expect(twitter.requests).toHaveLength(sent);
   });
 
-  it("counts other commands' responses apart from its own in status", async () => {
+  it("counts other commands' requests apart from its own in status", async () => {
     await sync();
-    const { writeArchiveEntry } = await import("../src/lib/response-archive.js");
-    writeArchiveEntry(paths.archive, {
-      archivedAt: clock.now().toISOString(),
-      method: "GET",
-      url: "https://x.com/i/api/graphql/q/SearchTimeline",
-      status: 200,
-      rateLimit: {},
-      body: "{}",
+    const sent = twitter.requests.length;
+    recordRequest(paths.requests, "Bookmarks", clock.now());
+    expect((await status()).requests).toMatchObject({
+      sync: { sent },
+      account: { sent: sent + 1 },
+      otherCommands: { Bookmarks: 1 },
     });
-    expect((await status()).requests.otherCommands).toEqual({ SearchTimeline: 1 });
   });
 
   it("sends nothing and ends as at its cap when the account is at its limit", async () => {

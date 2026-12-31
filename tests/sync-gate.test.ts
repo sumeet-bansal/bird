@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { range } from "es-toolkit";
 import { ACCOUNT_CHECK_URL } from "../src/lib/account-check.js";
 import { HaltReason, readHalt, setHalt } from "../src/lib/halt.js";
-import { readArchiveEntry, writeArchiveEntry } from "../src/lib/response-archive.js";
+import { readArchiveEntry } from "../src/lib/response-archive.js";
 import { type StorePaths, storePaths } from "../src/lib/store/location.js";
+import { recordRequest } from "../src/lib/store/request-record.js";
 import { readState, SyncStateStore } from "../src/lib/sync/state.js";
 import {
   GateRefusal,
@@ -130,27 +131,20 @@ describe("the sync gate", () => {
     expect(sent).toHaveLength(3);
   });
 
-  /** Archives a response of another bird command, `hoursAgo` before the clock. */
-  const archiveOther = (hoursAgo: number, url = `${GRAPHQL}/SearchTimeline`): void => {
-    writeArchiveEntry(paths.archive, {
-      archivedAt: new Date(clock.now().getTime() - hoursAgo * HOUR_MS).toISOString(),
-      method: "GET",
-      url,
-      status: 200,
-      rateLimit: {},
-      body: "{}",
-    });
+  /** Records a request of another bird command, sent `hoursAgo` before the clock. */
+  const sentByAnother = (hoursAgo: number): void => {
+    const at = new Date(clock.now().getTime() - hoursAgo * HOUR_MS);
+    recordRequest(paths.requests, "SearchTimeline", at);
   };
 
   it("sends nothing once every command together reached the account's limit", async () => {
-    // Two that count, one too old, and one that carried no credentials.
-    archiveOther(1);
-    archiveOther(23);
-    archiveOther(25);
-    archiveOther(1, "https://cdn.syndication.twimg.com/tweet-result?id=1");
+    // Two that count, and one too old.
+    sentByAnother(1);
+    sentByAnother(23);
+    sentByAnother(25);
     const gate = gateWith({ accountCap: 4 });
     await gate.request(BOOKMARKS, {}, answer());
-    // An answered request of sync's own counts once, though the archive holds it too.
+    // A request of sync's own counts once, though its state holds it too.
     await gate.request(BOOKMARKS, {}, answer());
     await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow("the account made 4");
     expect(gate.stop?.reason).toBe(StopReason.Budget);
@@ -160,10 +154,10 @@ describe("the sync gate", () => {
 
   it("notices what other commands send while it waits its turn", async () => {
     await gateWith({ accountCap: 3 }).request(BOOKMARKS, {}, answer());
-    archiveOther(0.001);
+    sentByAnother(0.001);
     const { sleep } = clock;
     clock.sleep = async (ms) => {
-      archiveOther(0.001);
+      sentByAnother(0.001);
       await sleep(ms);
     };
     await expect(gateWith({ accountCap: 3 }).request(BOOKMARKS, {}, answer())).rejects.toThrow(
@@ -173,7 +167,7 @@ describe("the sync gate", () => {
   });
 
   it("sends nothing when the account's requests can't be counted", async () => {
-    writeFileSync(paths.archive, "a file where the archive belongs");
+    writeFileSync(paths.requests, "a file where the record belongs");
     const gate = gateWith();
     await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow("could not be counted");
     expect(gate.stop?.reason).toBe(StopReason.Failed);
@@ -213,10 +207,19 @@ describe("the sync gate", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("doesn't send a request it can't record", async () => {
+  it.each([
+    // A directory where the state file belongs can't be written over.
+    ["sync's state", () => mkdirSync(path.join(paths.state, "in-the-way"), { recursive: true })],
+    [
+      "the request record",
+      () => {
+        mkdirSync(paths.requests);
+        chmodSync(paths.requests, 0o500);
+      },
+    ],
+  ])("doesn't send a request it can't write to %s", async (_name, block) => {
     const gate = gateWith();
-    // A directory where the state file belongs: the record can't be written.
-    mkdirSync(path.join(paths.state, "in-the-way"), { recursive: true });
+    block();
 
     await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow(GateRefusal);
     expect(sent).toEqual([]);

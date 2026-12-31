@@ -16,6 +16,8 @@ export type StorePaths = {
   index: string;
   /** Sync's working state: its requests of the last 24 hours, attempt counts, the last outcome. */
   state: string;
+  /** Every logged-in request of the last days, by any bird command, one file per UTC day. */
+  requests: string;
   /** Present while every logged-in request is refused. Any bird process may write it. */
   halt: string;
   /** Held by the one sync run that may write. */
@@ -30,6 +32,7 @@ export function storePaths(root: string): StorePaths {
     account: path.join(root, "account.json"),
     index: path.join(root, "index.sqlite"),
     state: path.join(root, "sync-state.json"),
+    requests: path.join(root, "requests"),
     halt: path.join(root, "halt.json"),
     lock: path.join(root, "sync.lock"),
   };

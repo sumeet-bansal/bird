@@ -1,6 +1,6 @@
 import { ACCOUNT_CHECK_URL } from "../account-check.js";
 import { describeHalt, readHalt } from "../halt.js";
-import { haltOnEvidence, type RequestGate, type Send } from "../request-gate.js";
+import { haltOnEvidence, QUERY_ID_SCRAPE, type RequestGate, type Send } from "../request-gate.js";
 import {
   archiveEntryOf,
   findArchiveEntry,
@@ -11,6 +11,7 @@ import {
   writeArchiveEntry,
 } from "../response-archive.js";
 import { storePaths } from "../store/location.js";
+import { recordRequest } from "../store/request-record.js";
 import { pickCaptureHeaders } from "../twitter-client-page-request.js";
 import { accountRequests } from "./account-requests.js";
 import { afterError, afterResponse, isStopped, newPace, nextSendAt, type Pace } from "./pacing.js";
@@ -195,7 +196,7 @@ export class SyncGate implements RequestGate {
   private accountTotal(): number {
     const { root, state, now } = this.deps;
     try {
-      return accountRequests(storePaths(root).archive, state.current.requests, now()).total;
+      return accountRequests(storePaths(root), state.current.requests, now()).total;
     } catch (error) {
       return this.latch(
         StopReason.Failed,
@@ -240,7 +241,10 @@ export class SyncGate implements RequestGate {
     await this.waitUntil(Math.max(spaced, notBefore));
   }
 
-  /** Counts a request against the cap by recording it; one that can't be recorded isn't sent. */
+  /**
+   * Counts a request against the cap in sync's state, and against the account's limit in the
+   * request record, at the same time. One that can't be recorded in both isn't sent.
+   */
   private record(id: string, operation: string): void {
     const at = this.deps.now();
     try {
@@ -250,6 +254,7 @@ export class SyncGate implements RequestGate {
         operation,
         purpose: this.purpose,
       });
+      recordRequest(storePaths(this.deps.root).requests, operation, at);
     } catch (error) {
       this.latch(StopReason.Failed, `the request could not be recorded: ${String(error)}`);
     }
@@ -374,6 +379,6 @@ export class SyncGate implements RequestGate {
     this.admitAny(undefined);
     await this.waitForTurn(0);
     this.admitAny(undefined);
-    this.record(newArchiveId(), "QueryIds");
+    this.record(newArchiveId(), QUERY_ID_SCRAPE);
   }
 }

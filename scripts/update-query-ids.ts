@@ -13,9 +13,9 @@ import { z } from "zod";
 import { loadConfig } from "../src/cli/config.js";
 import { resolveCredentials } from "../src/lib/cookies.js";
 import { validate } from "../src/lib/decode.js";
-import { refuseIfHalted } from "../src/lib/halt.js";
+import { accountGate } from "../src/lib/request-gate.js";
 import { discoverQueryIds } from "../src/lib/runtime-query-ids.js";
-import { resolveStoreDir } from "../src/lib/store/location.js";
+import { resolveStoreDir, useStoreDir } from "../src/lib/store/location.js";
 import {
   type OperationName,
   TARGET_QUERY_ID_OPERATIONS,
@@ -56,16 +56,18 @@ async function readExistingIds(): Promise<QueryIds> {
 }
 
 async function main(): Promise<void> {
-  // Discovery sends the account's cookies, so it obeys the halt like any logged-in command.
   const home = homedir();
   const config = loadConfig(home);
-  refuseIfHalted(resolveStoreDir({ configured: config.storeDir, home }));
+  useStoreDir(resolveStoreDir({ configured: config.storeDir, home }));
   const { cookies, warnings } = await resolveCredentials({});
   for (const warning of warnings) {
     console.warn(`[warn] ${warning}`);
   }
   if (!cookies.cookieHeader) {
     console.warn("[warn] No credentials; trying the logged-out pages only.");
+  } else {
+    // Discovery sends the account's cookies: it obeys the halt and counts like any request.
+    await accountGate.admitQueryIdScrape();
   }
 
   const existing = await readExistingIds();

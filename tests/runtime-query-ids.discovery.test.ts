@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -208,6 +209,10 @@ describe("refreshIfStale", () => {
     delete process.env["BIRD_QUERY_IDS_AUTO_REFRESH"];
   });
   afterEach(restoreAutoRefresh);
+  const admit = vi.fn(async () => undefined);
+  beforeEach(() => {
+    admit.mockClear();
+  });
 
   it("leaves a fresh cache alone", async () => {
     const cachePath = await tempCache({
@@ -219,6 +224,7 @@ describe("refreshIfStale", () => {
     await createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(fetchMock) }).refreshIfStale(
       ["TweetDetail"],
       "c=1",
+      admit,
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -227,7 +233,7 @@ describe("refreshIfStale", () => {
     const cachePath = await tempCache(stale({ TweetDetail: "td-old" }));
     const store = createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(homeFetch()) });
 
-    await store.refreshIfStale(["TweetDetail"], "c=1");
+    await store.refreshIfStale(["TweetDetail"], "c=1", admit);
 
     expect(await store.getQueryId("TweetDetail")).toBe("td-new");
     const state = JSON.parse(
@@ -246,21 +252,22 @@ describe("refreshIfStale", () => {
       now: () => clock.now,
     });
 
-    await first.refreshIfStale(["TweetDetail"], "c=1");
+    await first.refreshIfStale(["TweetDetail"], "c=1", admit);
     const state = JSON.parse(
       await readFile(cachePath.replace(/\.json$/, ".refresh-state.json"), "utf8"),
     );
     expect(state).toEqual({ failures: 1, nextAttemptAt: clock.now + 60 * 60 * 1000 });
 
-    // Another process inside the backoff window doesn't try.
+    // Another process inside the backoff window doesn't try, so it counts no request.
     const calls = failing.mock.calls.length;
     const second = createRuntimeQueryIdStore({
       cachePath,
       fetchImpl: asFetch(failing),
       now: () => clock.now + 1000,
     });
-    await second.refreshIfStale(["TweetDetail"], "c=1");
+    await second.refreshIfStale(["TweetDetail"], "c=1", admit);
     expect(failing.mock.calls.length).toBe(calls);
+    expect(admit).toHaveBeenCalledTimes(1);
 
     // After it, the next failure backs off six hours.
     clock.now += 2 * 60 * 60 * 1000;
@@ -269,12 +276,21 @@ describe("refreshIfStale", () => {
       fetchImpl: asFetch(failing),
       now: () => clock.now,
     });
-    await third.refreshIfStale(["TweetDetail"], "c=1");
+    await third.refreshIfStale(["TweetDetail"], "c=1", admit);
     const next = JSON.parse(
       await readFile(cachePath.replace(/\.json$/, ".refresh-state.json"), "utf8"),
     );
     expect(next).toEqual({ failures: 2, nextAttemptAt: clock.now + 6 * 60 * 60 * 1000 });
     expect(await third.getQueryId("TweetDetail")).toBe("td-old");
+  });
+
+  it("neither runs nor backs off when it isn't admitted", async () => {
+    const cachePath = await tempCache(stale({ TweetDetail: "td-old" }));
+    const fetchMock = homeFetch();
+    const store = createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(fetchMock) });
+    await store.refreshIfStale(["TweetDetail"], "c=1", () => Promise.reject(new Error("halted")));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(existsSync(cachePath.replace(/\.json$/, ".refresh-state.json"))).toBe(false);
   });
 
   it("skips while another process holds a live lock", async () => {
@@ -284,6 +300,7 @@ describe("refreshIfStale", () => {
     await createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(fetchMock) }).refreshIfStale(
       ["TweetDetail"],
       "c=1",
+      admit,
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -295,6 +312,7 @@ describe("refreshIfStale", () => {
     await createRuntimeQueryIdStore({ cachePath, fetchImpl: asFetch(fetchMock) }).refreshIfStale(
       ["TweetDetail"],
       "c=1",
+      admit,
     );
     expect(fetchMock).not.toHaveBeenCalled();
   });
