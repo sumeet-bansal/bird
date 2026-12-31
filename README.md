@@ -122,7 +122,7 @@ Every form but `--status` prints one JSON line to stdout whose `outcome` sets th
 | `outcome` | Exit | Means |
 | --- | --- | --- |
 | `complete` | `0` | The run did what was due within its limits. A walk of all Likes may still be open, to go on tomorrow, and a follow-list read or a context fetch that failed is tried again. |
-| `error` | `1` | The run stopped on something it can't continue past (no clear answer to the account check, a response that couldn't be archived, a stop signal, invalid usage), or it couldn't read the head of Bookmarks or Likes whole, whether or not its cap was then spent. |
+| `error` | `1` | The run stopped on something it can't continue past (no clear answer to the account check, a response that couldn't be archived, a stop signal, invalid usage, `BIRD_ARCHIVE_DIR` set), or it couldn't read the head of Bookmarks or Likes whole, whether or not its cap was then spent. |
 | `budget` | `3` | Sync's cap is spent, or the whole account reached its limit; `detail` says which. The next run continues; a scheduler counts this as success. |
 | `busy` | `4` | Another sync run holds the store. |
 | `halted` | `5` | The halt is in force, or this run set it. |
@@ -157,6 +157,8 @@ Everything bird keeps lives under one directory, `~/.local/share/bird` unless `s
 | `sync-state.json` | Sync's working state: its requests of the last 24 hours, embed requests per hour, the walks still being read, fetches waiting for another try, the last run's outcome. | Working state |
 | `halt.json` | Present while the halt is in force (Limits). | Working state |
 | `sync.lock` | Names the sync run that may write. | Working state |
+
+`BIRD_ARCHIVE_DIR` sends one command's responses to another folder, laid out as `archive/` is, for a program that keeps its own. Everything else stays in the store: such a command still obeys and sets the halt, and still counts in the request record. Responses kept elsewhere never reach the index, and `sync` writes nothing while the variable is set (Credentials and config).
 
 A failed archive save warns on stderr without failing the command, except inside `sync`, where a response that can't be archived stops the run: the ledger refers to pages by their archive records.
 
@@ -217,7 +219,9 @@ Settings come from CLI flags, then environment variables (`BIRD_TIMEOUT_MS`, `BI
 }
 ```
 
-A config file that exists but can't be read or parsed is an error, and so is a `storeDir`, `sync.dailyRequests` or `sync.accountDailyRequests` of the wrong type or with an unusable value: every command that uses the store or the session exits `1` before it sends anything. `storeDir` is where the store lives (The store, above); every bird invocation from any shell or job writes its responses there. `sync` sets its two request limits and the days between walks of a whole list.
+A config file that exists but can't be read or parsed is an error, and so is a `storeDir`, `sync.dailyRequests` or `sync.accountDailyRequests` of the wrong type or with an unusable value: every command that uses the store or the session exits `1` before it sends anything. `storeDir` is where the store lives (The store, above); every bird invocation from any shell or job writes its responses there, unless `BIRD_ARCHIVE_DIR` names another folder for them. `sync` sets its two request limits and the days between walks of a whole list.
+
+The `BIRD_ARCHIVE_DIR` environment variable moves the response archive and nothing else (The store, above). It takes an absolute path, or one from `~/`, to a directory that exists or is still to be made; any other value, an empty one included, is an error like an unusable `storeDir`. With it set, every form of `sync` that writes the store (`sync`, `sync <tweet>`, `--rebuild`, `--resume`) exits `1` before it does anything.
 
 ## Query IDs and feature flags
 

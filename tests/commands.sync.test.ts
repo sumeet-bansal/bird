@@ -1,9 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { readdirSync, rmSync } from "node:fs";
+import path from "node:path";
 import { createProgram, KNOWN_COMMANDS } from "../src/cli/program.js";
 import { createCliContext } from "../src/cli/shared.js";
 import { parseSyncForm, SyncForm } from "../src/commands/sync.js";
+import { useStoreDir } from "../src/lib/store/location.js";
 import { exitCodeOf, SyncOutcome } from "../src/lib/sync/outcome.js";
-import { tid } from "./sync-fixtures.js";
+import { tempStore, tid } from "./sync-fixtures.js";
 
 describe("bird sync's forms", () => {
   it.each([
@@ -50,6 +53,54 @@ describe("bird sync's forms", () => {
     }
     expect(help.replaceAll(/\s+/g, " ")).toContain("an agent must never run it");
     expect(help).toContain("complete 0, error 1, budget 3, busy 4, halted 5, dry_run 6");
+  });
+});
+
+describe("bird sync with BIRD_ARCHIVE_DIR set", () => {
+  let root: string;
+
+  /** Runs the command and returns what it printed and exited with. */
+  const run = async (argv: string[]): Promise<{ printed: string; credentials: number }> => {
+    const credentials = mock(async () => {
+      throw new Error("credentials were asked for");
+    });
+    const env = { HOME: path.join(root, "home"), BIRD_ARCHIVE_DIR: path.join(root, "elsewhere") };
+    const program = createProgram(createCliContext([], env, credentials));
+    const log = spyOn(console, "log").mockImplementation(() => undefined);
+    spyOn(console, "error").mockImplementation(() => undefined);
+    spyOn(process, "exit").mockImplementation((code) => {
+      throw new Error(`exit ${code}`);
+    });
+    const exit = argv.includes("--status") ? "exit 0" : "exit 1";
+    await expect(program.parseAsync(["node", "bird", "sync", ...argv])).rejects.toThrow(exit);
+    return { printed: String(log.mock.calls[0]?.[0]), credentials: credentials.mock.calls.length };
+  };
+
+  beforeEach(() => {
+    root = tempStore();
+    useStoreDir(path.join(root, "store"));
+  });
+
+  afterEach(() => {
+    mock.restore();
+    useStoreDir(null);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([[[]], [[tid(1)]], [["--rebuild"]], [["--resume"]]])(
+    "refuses to write the store: %p",
+    async (argv) => {
+      const { printed, credentials } = await run(argv);
+      expect(JSON.parse(printed)).toMatchObject({ outcome: SyncOutcome.Error });
+      expect(printed).toContain("BIRD_ARCHIVE_DIR");
+      expect(credentials).toBe(0);
+      expect(readdirSync(root)).toEqual([]);
+    },
+  );
+
+  it("still prints the store's status", async () => {
+    const { printed } = await run(["--status"]);
+    expect(JSON.parse(printed)).toMatchObject({ store: path.join(root, "store") });
   });
 });
 

@@ -1,5 +1,5 @@
 import { readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import JSON5 from "json5";
 import { z } from "zod";
 import { CookieSource } from "../lib/cookies.js";
@@ -163,19 +163,29 @@ function readConfigFile(path: string): Record<string, unknown> {
   }
 }
 
-/** Throws when the store `storeDir` names is there but isn't a directory, or can't be reached. */
-function requireUsableStore(configured: string, home: string): void {
-  const root = resolveStoreDir({ configured, home });
-  const isDirectory = ((): boolean => {
-    try {
-      return statSync(root, { throwIfNoEntry: false })?.isDirectory() ?? true;
-    } catch {
-      return false;
-    }
-  })();
-  if (!isDirectory) {
-    throw new Error("Invalid config: storeDir must be a directory bird can use.");
+/** Whether `dir` is a directory or still to be made; not a file, nor somewhere out of reach. */
+function isUsableDirectory(dir: string): boolean {
+  try {
+    return statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? true;
+  } catch {
+    return false;
   }
+}
+
+/**
+ * The folder `BIRD_ARCHIVE_DIR` sends this process's responses to, undefined when it isn't set.
+ * Throws when it isn't an absolute path (or one from `~/`) to a directory bird can use: a relative
+ * one would name another folder in each place a command is started from.
+ */
+export function resolveArchiveDir(value: string | undefined, home: string): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const dir = value.startsWith("~/") ? join(home, value.slice(2)) : value;
+  if (!isAbsolute(dir) || !isUsableDirectory(dir)) {
+    throw new Error("BIRD_ARCHIVE_DIR must be an absolute path to a directory bird can use.");
+  }
+  return dir;
 }
 
 /**
@@ -190,8 +200,11 @@ export function loadConfig(home: string): BirdConfig {
     ...readConfigFile(globalPath),
     ...readConfigFile(localPath),
   });
-  if (config.storeDir !== undefined) {
-    requireUsableStore(config.storeDir, home);
+  if (
+    config.storeDir !== undefined &&
+    !isUsableDirectory(resolveStoreDir({ configured: config.storeDir, home }))
+  ) {
+    throw new Error("Invalid config: storeDir must be a directory bird can use.");
   }
   return config;
 }

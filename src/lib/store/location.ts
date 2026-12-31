@@ -6,7 +6,7 @@ import path from "node:path";
  */
 export type StorePaths = {
   root: string;
-  /** Every response bird receives, one gzip file each. */
+  /** Every response bird receives and isn't told to keep elsewhere, one gzip file each. */
   archive: string;
   /** Likes and bookmarks as entries with their history, and the walk records. */
   collections: string;
@@ -52,13 +52,24 @@ export function resolveStoreDir(input: { configured: string | undefined; home: s
 }
 
 let current: string | null = null;
+let movedArchive: string | undefined;
 
 /**
- * Sets this process's store. The CLI does it once at startup from the config file; a test
- * process has no store until a test sets one, so a test run never reads or writes a real store.
+ * Sets this process's store, and the folder its responses go to when that isn't the store's own.
+ * The CLI does it once at startup from the config file and `BIRD_ARCHIVE_DIR`; a test process has
+ * no store until a test sets one, so a test run never reads or writes a real store.
  */
-export function useStoreDir(dir: string | null): void {
+export function useStoreDir(dir: string | null, archive?: string): void {
   current = dir;
+  movedArchive = archive;
+}
+
+/**
+ * Where a command other than sync archives its responses: the archive of the store at `root`,
+ * unless this process sends them elsewhere. Nothing else of the store ever moves.
+ */
+export function archiveDirFor(root: string): string {
+  return movedArchive ?? storePaths(root).archive;
 }
 
 /** The store root, or null when this process has no store. */

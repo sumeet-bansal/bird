@@ -12,7 +12,7 @@
 
 ### Changed
 - A config file that exists but can't be read or parsed, or whose `storeDir`, `sync.dailyRequests` or `sync.accountDailyRequests` can't be used, is an error for every command that uses the store or the session.
-- The response archive's location comes from `storeDir` in the config file. The `BIRD_ARCHIVE_DIR` environment variable is gone.
+- The response archive lives in the store that `storeDir` in the config file names. `BIRD_ARCHIVE_DIR` moves the archive alone, takes an absolute path or one from `~/`, and has no `off`; any other value is an error. `bird sync` refuses to write the store while it is set.
 
 ## 0.10.1 — 2026-10-31
 

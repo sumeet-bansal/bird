@@ -18,6 +18,7 @@ import type { TweetData } from "../lib/twitter-client.js";
 import {
   type BirdConfig,
   loadConfig,
+  resolveArchiveDir,
   resolveCookieSourceOrder,
   resolveQuoteDepth,
   resolveTimeoutMs,
@@ -42,7 +43,12 @@ export type CliContext = {
   p: (kind: StatusKind) => string;
   l: (kind: LabelKind) => string;
   config: BirdConfig;
-  /** Why the config couldn't be read. Only a command that needs neither store nor session runs. */
+  /** Where `BIRD_ARCHIVE_DIR` sends this process's responses, when it is set. */
+  archiveDir: string | undefined;
+  /**
+   * Why the config or `BIRD_ARCHIVE_DIR` can't be used. Only a command that needs neither store nor
+   * session runs.
+   */
   configError: string | undefined;
   applyOutputFromCommand: (command: Command) => void;
   resolveTimeoutFromOptions: (options: { timeout?: string | number }) => number | undefined;
@@ -152,19 +158,26 @@ export function createCliContext(
   };
 
   const home = env["HOME"] || homedir();
-  const { config, configError } = ((): Pick<CliContext, "config" | "configError"> => {
+  const { config, archiveDir, configError } = ((): Pick<
+    CliContext,
+    "config" | "archiveDir" | "configError"
+  > => {
     try {
-      return { config: loadConfig(home), configError: undefined };
+      return {
+        config: loadConfig(home),
+        archiveDir: resolveArchiveDir(env["BIRD_ARCHIVE_DIR"], home),
+        configError: undefined,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(colors.muted(`${p(StatusKind.Warn)}${message}`));
-      return { config: {}, configError: message };
+      return { config: {}, archiveDir: undefined, configError: message };
     }
   })();
   // A test process has no store unless a test sets one, so it never touches a real one. Nor has a
   // process whose config can't be read, since the file may name another store than the default.
   if (process.env.NODE_ENV !== "test" && configError === undefined) {
-    useStoreDir(resolveStoreDir({ configured: config.storeDir, home }));
+    useStoreDir(resolveStoreDir({ configured: config.storeDir, home }), archiveDir);
   }
 
   function applyOutputFromCommand(command: Command): void {
@@ -319,6 +332,7 @@ export function createCliContext(
     p,
     l,
     config,
+    archiveDir,
     configError,
     applyOutputFromCommand,
     resolveTimeoutFromOptions,

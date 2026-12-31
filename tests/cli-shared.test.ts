@@ -172,6 +172,33 @@ describe("cli shared config files", () => {
     expect(configError()).toStartWith("Invalid config: storeDir must be");
   });
 
+  it("refuses a BIRD_ARCHIVE_DIR it can't use, before credentials", async () => {
+    writeFileSync(join(tempHome, "a-file"), "");
+    const exit = spyOn(process, "exit").mockImplementation((code) => {
+      throw new Error(`exit ${code}`);
+    });
+    try {
+      for (const value of ["", " ", "off", "archive", "./archive", join(tempHome, "a-file")]) {
+        const env = { HOME: tempHome, BIRD_ARCHIVE_DIR: value };
+        const ctx = createCliContext([], env, resolveCredentialsMock);
+        expect(ctx.configError, value).toStartWith("BIRD_ARCHIVE_DIR must be an absolute path");
+        const run = createProgram(ctx).parseAsync(["node", "bird", "read", "1000000000000000001"]);
+        await expect(run).rejects.toThrow("exit 1");
+      }
+      expect(resolveCredentialsMock).not.toHaveBeenCalled();
+    } finally {
+      exit.mockRestore();
+    }
+    for (const [value, dir] of [
+      [join(tempHome, "to-be-made"), join(tempHome, "to-be-made")],
+      ["~/archive", join(tempHome, "archive")],
+    ]) {
+      const ctx = createCliContext([], { HOME: tempHome, BIRD_ARCHIVE_DIR: value });
+      expect(ctx.configError).toBeUndefined();
+      expect(ctx.archiveDir).toBe(dir);
+    }
+  });
+
   it("judges the two fields once the files merge, so a usable local value repairs a bad one", () => {
     writeGlobalConfig("{ storeDir: 5, sync: { dailyRequests: 0 } }");
     writeFileSync(

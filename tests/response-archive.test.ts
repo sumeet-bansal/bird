@@ -137,6 +137,42 @@ describe("response archive", () => {
     expect(readEntry(file).body).toContain("promoted-tweet-2-abc");
   });
 
+  it("moves to BIRD_ARCHIVE_DIR alone: the halt and the request record stay in the store", async () => {
+    // The whole command in its own process, over a `fetch` that answers every request with a lock.
+    const [home, moved] = [path.join(dir, "home"), path.join(dir, "moved")];
+    const store = path.join(home, ".local", "share", "bird");
+    const preload = path.join(dir, "locked-twitter.ts");
+    writeFileSync(
+      preload,
+      `globalThis.fetch = async () =>
+        Response.json({ errors: [{ code: 326, message: "invented" }] }, { status: 403 });`,
+    );
+    const cli = path.resolve(import.meta.dir, "../src/cli.ts");
+    const credentials = ["--auth-token", "invented", "--ct0", "invented"];
+    const birdHome = (): number | null =>
+      Bun.spawnSync([process.execPath, "--preload", preload, cli, ...credentials, "home"], {
+        cwd: dir,
+        env: { HOME: home, BIRD_ARCHIVE_DIR: moved, BIRD_QUERY_IDS_AUTO_REFRESH: "0" },
+      }).exitCode;
+
+    expect(birdHome()).toBe(1);
+    const kept = (): string[] =>
+      [store, moved].flatMap((root) =>
+        readdirSync(root, { recursive: true, encoding: "utf8" })
+          .filter((file) => /\.jsonl?(\.gz)?$/.test(file))
+          .toSorted(),
+      );
+    const files = kept();
+    expect(files).toEqual([
+      "halt.json",
+      expect.stringMatching(/^requests\/[\d-]+\.jsonl$/),
+      expect.stringMatching(/^\d{4}\/\d{2}\/\d{2}\/.*-HomeTimeline-[0-9a-f]{8}\.json\.gz$/),
+    ]);
+
+    expect(birdHome()).toBe(5);
+    expect(kept()).toEqual(files);
+  });
+
   it("archives nothing in a process without a store", async () => {
     useStoreDir(null);
     const client = new TwitterClient({ cookies: validCookies });

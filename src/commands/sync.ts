@@ -200,6 +200,20 @@ export async function runSync(
   }
 }
 
+/** Whether a form writes the store, and so holds its lock. */
+function writesStore(form: SyncForm): boolean {
+  switch (form) {
+    case SyncForm.Status:
+    case SyncForm.DryRun:
+      return false;
+    case SyncForm.Run:
+    case SyncForm.Tweet:
+    case SyncForm.Rebuild:
+    case SyncForm.Resume:
+      return true;
+  }
+}
+
 /** The stderr status for an outcome. */
 function outcomeStatus(result: SyncOutcome): StatusKind {
   switch (result) {
@@ -265,6 +279,11 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
       const root = ctx.configError === undefined ? storeDir() : null;
       if (!root) {
         const detail = ctx.configError ?? "This process has no store.";
+        return printAndExit(ctx, outcome({ outcome: SyncOutcome.Error, detail }));
+      }
+      if (ctx.archiveDir !== undefined && writesStore(parsed.form)) {
+        // The ledger and the index name responses by their place in the store's own archive.
+        const detail = "BIRD_ARCHIVE_DIR is set, and sync keeps its responses in the store.";
         return printAndExit(ctx, outcome({ outcome: SyncOutcome.Error, detail }));
       }
       let stopping = false;

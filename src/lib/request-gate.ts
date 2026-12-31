@@ -1,7 +1,7 @@
 import { isAccountCheckFallback } from "./account-check.js";
 import { haltEvidence, HaltReason, refuseIfHalted, setHalt } from "./halt.js";
 import { archiveEntryOf, isArchived, operationOf, writeArchiveEntry } from "./response-archive.js";
-import { storeDir, storePaths } from "./store/location.js";
+import { archiveDirFor, storeDir, storePaths } from "./store/location.js";
 import { recordRequest } from "./store/request-record.js";
 
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
@@ -95,7 +95,7 @@ export const accountGate: RequestGate = {
     haltOnEvidence(root, url, response.status, body, at);
     if (isArchived(url)) {
       try {
-        writeArchiveEntry(storePaths(root).archive, archiveEntryOf(url, init, response, body, at));
+        writeArchiveEntry(archiveDirFor(root), archiveEntryOf(url, init, response, body, at));
       } catch (error) {
         console.error(`bird: response not archived: ${String(error)}`);
       }
