@@ -70,7 +70,8 @@ export function findTweetInInstructions(
 /**
  * The focal tweet in a TweetDetail timeline: the entry whose result carries the tweet's
  * `rest_id`, else its `tweet-<id>` slot, which is how a tombstone (no `rest_id`) arrives. A slot
- * result naming another tweet is dropped. `emptySlot` is true only when the slot holds an explicit
+ * result naming another tweet is dropped. A tweet whose author limits replies comes out of its
+ * wrapper. `emptySlot` is true only when the slot holds an explicit
  * `tweet_results` object with no result, Twitter's answer for a deleted or never-existing tweet.
  */
 export function findFocalTweet(
@@ -78,18 +79,15 @@ export function findFocalTweet(
   tweetId: string,
 ): { emptySlot: boolean; result: GraphqlTweetResult | undefined } {
   const entries = decodedEntriesOf(instructions);
-  const byRestId = entries.find(
-    (entry) => entry.content?.itemContent?.tweet_results?.result?.rest_id === tweetId,
-  );
+  const byRestId = entries
+    .map((entry) => unwrapTweetResult(entry.content?.itemContent?.tweet_results?.result))
+    .find((result) => result?.rest_id === tweetId);
   if (byRestId) {
-    return {
-      emptySlot: false,
-      result: byRestId.content?.itemContent?.tweet_results?.result ?? undefined,
-    };
+    return { emptySlot: false, result: byRestId };
   }
   const slot = entries.find((entry) => entry.entryId === `tweet-${tweetId}`);
   const tweetResults = slot?.content?.itemContent?.tweet_results;
-  const result = tweetResults?.result ?? undefined;
+  const result = unwrapTweetResult(tweetResults?.result);
   return {
     // Only `tweet_results: {}` is the verdict; any other shape without a result is unknown.
     emptySlot:

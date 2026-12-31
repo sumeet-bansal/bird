@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import { mapTweetResult } from "../src/lib/tweet-mapping.js";
 import { ReadFailureKind } from "../src/lib/tweet-read-failure.js";
 import { TwitterClient } from "../src/lib/twitter-client.js";
+import { tweetEntry, tweetResult, wrapped } from "./store-fixtures.js";
 import {
   asFetch,
   asGraphqlResponse,
@@ -23,6 +24,26 @@ describe("TwitterClient getTweet", () => {
   beforeEach(() => {
     mockFetch = vi.fn();
     global.fetch = asFetch(mockFetch);
+  });
+
+  it.each([
+    ["the root tweetResult", (result: unknown) => ({ tweetResult: { result } })],
+    [
+      "its conversation",
+      (result: unknown) => ({
+        threaded_conversation_with_injections_v2: {
+          instructions: [{ type: "TimelineAddEntries", entries: [tweetEntry("12345", result)] }],
+        },
+      }),
+    ],
+  ])("reads a tweet whose author limits replies from %s", async (_name, dataOf) => {
+    const data = dataOf(wrapped(tweetResult({ id: "12345" })));
+    mockFetch.mockResolvedValueOnce(asGraphqlResponse({ ok: true, json: async () => ({ data }) }));
+    const client = new TwitterClient({ cookies: validCookies });
+    expect(await client.getTweet("12345", { includeRaw: true })).toMatchObject({
+      success: true,
+      tweet: { id: "12345", text: "invented text 12345", _raw: { rest_id: "12345" } },
+    });
   });
 
   it("should return tweet data from root tweetResult", async () => {

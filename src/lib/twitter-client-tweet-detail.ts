@@ -27,7 +27,7 @@ import {
   responseMentionsTweet,
   type TweetReadFailure,
 } from "./tweet-read-failure.js";
-import { mapTweetResult } from "./tweet-mapping.js";
+import { mapTweetResult, unwrapTweetResult } from "./tweet-mapping.js";
 import { extractArticleText, firstText } from "./tweet-text.js";
 import type { AbstractConstructor, Mixin, TwitterClientBase } from "./twitter-client-base.js";
 import { TWITTER_API_BASE } from "./twitter-client-constants.js";
@@ -319,7 +319,7 @@ export function withTweetDetails<TBase extends AbstractConstructor<TwitterClient
       );
       // A result carrying the tweet's id wins; one without an id (a tombstone) comes next; a direct
       // result naming another tweet is ignored, as `findFocalTweet` ignores one in a slot.
-      const direct = response.data.tweetResult?.result ?? undefined;
+      const direct = unwrapTweetResult(response.data.tweetResult?.result);
       const tweetResult = [
         direct?.rest_id === tweetId ? direct : undefined,
         focal.result?.rest_id === tweetId ? focal.result : undefined,
