@@ -1,15 +1,7 @@
-import {
-  closeSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeSync,
-} from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { isNotFound } from "./files.js";
+import { appendJsonLine, isNotFound } from "./files.js";
 
 /**
  * The request record: every logged-in request any bird command sent in the last days, one line
@@ -34,23 +26,9 @@ function dayFile(date: Date): string {
   return `${date.toISOString().slice(0, 10)}.jsonl`;
 }
 
-/**
- * Appends one request. Many bird processes append at once, so the line goes out in a single
- * `O_APPEND` write, which the system places whole at the file's end. Throws when it can't be
- * written whole.
- */
+/** Appends one request. Many bird processes append at once. Throws when it can't be written whole. */
 export function recordRequest(dir: string, operation: string, at: Date): void {
-  mkdirSync(dir, { recursive: true });
-  const line = Buffer.from(`${JSON.stringify({ at: at.toISOString(), operation })}\n`);
-  const fd = openSync(path.join(dir, dayFile(at)), "a");
-  try {
-    const written = writeSync(fd, line);
-    if (written !== line.length) {
-      throw new Error(`only ${written} of ${line.length} bytes were written`);
-    }
-  } finally {
-    closeSync(fd);
-  }
+  appendJsonLine(path.join(dir, dayFile(at)), { at: at.toISOString(), operation });
   removeOldDays(dir, at);
 }
 

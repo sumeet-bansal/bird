@@ -18,23 +18,33 @@ const ERRORS_BEFORE_BACKOFF = 5;
 const ERROR_BACKOFF_MS = 15 * MINUTE;
 const BACKOFFS_BEFORE_STOP = 3;
 
-/** Logged-in requests sync sends in any hour, at most. */
-const HOURLY_REQUESTS = 60;
-/** The least time between two requests, whatever they ask: it spreads an hour's evenly over it. */
-const MIN_INTERVAL_MS = (60 * MINUTE) / HOURLY_REQUESTS;
-const JITTER_MS = 10 * SECOND;
+/** The least time between two of a job's requests, whatever they ask, and the most jitter added. */
+export type Spacing = { minMs: number; jitterMs: number };
 
-/**
- * The earliest time a request may follow the one sent at `lastSentAt`. Requests never closer than
- * an hour's share can't exceed the hourly limit in any hour. `jitter` is in [0, 1).
- */
-export function nextSendAt(lastSentAt: number | undefined, jitter: number): number {
-  return lastSentAt === undefined ? 0 : lastSentAt + MIN_INTERVAL_MS + jitter * JITTER_MS;
+/** Logged-in requests `bird sync` sends in any hour, at most. */
+const HOURLY_REQUESTS = 60;
+/** Requests never closer than an hour's share can't exceed the hourly limit in any hour. */
+export const SYNC_SPACING: Spacing = {
+  minMs: (60 * MINUTE) / HOURLY_REQUESTS,
+  jitterMs: 10 * SECOND,
+};
+/** `bird sync timelines` sends a handful of requests a run, a few seconds apart. */
+export const TIMELINES_SPACING: Spacing = { minMs: 3 * SECOND, jitterMs: 3 * SECOND };
+
+/** The earliest time a request may follow the one sent at `lastSentAt`. `jitter` is in [0, 1). */
+export function nextSendAt(
+  lastSentAt: number | undefined,
+  spacing: Spacing,
+  jitter: number,
+): number {
+  return lastSentAt === undefined ? 0 : lastSentAt + spacing.minMs + jitter * spacing.jitterMs;
 }
 
 export type Pace = {
   /** Nothing is sent to the endpoint before this, whatever the spacing allows. */
   notBefore: number;
+  /** The HTTP status of the answer that last asked for a rate-limit pause. */
+  pausedBy?: number;
   errorStreak: number;
   backoffs: number;
 };
@@ -79,13 +89,21 @@ export function afterResponse(
   if (response.status === 429 || remaining <= 0) {
     const retryAt = parseRetryAt(response.headers, now)?.getTime();
     const until = (retryAt ?? now + CONSERVATIVE_RETRY_DELAY_MS) + PAUSE_GRACE_MS;
-    return { ...pace, notBefore: Math.max(pace.notBefore, until) };
+    return {
+      ...pace,
+      notBefore: Math.max(pace.notBefore, until),
+      pausedBy: response.status,
+    };
   }
   const next = response.status >= 400 ? afterError(pace, now) : { ...pace, errorStreak: 0 };
   if (hasQuota && remaining < limit * LOW_REMAINING_FRACTION) {
     const reset = Number(response.headers["x-rate-limit-reset"]) * SECOND;
     const until = Number.isFinite(reset) && reset > now ? reset : now + CONSERVATIVE_RETRY_DELAY_MS;
-    return { ...next, notBefore: Math.max(next.notBefore, until + RESET_GRACE_MS) };
+    return {
+      ...next,
+      notBefore: Math.max(next.notBefore, until + RESET_GRACE_MS),
+      pausedBy: response.status,
+    };
   }
   return next;
 }

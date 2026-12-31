@@ -4,6 +4,7 @@
 
 ### Added
 - `bird sync`: collects the account's likes and bookmarks, with their context, into the local store under a rolling cap of 300 logged-in requests per 24 hours, at most 60 in any hour. It sends nothing while all bird commands together sent 5,500 or more in the last 24 hours. Forms: `<tweet-id-or-url>`, `--status`, `--dry-run`, `--rebuild`, `--resume`. One JSON outcome per run, each with its own exit code.
+- `bird sync timelines`: records what the For You and Following pages show, in `timelines/`, with its own lock and its own cap of 300 requests per 24 hours. `sync.timelines` in the config turns it on: `true` for every 30 minutes, or a number of minutes.
 - The collections ledger in `collections/`, and the rule for when a save counts as removed.
 - The index, `index.sqlite`: tweets, users, context, follows and full-text search, built from the archive and the ledger.
 - The halt: a locked account or a rejected session stops every logged-in command, with exit code `5`, until a person runs `bird sync --resume`.
@@ -11,7 +12,7 @@
 - `storeDir` and `sync` in the config file.
 
 ### Changed
-- A config file that exists but can't be read or parsed, or whose `storeDir`, `sync.dailyRequests` or `sync.accountDailyRequests` can't be used, is an error for every command that uses the store or the session.
+- A config file that exists but can't be read or parsed, or whose `storeDir`, `sync.dailyRequests`, `sync.accountDailyRequests` or `sync.timelines` can't be used, is an error for every command that uses the store or the session.
 - The response archive lives in the store that `storeDir` in the config file names. `BIRD_ARCHIVE_DIR` moves the archive alone, takes an absolute path or one from `~/`, and has no `off`; any other value is an error. `bird sync` refuses to write the store while it is set.
 
 ## 0.10.1 — 2026-10-31

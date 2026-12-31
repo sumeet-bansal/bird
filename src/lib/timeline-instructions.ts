@@ -49,6 +49,11 @@ function decodedEntriesOf(instructions: TimelineInstruction[] | null | undefined
   return (instructions ?? []).flatMap((instruction) => decodeEntries(instruction.entries ?? []));
 }
 
+/** Whether an entry is a paid ad; nothing downstream can tell one from a tweet once parsed. */
+function isPromoted(entry: TimelineEntry): boolean {
+  return entry.entryId?.startsWith("promoted-") ?? false;
+}
+
 export function findTweetInInstructions(
   instructions: TimelineInstruction[] | null | undefined,
   tweetId: string,
@@ -156,6 +161,33 @@ export function tweetSlotsFromInstructions(
   });
 }
 
+const SLOT_TWEET_ID = /(?:^|-)tweet-(\d+)$/;
+
+/** The tweet in a slot, from the slot's own name, which a withheld tweet has too. */
+function tweetIdOfSlot(slot: TimelineTweetSlot): string[] {
+  const id = SLOT_TWEET_ID.exec(slot.entryId ?? "")?.[1] ?? slot.result?.rest_id;
+  return id ? [id] : [];
+}
+
+/**
+ * The tweet each top-level entry of a home page stands for, in order: a tweet's own, and for a
+ * conversation its last one, which is the tweet that put it on the page. Ads and entries that show
+ * no tweet are left out.
+ */
+export function topLevelTweetIds(instructions: TimelineInstruction[] | null | undefined): string[] {
+  return decodedEntriesOf(instructions)
+    .filter((entry) => !isPromoted(entry))
+    .flatMap((entry) => {
+      const items = entry.content?.items;
+      return items
+        ? items.flatMap(slotsOfModuleItem).flatMap(tweetIdOfSlot).slice(-1)
+        : slotOf(
+            entry.entryId,
+            entry.content?.itemContent ?? entry.content?.item?.itemContent,
+          ).flatMap(tweetIdOfSlot);
+    });
+}
+
 export interface ParseTweetsOptions {
   quoteDepth: number;
   includeRaw?: boolean;
@@ -206,8 +238,7 @@ export function parseTweetsFromInstructions(
   const { quoteDepth, includeRaw = false, includeBookmarkedAt = false } = options;
 
   const tweets = decodedEntriesOf(instructions)
-    // Paid ads; nothing downstream can tell them from organic tweets once parsed.
-    .filter((entry) => !entry.entryId?.startsWith("promoted-"))
+    .filter((entry) => !isPromoted(entry))
     .flatMap((entry) => {
       const bookmarkedAt = includeBookmarkedAt
         ? decodeBookmarkSortIndex(entry.sortIndex)

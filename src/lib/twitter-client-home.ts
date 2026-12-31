@@ -1,4 +1,5 @@
 import { decodeResponse } from "./decode.js";
+import { homeOperation, HomePage } from "./home-page.js";
 import { appendUnique } from "./paginate-cursor.js";
 import type { QueryIdAttemptResult } from "./query-id-sequence.js";
 import {
@@ -17,6 +18,14 @@ import { TWITTER_API_BASE } from "./twitter-client-constants.js";
 import { buildHomeTimelineFeatures } from "./twitter-client-features.js";
 import type { SearchResult, TweetData } from "./twitter-client-types.js";
 
+/** A known good query ID for each page, tried after the current one. */
+const FALLBACK_QUERY_IDS: Record<HomePage, string> = {
+  [HomePage.ForYou]: "edseUwk9sP5Phz__9TIRnA",
+  [HomePage.Following]: "iOEZpOdfekFsxSlPQCQtPg",
+};
+/** The tweets asked for in one request, at most. */
+const PAGE_SIZE = 20;
+
 const QUERY_UNSPECIFIED_REGEX = /query:\s*unspecified/i;
 
 function isQueryIdMismatch(errors: ReadonlyArray<{ message?: string | null }>): boolean {
@@ -29,21 +38,21 @@ interface HomeTimelineFetchOptions {
   includeRaw?: boolean;
 }
 
+type HomePageTweets = { tweets: TweetData[]; cursor: string | undefined };
+type HomePageResult = ({ success: true } & HomePageTweets) | { success: false; error: string };
+
 export interface TwitterClientHomeMethods {
   getHomeTimeline(count?: number, options?: HomeTimelineFetchOptions): Promise<SearchResult>;
   getHomeLatestTimeline(count?: number, options?: HomeTimelineFetchOptions): Promise<SearchResult>;
+  getHomePage(page: HomePage, cursor?: string): Promise<HomePageResult>;
 }
 
 export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
   Base: TBase,
 ): Mixin<TBase, TwitterClientHomeMethods> {
   abstract class TwitterClientHome extends Base {
-    private async getHomeTimelineQueryIds(): Promise<string[]> {
-      return this.getQueryIdCandidates("HomeTimeline", ["edseUwk9sP5Phz__9TIRnA"]);
-    }
-
-    private async getHomeLatestTimelineQueryIds(): Promise<string[]> {
-      return this.getQueryIdCandidates("HomeLatestTimeline", ["iOEZpOdfekFsxSlPQCQtPg"]);
+    private async getHomeQueryIds(page: HomePage): Promise<string[]> {
+      return this.getQueryIdCandidates(homeOperation(page), [FALLBACK_QUERY_IDS[page]]);
     }
 
     /**
@@ -53,7 +62,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
       count = 20,
       options: HomeTimelineFetchOptions = {},
     ): Promise<SearchResult> {
-      return this.fetchHomeTimeline("HomeTimeline", count, options);
+      return this.fetchHomeTimeline(HomePage.ForYou, count, options);
     }
 
     /**
@@ -63,33 +72,31 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
       count = 20,
       options: HomeTimelineFetchOptions = {},
     ): Promise<SearchResult> {
-      return this.fetchHomeTimeline("HomeLatestTimeline", count, options);
+      return this.fetchHomeTimeline(HomePage.Following, count, options);
     }
 
-    private async fetchHomeTimeline(
-      operation: "HomeTimeline" | "HomeLatestTimeline",
-      count: number,
-      options: HomeTimelineFetchOptions,
-    ): Promise<SearchResult> {
-      const { includeRaw = false } = options;
-      const features = buildHomeTimelineFeatures();
-      const pageSize = 20;
-      let tweets: TweetData[] = [];
-      let cursor: string | undefined;
+    /** Requests one whole page of `page`, from its top or from `cursor`. */
+    async getHomePage(page: HomePage, cursor?: string): Promise<HomePageResult> {
+      return this.fetchHomePage(page, { count: PAGE_SIZE, cursor, includeRaw: false });
+    }
 
-      const fetchPage = async (pageCount: number, pageCursor?: string) => {
-        const queryIds =
-          operation === "HomeTimeline"
-            ? await this.getHomeTimelineQueryIds()
-            : await this.getHomeLatestTimelineQueryIds();
+    private async fetchHomePage(
+      page: HomePage,
+      request: { count: number; cursor: string | undefined; includeRaw: boolean },
+    ): Promise<HomePageResult> {
+      const operation = homeOperation(page);
+      const features = buildHomeTimelineFeatures();
+
+      const attempt = async () => {
+        const queryIds = await this.getHomeQueryIds(page);
 
         const variables = {
-          count: pageCount,
+          count: request.count,
           includePromotedContent: true,
           latestControlAvailable: true,
           requestContext: "launch",
           withCommunity: true,
-          ...(pageCursor ? { cursor: pageCursor } : {}),
+          ...(request.cursor ? { cursor: request.cursor } : {}),
         };
 
         const params = new URLSearchParams({
@@ -97,9 +104,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
           features: JSON.stringify(features),
         });
 
-        const sequence = await tryQueryIdCandidates<
-          QueryIdAttemptResult<{ tweets: TweetData[]; cursor: string | undefined }>
-        >({
+        const sequence = await tryQueryIdCandidates<QueryIdAttemptResult<HomePageTweets>>({
           queryIds,
           send: (queryId) =>
             this.fetchWithTimeout(
@@ -130,7 +135,7 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
             const instructions = data.data?.home?.home_timeline_urt?.instructions ?? undefined;
             const pageTweets = parseTweetsFromInstructions(instructions, {
               quoteDepth: this.quoteDepth,
-              includeRaw,
+              includeRaw: request.includeRaw,
             });
             const nextCursor = extractCursorFromInstructions(instructions);
 
@@ -145,24 +150,42 @@ export function withHome<TBase extends AbstractConstructor<TwitterClientBase>>(
         return settleQueryIdAttempt(sequence, "Unknown error fetching home timeline");
       };
 
+      const { result } = await this.withRefreshedQueryIdsOn404(attempt, failedWith404);
+      return result;
+    }
+
+    private async fetchHomeTimeline(
+      page: HomePage,
+      count: number,
+      options: HomeTimelineFetchOptions,
+    ): Promise<SearchResult> {
+      const { includeRaw = false } = options;
+      let tweets: TweetData[] = [];
+      let cursor: string | undefined;
+
       while (tweets.length < count) {
-        const pageCount = Math.min(pageSize, count - tweets.length);
-        const { result: page } = await this.withRefreshedQueryIdsOn404(
-          () => fetchPage(pageCount, cursor),
-          failedWith404,
-        );
-        if (!page.success) {
-          return { success: false, error: page.error };
+        const result = await this.fetchHomePage(page, {
+          count: Math.min(PAGE_SIZE, count - tweets.length),
+          cursor,
+          includeRaw,
+        });
+        if (!result.success) {
+          return { success: false, error: result.error };
         }
 
-        const merged = appendUnique(tweets, page.tweets, (tweet) => tweet.id, count);
+        const merged = appendUnique(tweets, result.tweets, (tweet) => tweet.id, count);
         const added = merged.length - tweets.length;
         tweets = merged;
 
-        if (!page.cursor || page.cursor === cursor || page.tweets.length === 0 || added === 0) {
+        if (
+          !result.cursor ||
+          result.cursor === cursor ||
+          result.tweets.length === 0 ||
+          added === 0
+        ) {
           break;
         }
-        cursor = page.cursor;
+        cursor = result.cursor;
       }
 
       return { success: true, tweets };

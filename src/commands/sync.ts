@@ -1,6 +1,8 @@
 import { once } from "node:events";
 import type { Command } from "commander";
+import { timelinesMinutes } from "../cli/config.js";
 import type { CliContext } from "../cli/shared.js";
+import { extractTweetId } from "../lib/extract-tweet-id.js";
 import { describeHalt, readHalt } from "../lib/halt.js";
 import { StatusKind } from "../lib/output.js";
 import { sleep } from "../lib/sleep.js";
@@ -18,9 +20,15 @@ import {
   type SyncReader,
   SyncRun,
   type SyncSettings,
+  TIMELINES_DAILY_REQUESTS,
 } from "../lib/sync/run.js";
 import { SyncStateStore } from "../lib/sync/state.js";
-import { SyncGate } from "../lib/sync/sync-gate.js";
+import { SYNC_RULES, SyncGate, TIMELINES_RULES } from "../lib/sync/sync-gate.js";
+import {
+  type TimelinesReader,
+  type TimelinesReport,
+  TimelinesRun,
+} from "../lib/sync/timelines-run.js";
 import { TwitterClient } from "../lib/twitter-client.js";
 
 /** The forms of `bird sync`. */
@@ -33,15 +41,20 @@ export enum SyncForm {
   DryRun = "dry-run",
   Rebuild = "rebuild",
   Resume = "resume",
+  /** One read of each home page. */
+  Timelines = "timelines",
 }
+
+/** The word that asks for the home pages, where a tweet would stand. */
+const TIMELINES_WORD = "timelines";
 
 type SyncFlags = { status?: boolean; dryRun?: boolean; rebuild?: boolean; resume?: boolean };
 
 const TWEET_ID = /^\d{1,20}$/;
 
-/** Which form an invocation is. The flags exclude each other and a tweet argument. */
+/** Which form an invocation is. The flags exclude each other and an argument. */
 export function parseSyncForm(
-  tweetId: string | undefined,
+  argument: string | undefined,
   flags: SyncFlags,
 ): { ok: true; form: SyncForm; tweetId?: string } | { ok: false; error: string } {
   const chosen = [
@@ -51,21 +64,26 @@ export function parseSyncForm(
     flags.resume ? SyncForm.Resume : undefined,
   ].flatMap((form) => form ?? []);
   const [form] = chosen;
-  if (chosen.length > 1 || (form !== undefined && tweetId !== undefined)) {
+  if (chosen.length > 1 || (form !== undefined && argument !== undefined)) {
     return {
       ok: false,
-      error: "Give one of --status, --dry-run, --rebuild, --resume or a tweet, not several.",
+      error:
+        "Give one of --status, --dry-run, --rebuild, --resume, timelines or a tweet, not several.",
     };
   }
   if (form !== undefined) {
     return { ok: true, form };
   }
-  if (tweetId === undefined) {
+  if (argument === undefined) {
     return { ok: true, form: SyncForm.Run };
   }
+  if (argument === TIMELINES_WORD) {
+    return { ok: true, form: SyncForm.Timelines };
+  }
+  const tweetId = extractTweetId(argument);
   return TWEET_ID.test(tweetId)
     ? { ok: true, form: SyncForm.Tweet, tweetId }
-    : { ok: false, error: "Expected a tweet URL or id." };
+    : { ok: false, error: "Expected a tweet URL or id, or `timelines`." };
 }
 
 /** What the command reaches the outside world through; tests substitute each. */
@@ -80,7 +98,7 @@ export type SyncEnvironment = {
   /** The same index read through a private copy, for a form that doesn't. */
   withIndexCopy: typeof withIndexCopy;
   /** The reader for the signed-in account, sending through `gate`; undefined without credentials. */
-  reader: (gate: SyncGate) => Promise<SyncReader | undefined>;
+  reader: (gate: SyncGate) => Promise<(SyncReader & TimelinesReader) | undefined>;
 };
 
 /** The one JSON line a form other than `--status` prints. */
@@ -88,7 +106,8 @@ export type SyncReport = { outcome: SyncOutcome; detail?: string } & Partial<
   Pick<RunReport, "added" | "removed" | "requests" | "walks" | "problemResponses">
 > &
   Partial<Pick<IndexBuildResult, "responsesRead" | "bareUsers" | "tweets" | "users" | "saves">> &
-  Partial<DryRunPlan>;
+  Partial<DryRunPlan> &
+  Partial<Pick<TimelinesReport, "pages" | "sent">>;
 
 /** What an invocation prints, and its exit code: the store's status, or a report with an outcome. */
 export type SyncResult =
@@ -127,6 +146,7 @@ async function writeStore(
     }
     const gate = new SyncGate({
       root: paths.root,
+      rules: SYNC_RULES,
       state,
       lock,
       cap: settings.dailyRequests,
@@ -169,6 +189,50 @@ async function writeStore(
   }
 }
 
+/**
+ * `bird sync timelines`. It has its own lock, state and cap, so it runs beside `bird sync`, which
+ * can take hours, and neither spends the other's requests.
+ */
+async function syncTimelines(
+  paths: StorePaths,
+  settings: SyncSettings,
+  env: SyncEnvironment,
+): Promise<SyncReport> {
+  if (settings.timelinesMinutes === undefined) {
+    const detail = "this machine isn't set to sync timelines: set `sync.timelines` in the config";
+    return { outcome: SyncOutcome.Error, detail };
+  }
+  const lock = WriterLock.acquire(paths.timelinesLock);
+  if (!lock) {
+    return { outcome: SyncOutcome.Busy, detail: "the last timelines run is still going" };
+  }
+  try {
+    const gate = new SyncGate({
+      root: paths.root,
+      rules: TIMELINES_RULES,
+      state: new SyncStateStore(paths.timelinesState, () => lock.isHeld()),
+      lock,
+      cap: TIMELINES_DAILY_REQUESTS,
+      accountCap: settings.accountDailyRequests,
+      now: env.now,
+      sleep: env.sleep,
+      random: env.random,
+      stopRequested: env.stopRequested,
+      accountCheckWhileHalted: false,
+    });
+    const run = new TimelinesRun({
+      paths,
+      gate,
+      reader: () => env.reader(gate),
+      everyMinutes: settings.timelinesMinutes,
+      now: env.now,
+    });
+    return await run.execute();
+  } finally {
+    lock.release();
+  }
+}
+
 /** Runs one form of `bird sync` against the store at `root` and returns what to print. */
 export async function runSync(
   input: { form: SyncForm; tweetId?: string; root: string; settings: SyncSettings },
@@ -191,6 +255,8 @@ export async function runSync(
       case SyncForm.Rebuild:
       case SyncForm.Resume:
         return outcome(await writeStore(input.form, input.tweetId, paths, input.settings, env));
+      case SyncForm.Timelines:
+        return outcome(await syncTimelines(paths, input.settings, env));
     }
   } catch (error) {
     return outcome({
@@ -200,7 +266,7 @@ export async function runSync(
   }
 }
 
-/** Whether a form writes the store, and so holds its lock. */
+/** Whether a form writes the store, and so holds a lock. */
 function writesStore(form: SyncForm): boolean {
   switch (form) {
     case SyncForm.Status:
@@ -210,6 +276,7 @@ function writesStore(form: SyncForm): boolean {
     case SyncForm.Tweet:
     case SyncForm.Rebuild:
     case SyncForm.Resume:
+    case SyncForm.Timelines:
       return true;
   }
 }
@@ -251,7 +318,10 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
     .description(
       "Collect the account's likes and bookmarks, with their context, into the local store",
     )
-    .argument("[tweet-id-or-url]", "Fetch only this tweet's context, without making it a save")
+    .argument(
+      "[tweet-id-or-url|timelines]",
+      "Fetch only this tweet's context, without making it a save; or `timelines`, to read the For You and Following pages once into the store",
+    )
     .option("--status", "Print what is stored and pending, and the last 24 hours of requests")
     .option("--dry-run", "Print what a run would request, requesting nothing")
     .option("--rebuild", "Rebuild the index from the archive and the ledger")
@@ -268,11 +338,8 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
           "  A locked account or a rejected session halts every logged-in bird command.\n  Only a person clears it, with --resume. An agent must never run --resume.",
         )}`,
     )
-    .action(async (tweet: string | undefined, flags: SyncFlags) => {
-      const parsed = parseSyncForm(
-        tweet === undefined ? undefined : ctx.extractTweetId(tweet),
-        flags,
-      );
+    .action(async (argument: string | undefined, flags: SyncFlags) => {
+      const parsed = parseSyncForm(argument, flags);
       if (!parsed.ok) {
         return printAndExit(ctx, outcome({ outcome: SyncOutcome.Error, detail: parsed.error }));
       }
@@ -295,12 +362,17 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
       void once(process, "SIGTERM").then(stop);
 
       const opts = program.opts();
+      const { timelines: _timelines, ...limits } = ctx.config.sync ?? {};
       const result = await runSync(
         {
           form: parsed.form,
           ...(parsed.tweetId === undefined ? {} : { tweetId: parsed.tweetId }),
           root,
-          settings: { ...DEFAULT_SYNC_SETTINGS, ...ctx.config.sync },
+          settings: {
+            ...DEFAULT_SYNC_SETTINGS,
+            ...limits,
+            timelinesMinutes: timelinesMinutes(ctx.config),
+          },
         },
         {
           now: () => new Date(),

@@ -1,5 +1,6 @@
 import { ACCOUNT_CHECK_URL } from "../account-check.js";
 import { describeHalt, readHalt } from "../halt.js";
+import { homeOperation, HomePage } from "../home-page.js";
 import { haltOnEvidence, QUERY_ID_SCRAPE, type RequestGate, type Send } from "../request-gate.js";
 import {
   archiveEntryOf,
@@ -14,13 +15,25 @@ import { storePaths } from "../store/location.js";
 import { recordRequest } from "../store/request-record.js";
 import { pickCaptureHeaders } from "../twitter-client-page-request.js";
 import { accountRequests } from "./account-requests.js";
-import { afterError, afterResponse, isStopped, newPace, nextSendAt, type Pace } from "./pacing.js";
+import { SyncOutcome } from "./outcome.js";
+import {
+  afterError,
+  afterResponse,
+  isStopped,
+  newPace,
+  nextSendAt,
+  type Pace,
+  type Spacing,
+  SYNC_SPACING,
+  TIMELINES_SPACING,
+} from "./pacing.js";
 import { capLeft, type SyncStateStore } from "./state.js";
 
 /**
- * The gate every logged-in request of a sync run passes through. It is the one place that holds
- * the run to its limits: only reads are sent, none while the halt is in force, none beyond its
- * own rolling cap or once the whole account reached its limit, each recorded before it is sent and
+ * The gate every logged-in request of a collecting job passes through, `bird sync` and `bird sync
+ * timelines` each with their own. It is the one place that holds a run to its limits: only the
+ * reads its job makes are sent, none while the halt is in force, none beyond the job's own
+ * rolling cap or once the whole account reached its limit, each recorded before it is sent and
  * spaced from the last, and each response read for a lock, then archived, before the run acts on
  * it. Once a limit stops the run the gate refuses everything after, so no retry inside the client
  * can send one more request.
@@ -28,7 +41,7 @@ import { capLeft, type SyncStateStore } from "./state.js";
 
 /** Why a run sends nothing further. */
 export enum StopReason {
-  /** Sync's rolling cap is spent, or the whole account reached its limit. */
+  /** The job's rolling cap is spent, or the whole account reached its limit. */
   Budget = "budget",
   /** The halt is in force. */
   Halted = "halted",
@@ -40,10 +53,22 @@ export enum StopReason {
 
 export type Stop = { reason: StopReason; detail: string };
 
+export function outcomeOfStop(stop: Stop): SyncOutcome {
+  switch (stop.reason) {
+    case StopReason.Budget:
+      return SyncOutcome.Budget;
+    case StopReason.Halted:
+      return SyncOutcome.Halted;
+    case StopReason.Signal:
+    case StopReason.Failed:
+      return SyncOutcome.Error;
+  }
+}
+
 /** A request the gate refused before sending it. */
 export class GateRefusal extends Error {
   constructor(readonly detail: string) {
-    super(`bird sync: request refused: ${detail}`);
+    super(`request refused: ${detail}`);
     this.name = "GateRefusal";
   }
 }
@@ -51,19 +76,21 @@ export class GateRefusal extends Error {
 /** One response the gate let through: its archive record, when the response is one bird archives. */
 export type GateResponse = { name: string | undefined; operation: string; status: number };
 
-const READ_OPERATIONS = new Set(["Likes", "Bookmarks", "TweetDetail", "Following"]);
+const LIST_OPERATIONS = new Set(["Likes", "Bookmarks", "TweetDetail", "Following"]);
+const HOME_OPERATIONS = new Set<string>(Object.values(HomePage).map(homeOperation));
 const FOLLOWERS_PATH = /^\/(?:i\/api\/)?1\.1\/followers\/list\.json$/;
 const TWITTER_HOSTS = new Set(["x.com", "twitter.com", "api.twitter.com"]);
 const GRAPHQL_PATH = /^\/i\/api\/graphql\/[^/]+\/([A-Za-z]+)$/;
 
-/** What a request sync may send is: the account check, or a read of a list or a conversation. */
+/** The reads a job may be allowed: the account check, a list or a conversation, a home page. */
 export enum ReadKind {
   AccountCheck = "account check",
   List = "list or conversation read",
+  Home = "home timeline read",
 }
 
 /**
- * The kind of read a request is, or undefined for anything else. Sync sends nothing that isn't
+ * The kind of read a request is, or undefined for anything else. No job sends anything that isn't
  * one of these, so no path through it can like, bookmark, post, follow or message.
  */
 export function readKindOf(url: string, init: RequestInit): ReadKind | undefined {
@@ -80,7 +107,10 @@ export function readKindOf(url: string, init: RequestInit): ReadKind | undefined
   const method = (init.method ?? "GET").toUpperCase();
   const operation = GRAPHQL_PATH.exec(parsed.pathname)?.[1];
   if (operation !== undefined) {
-    if (!READ_OPERATIONS.has(operation)) {
+    if (HOME_OPERATIONS.has(operation)) {
+      return method === "GET" ? ReadKind.Home : undefined;
+    }
+    if (!LIST_OPERATIONS.has(operation)) {
       return undefined;
     }
     // TweetDetail alone is also asked by POST, when a query ID answers 404 to the GET.
@@ -97,13 +127,38 @@ export function readKindOf(url: string, init: RequestInit): ReadKind | undefined
   return FOLLOWERS_PATH.test(parsed.pathname) ? ReadKind.List : undefined;
 }
 
+/** What sets one job's gate apart from another's. */
+export type GateRules = {
+  /** The reads the job makes; any other request is refused. */
+  reads: readonly ReadKind[];
+  spacing: Spacing;
+  /**
+   * Whether a run waits out a rate-limit pause. One that doesn't is refused until the pause is
+   * over, and so is the next run: a pause is read back from the endpoint's last answer.
+   */
+  waitsOutPauses: boolean;
+};
+
+export const SYNC_RULES: GateRules = {
+  reads: [ReadKind.AccountCheck, ReadKind.List],
+  spacing: SYNC_SPACING,
+  waitsOutPauses: true,
+};
+
+export const TIMELINES_RULES: GateRules = {
+  reads: [ReadKind.AccountCheck, ReadKind.Home],
+  spacing: TIMELINES_SPACING,
+  waitsOutPauses: false,
+};
+
 export type SyncGateDeps = {
   root: string;
+  rules: GateRules;
   state: SyncStateStore;
   lock: { isHeld(): boolean };
   /** Logged-in requests allowed in any 24 hours. */
   cap: number;
-  /** Logged-in requests by any bird command in the last 24 hours at which sync sends none. */
+  /** Logged-in requests by any bird command in the last 24 hours at which the job sends none. */
   accountCap: number;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
@@ -162,8 +217,8 @@ export class SyncGate implements RequestGate {
 
   /**
    * Whether anything may be sent now, `kind` undefined for a query-ID scrape: the run isn't
-   * stopped, it still holds the store, no halt is in force, and sync's cap and the account's limit
-   * have room.
+   * stopped, it still holds its lock, no halt is in force, and the job's cap and the account's
+   * limit have room.
    */
   private admitAny(kind: ReadKind | undefined): void {
     if (this.stop) {
@@ -207,13 +262,13 @@ export class SyncGate implements RequestGate {
 
   /** The checks every request passes before it is counted: none of them spends anything. */
   private admit(kind: ReadKind | undefined, operation: string, isGet: boolean): void {
-    if (kind === undefined) {
+    if (kind === undefined || !this.deps.rules.reads.includes(kind)) {
       if (!isGet) {
-        // Nothing in sync writes to the account; a write reaching the gate ends the run.
+        // No job writes to the account; a write reaching the gate ends the run.
         this.latch(StopReason.Failed, `${operation} is not a read`);
       }
-      // The client's fallbacks reach for other endpoints; sync does without them.
-      throw new GateRefusal(`${operation} is not a read sync sends`);
+      // The client's fallbacks reach for other endpoints; a job does without them.
+      throw new GateRefusal(`${operation} is not a read this job sends`);
     }
     this.admitAny(kind);
     if (this.endpointStopped(operation)) {
@@ -234,15 +289,19 @@ export class SyncGate implements RequestGate {
     }
   }
 
-  /** Waits until a request may follow the last one sync sent, this run's or an earlier one's. */
+  /** Waits until a request may follow the last one the job sent, this run's or an earlier one's. */
   private async waitForTurn(notBefore: number): Promise<void> {
     const last = this.deps.state.current.requests.at(-1);
-    const spaced = nextSendAt(last && Date.parse(last.at), this.deps.random());
+    const spaced = nextSendAt(
+      last && Date.parse(last.at),
+      this.deps.rules.spacing,
+      this.deps.random(),
+    );
     await this.waitUntil(Math.max(spaced, notBefore));
   }
 
   /**
-   * Counts a request against the cap in sync's state, and against the account's limit in the
+   * Counts a request against the cap in the job's state, and against the account's limit in the
    * request record, at the same time. One that can't be recorded in both isn't sent.
    */
   private record(id: string, operation: string): void {
@@ -289,6 +348,11 @@ export class SyncGate implements RequestGate {
     const isGet = (init.method ?? "GET").toUpperCase() === "GET";
     this.admit(kind, operation, isGet);
     const pace = this.paceOf(operation);
+    if (!this.deps.rules.waitsOutPauses && pace.notBefore > this.deps.now().getTime()) {
+      const why = pace.pausedBy === 429 ? ", after HTTP 429" : "";
+      const until = new Date(pace.notBefore).toISOString();
+      throw new GateRefusal(`${operation} is paused until ${until}${why}`);
+    }
     await this.waitForTurn(pace.notBefore);
     // A wait can last a rate-limit window: the halt, the lock and the limits are checked again.
     this.admit(kind, operation, isGet);
@@ -314,7 +378,11 @@ export class SyncGate implements RequestGate {
     // The halt comes first: a response that can't be archived must still stop every command.
     try {
       if (haltOnEvidence(this.deps.root, url, response.status, body, at)) {
-        this.stop ??= { reason: StopReason.Halted, detail: "this run set the halt" };
+        const halt = readHalt(this.deps.root);
+        this.stop ??= {
+          reason: StopReason.Halted,
+          detail: halt ? describeHalt(halt) : "this run set the halt",
+        };
       }
     } catch (error) {
       this.latch(StopReason.Failed, `the halt could not be written: ${String(error)}`);

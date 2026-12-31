@@ -108,9 +108,12 @@ export function clearHalt(root: string): void {
   }
 }
 
+/** The halt in one line, with the status and the words Twitter gave for it. */
 export function describeHalt(halt: Halt): string {
   const since = halt.since ? ` since ${halt.since}` : "";
-  return `the account is halted${since} (${halt.reason}). A person checks the session in the browser, then runs \`bird sync --resume\`.`;
+  const said = halt.detail.replaceAll(/\s+/g, " ").trim();
+  const answer = halt.status ? `: HTTP ${halt.status}${said ? `, ${said}` : ""}` : "";
+  return `the account is halted${since} (${halt.reason}${answer}). A person checks the session in the browser, then runs \`bird sync --resume\`.`;
 }
 
 /** A logged-in request refused because the halt is in force. */

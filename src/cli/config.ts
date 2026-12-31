@@ -22,7 +22,30 @@ const SyncConfigSchema = z.object({
   accountDailyRequests: z.number().int().positive().optional(),
   bookmarksWalkDays: z.number().positive().optional(),
   likesWalkDays: z.number().positive().optional(),
+  /** Whether this machine runs `bird sync timelines`, and how often: `true` or the minutes. */
+  timelines: z.union([z.boolean(), z.number().positive()]).optional(),
 });
+
+const DEFAULT_TIMELINES_MINUTES = 30;
+
+/**
+ * Minutes between two runs of `bird sync timelines` on this machine, or undefined when it doesn't
+ * run them: `sync.timelines` is `true` for every thirty, or a number of minutes.
+ */
+export function timelinesMinutes(config: BirdConfig): number | undefined {
+  const setting = config.sync?.timelines ?? false;
+  if (typeof setting === "number") {
+    return setting;
+  }
+  return setting ? DEFAULT_TIMELINES_MINUTES : undefined;
+}
+
+/** What each of these fields of `sync` must be; an unusable value stops the command. */
+const REQUIRED_USABLE = {
+  dailyRequests: "a positive whole number",
+  accountDailyRequests: "a positive whole number",
+  timelines: "true, false or a positive number of minutes",
+} as const;
 
 const BirdConfigSchema = z.object({
   chromeProfile: z.string().optional(),
@@ -34,7 +57,7 @@ const BirdConfigSchema = z.object({
   quoteDepth: ConfigNumberSchema.optional(),
   /** The store: the response archive, the collections ledger, the index, sync's state. */
   storeDir: z.string().trim().min(1).optional(),
-  /** `bird sync`'s request cap and the days between its walks of whole lists. */
+  /** `bird sync`'s request limits, the days between its walks, and the timelines job. */
   sync: SyncConfigSchema.optional(),
 });
 
@@ -57,8 +80,9 @@ function wellTyped(
 }
 
 /**
- * The config the merged files hold. Throws when `storeDir` or one of `sync`'s two request limits
- * has a value that can't be used: a default would miss the store's halt or raise the limit. Any
+ * The config the merged files hold. Throws when `storeDir`, one of `sync`'s two request limits or
+ * `sync.timelines` has a value that can't be used: a default would miss the store's halt, raise
+ * the limit, or send the requests the timelines job is there to save. Any
  * other field of the wrong type costs only itself and is ignored, inside `sync` too. Since files merge
  * first, a local field masks the global one, whatever its type.
  */
@@ -67,9 +91,9 @@ function decodeConfig(merged: Record<string, unknown>): BirdConfig {
   if (!BirdConfigSchema.shape.storeDir.safeParse(merged["storeDir"]).success) {
     throw new Error("Invalid config: storeDir must be a path.");
   }
-  for (const field of ["dailyRequests", "accountDailyRequests"] as const) {
+  for (const field of ["dailyRequests", "accountDailyRequests", "timelines"] as const) {
     if (!SyncConfigSchema.shape[field].safeParse(sync.data?.[field]).success) {
-      throw new Error(`Invalid config: sync.${field} must be a positive whole number.`);
+      throw new Error(`Invalid config: sync.${field} must be ${REQUIRED_USABLE[field]}.`);
     }
   }
   const config = validate(

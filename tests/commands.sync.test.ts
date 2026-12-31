@@ -12,6 +12,7 @@ describe("bird sync's forms", () => {
   it.each([
     ["no arguments", undefined, {}, { ok: true, form: SyncForm.Run }],
     ["a tweet id", tid(1), {}, { ok: true, form: SyncForm.Tweet, tweetId: tid(1) }],
+    ["timelines", "timelines", {}, { ok: true, form: SyncForm.Timelines }],
     ["--status", undefined, { status: true }, { ok: true, form: SyncForm.Status }],
     ["--dry-run", undefined, { dryRun: true }, { ok: true, form: SyncForm.DryRun }],
     ["--rebuild", undefined, { rebuild: true }, { ok: true, form: SyncForm.Rebuild }],
@@ -23,6 +24,7 @@ describe("bird sync's forms", () => {
   it.each([
     ["two flags", undefined, { status: true, resume: true }],
     ["a flag with a tweet", tid(1), { dryRun: true }],
+    ["a flag with timelines", "timelines", { status: true }],
     ["something that is no tweet id", "not-a-tweet", {}],
   ])("refuses %s", (_name, tweet, flags) => {
     expect(parseSyncForm(tweet, flags).ok).toBe(false);
@@ -48,7 +50,7 @@ describe("bird sync's forms", () => {
     });
     command?.outputHelp();
 
-    for (const flag of ["--status", "--dry-run", "--rebuild", "--resume"]) {
+    for (const flag of ["--status", "--dry-run", "--rebuild", "--resume", "timelines"]) {
       expect(help).toContain(flag);
     }
     expect(help.replaceAll(/\s+/g, " ")).toContain("an agent must never run it");
@@ -87,7 +89,7 @@ describe("bird sync with BIRD_ARCHIVE_DIR set", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it.each([[[]], [[tid(1)]], [["--rebuild"]], [["--resume"]]])(
+  it.each([[[]], [[tid(1)]], [["--rebuild"]], [["--resume"]], [["timelines"]]])(
     "refuses to write the store: %p",
     async (argv) => {
       const { printed, credentials } = await run(argv);

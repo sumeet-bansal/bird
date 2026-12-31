@@ -13,7 +13,9 @@ import {
   ReadKind,
   readKindOf,
   StopReason,
+  SYNC_RULES,
   SyncGate,
+  TIMELINES_RULES,
 } from "../src/lib/sync/sync-gate.js";
 import { QUERY_IDS } from "../src/lib/twitter-client-constants.js";
 import { FakeClock, lockedConversationBody, tempStore } from "./sync-fixtures.js";
@@ -39,6 +41,7 @@ describe("the sync gate", () => {
   ): SyncGate =>
     new SyncGate({
       root,
+      rules: SYNC_RULES,
       state: new SyncStateStore(paths.state, () => true),
       lock: { isHeld: () => lockHeld },
       cap: options.cap ?? 300,
@@ -340,6 +343,7 @@ describe("the sync gate", () => {
   it("doesn't send a request when another process sets the halt while it waits its turn", async () => {
     const gate = new SyncGate({
       root,
+      rules: SYNC_RULES,
       state: new SyncStateStore(paths.state, () => true),
       lock: { isHeld: () => true },
       cap: 300,
@@ -441,7 +445,14 @@ describe("the sync gate", () => {
 });
 
 describe("what sync may send", () => {
-  const READS = new Set(["Likes", "Bookmarks", "TweetDetail", "Following"]);
+  const READS = new Set([
+    "Likes",
+    "Bookmarks",
+    "TweetDetail",
+    "Following",
+    "HomeTimeline",
+    "HomeLatestTimeline",
+  ]);
   const others = Object.keys(QUERY_IDS).filter((operation) => !READS.has(operation));
 
   it("knows every operation bird has, so the list below is the whole of it", () => {
@@ -469,6 +480,7 @@ describe("what sync may send", () => {
     ["another account URL", "https://x.com/i/api/account/settings.json", "GET"],
     ["the followers by GraphQL, which answers 404", `${GRAPHQL}/Followers`, "GET"],
     ["a POST of a list page", `${GRAPHQL}/Bookmarks`, "POST"],
+    ["a POST of a home page", `${GRAPHQL}/HomeTimeline`, "POST"],
     ["a DELETE", `${GRAPHQL}/Bookmarks`, "DELETE"],
     ["another host", "https://example.com/i/api/graphql/q/Bookmarks", "GET"],
     ["plain http", "http://x.com/i/api/graphql/q/Bookmarks", "GET"],
@@ -482,16 +494,22 @@ describe("what sync may send", () => {
     ["a conversation by POST", `${GRAPHQL}/TweetDetail`, "POST", ReadKind.List],
     ["the accounts followed", `${GRAPHQL}/Following`, "GET", ReadKind.List],
     ["the followers", FOLLOWERS, "GET", ReadKind.List],
+    ["For You", `${GRAPHQL}/HomeTimeline`, "GET", ReadKind.Home],
+    ["Following's page", `${GRAPHQL}/HomeLatestTimeline`, "GET", ReadKind.Home],
     ["the account check", ACCOUNT_CHECK_URL, "GET", ReadKind.AccountCheck],
   ])("sends %s", (_name, url, method, kind) => {
     expect(readKindOf(url, { method })).toBe(kind);
   });
 
-  it("refuses a write at the gate without sending it, and ends the run", async () => {
+  it.each([
+    ["bird sync", SYNC_RULES, "HomeTimeline"],
+    ["bird sync timelines", TIMELINES_RULES, "Likes"],
+  ])("%s refuses the other's reads, and a write ends its run", async (_name, rules, other) => {
     const root = tempStore();
     const clock = new FakeClock();
     const gate = new SyncGate({
       root,
+      rules,
       state: new SyncStateStore(storePaths(root).state, () => true),
       lock: { isHeld: () => true },
       cap: 300,
@@ -507,7 +525,7 @@ describe("what sync may send", () => {
       sent += 1;
       return new Response("{}");
     };
-    await expect(gate.request(`${GRAPHQL}/HomeTimeline`, { method: "GET" }, send)).rejects.toThrow(
+    await expect(gate.request(`${GRAPHQL}/${other}`, { method: "GET" }, send)).rejects.toThrow(
       GateRefusal,
     );
     expect(gate.stop).toBeUndefined();

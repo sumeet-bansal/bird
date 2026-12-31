@@ -7,6 +7,7 @@ import {
   renameSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import path from "node:path";
 
@@ -55,4 +56,23 @@ export function isNotFound(error: unknown): boolean {
 /** Pretty-printed JSON with a trailing newline, the form of the state, halt and account files. */
 export function writeJsonDurable(file: string, value: unknown): void {
   writeFileDurable(file, `${JSON.stringify(value, null, 2)}\n`);
+}
+
+/**
+ * Appends one record to a JSON Lines file. The line goes out in a single `O_APPEND` write, which
+ * the system places whole at the file's end, so many processes can append at once. Throws when it
+ * can't be written whole.
+ */
+export function appendJsonLine(file: string, value: unknown): void {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const line = Buffer.from(`${JSON.stringify(value)}\n`);
+  const fd = openSync(file, "a");
+  try {
+    const written = writeSync(fd, line);
+    if (written !== line.length) {
+      throw new Error(`only ${written} of ${line.length} bytes were written`);
+    }
+  } finally {
+    closeSync(fd);
+  }
 }

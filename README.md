@@ -60,7 +60,7 @@ bird query-ids --fresh                         # re-scrape GraphQL query IDs; ex
 | `dms`, `dm` | The DM inbox and one conversation, oldest message first, paged backward with `--cursor`. |
 | `news` | Items from the Explore tabs (For You, News, Sports, Entertainment by default; `--trending-only` and per-tab flags select others), deduplicated by headline. |
 | `tweet`, `reply` | Posts through GraphQL `CreateTweet`, falling back to the legacy `statuses/update.json` endpoint on error 226. `--media` attaches up to 4 images or GIFs, or 1 video, each with an optional `--alt`. |
-| `sync` | Collects the account's likes and bookmarks, with their context, into the local store, under a daily request cap (Sync, below). |
+| `sync` | Collects the account's likes and bookmarks, with their context, into the local store, under a daily request cap; `sync timelines` records what the For You and Following pages show (Sync, below). |
 | `capture-page` | One raw `Likes`, `Bookmarks`, or `TweetDetail` page, written to a capture directory for archive integrations (below). |
 | `query-ids`, `whoami`, `check` | GraphQL query-ID cache, the logged-in account, and credential sources. |
 
@@ -95,13 +95,14 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
 
 ## Sync
 
-`bird sync` keeps a local copy of the account's likes and bookmarks and of the conversations around them. It only reads: no path through it likes, bookmarks, posts, follows or sends a message.
+`bird sync` keeps a local copy of the account's likes and bookmarks and of the conversations around them. It only reads: no path through it likes, bookmarks, posts, follows or sends a message. `bird sync timelines` is a job of its own beside it (The home timelines, below).
 
 | Form | Does |
 | --- | --- |
 | `bird sync` | Everything due, inside the request limits. Meant for a job that starts every 3 hours: a run that spends its whole cap of 300 takes about five hours, so one started at the same time the next day still finds most of the cap spent. |
 | `bird sync <tweet-id-or-url>` | That tweet's context, now, under the same limits, without making it a save. |
-| `bird sync --status` | What is stored and pending, the last 24 hours of requests against both limits (sync's own by operation, the whole account's, and other commands' by operation, where `unreadable` counts lines of the request record that can't be read), and the last run's outcome. Each list's `headReadAt` is when its head was last read whole: a run the limits block still ends in `budget`, so a job that watches sync's health reads that time. Requests nothing. |
+| `bird sync timelines` | One read of For You and one of Following, recorded in the store. |
+| `bird sync --status` | What is stored and pending, each home page's last finished read and last failure, the last 24 hours of requests against each limit (sync's own by operation, `sync timelines`' own, the whole account's, and by operation those that anything but `bird sync` made, where `unreadable` counts lines of the request record that can't be read), and the last run's outcome. Each list's `headReadAt` is when its head was last read whole: a run the limits block still ends in `budget`, so a job that watches sync's health reads that time. Requests nothing. |
 | `bird sync --dry-run` | What a run started now would request. Requests nothing. |
 | `bird sync --rebuild` | Rebuilds the index from the archive and the ledger. Requests nothing. |
 | `bird sync --resume` | Clears a halt after one passing account check. A person runs this after checking the session in the browser; an agent must never run it. |
@@ -115,18 +116,31 @@ A run does these in order until its cap is spent or the account reaches its limi
 5. **Reads who the account follows and who follows it** once a week, the followers from the v1.1 endpoint, because the GraphQL one answers 404. The pair is recorded only when both lists were read to the end; a failed read is tried again a day later.
 6. **Fills missing context for older saves,** Bookmarks and then Likes, each newest first.
 
-One sync run writes at a time. A second run started meanwhile reports `busy` and sends nothing. A run that is killed loses at most the answer it was receiving: the next one goes on from the store. A walk of a whole list and the conversations continue where they stopped; a head read or a follow-list read starts over.
+One such run writes at a time. A second one started meanwhile reports `busy` and sends nothing. A run that is killed loses at most the answer it was receiving: the next one goes on from the store. A walk of a whole list and the conversations continue where they stopped; a head read or a follow-list read starts over.
 
 Every form but `--status` prints one JSON line to stdout whose `outcome` sets the exit code; diagnostics go to stderr. A run and `--rebuild` name every archived response the index couldn't read in `problemResponses`; none of them fails the run. `--status` prints its JSON and exits `0`.
 
 | `outcome` | Exit | Means |
 | --- | --- | --- |
 | `complete` | `0` | The run did what was due within its limits. A walk of all Likes may still be open, to go on tomorrow, and a follow-list read or a context fetch that failed is tried again. |
-| `error` | `1` | The run stopped on something it can't continue past (no clear answer to the account check, a response that couldn't be archived, a stop signal, invalid usage, `BIRD_ARCHIVE_DIR` set), or it couldn't read the head of Bookmarks or Likes whole, whether or not its cap was then spent. |
-| `budget` | `3` | Sync's cap is spent, or the whole account reached its limit; `detail` says which. The next run continues; a scheduler counts this as success. |
-| `busy` | `4` | Another sync run holds the store. |
+| `error` | `1` | The run stopped on something it can't continue past (no clear answer to the account check, a response that couldn't be archived, a stop signal, invalid usage, `BIRD_ARCHIVE_DIR` set), or it couldn't read the head of Bookmarks or Likes whole, whether or not its cap was then spent. For `sync timelines`, a page's read failed. |
+| `budget` | `3` | The job's cap is spent, or the whole account reached its limit; `detail` says which. The next run continues; a scheduler counts this as success. |
+| `busy` | `4` | Another run of the same job is still going. |
 | `halted` | `5` | The halt is in force, or this run set it. |
 | `dry_run` | `6` | `--dry-run` printed its plan. |
+
+### The home timelines
+
+`bird sync timelines` records what the account's For You and Following pages showed, once for every program that needs it. It runs on a machine whose config sets `sync.timelines`: `true` for a run every 30 minutes, or a number of minutes. The setting starts nothing; it tells bird how often the scheduled job that runs the command does.
+
+- **A read** of For You is three pages deep, about 60 tweets, and one of Following is one page deep. The requests are the ones `bird home` sends, a few seconds apart.
+- **A read is finished** only when every response it asked for is a whole page and is archived. One record is then appended to `timelines/<page>.jsonl`, naming the responses in order. A read that fails is recorded with its cause, in Twitter's words where it gave any, and never counts as a read. The two pages succeed or fail apart.
+- **Following can miss tweets.** Its page runs from the newest entry to the oldest, a conversation counting as its last tweet. When a read's oldest entry is newer than the newest of the last finished read, tweets between them went unseen, so the read goes on, three pages at most. What it still didn't reach is recorded as `missed`: the ids between which the hole lies.
+- **An early run sends nothing for a page** whose last finished read is under half an interval old, and reports it as `early` with that read's time.
+- **It stays inside its limits** (Limits): a lock and a cap of its own, so it runs while `bird sync` does, and the halt and the account's limit, which both share. It never waits out a rate-limit pause: the page's read fails, and later runs send that page nothing until the pause is over.
+- **The first run checks the account** as `bird sync` does, when the store has no `account.json` yet.
+
+Its JSON line gives `pages`, what became of each page, and `sent`, the requests it made.
 
 ### When a save counts as removed
 
@@ -151,12 +165,14 @@ Everything bird keeps lives under one directory, `~/.local/share/bird` unless `s
 | `collections/<list>.jsonl` | The ledger of `likes` and `bookmarks`: one entry per save, one per line, in the list's own order. An entry holds `tweetId`, `status` (`present` or `removed`), `firstSeen`, `lastSeen`, `sortIndex`, a like's `rank`, and `events` (`added`, `removed` with the `walk` that proves it and `why`, `restored`). | Original |
 | `collections/<list>.walks.jsonl` | One record per closed walk of that list: `id`, `kind` (`head` or `full`), `pages` (the archive records it read, every answer included), `ended` in words, `startedAt`, `closedAt`, and for a walk of the whole list `unconfirmed`, the saves it missed below everything it showed. | Original |
 | `collections/follows.walks.jsonl` | One record per read of both follow lists to their ends; `pages` names the valid Following pages, then the valid followers pages. | Original |
-| `account.json` | The user id and handle of the account the store belongs to, written by the first sync run. | Original |
+| `timelines/<page>.jsonl` | One record per read of `for-you` and of `following`, oldest first: `result` (`finished` or `failed`), `at` (when it ended), then `responses` (its archive records, top of the page first) and `missed` (`after` and `before`, the ids around a hole in Following), or the `cause` of the failure. Kept whole. | Original |
+| `account.json` | The user id and handle of the account the store belongs to, written by the first run of `sync` or `sync timelines`. | Original |
 | `index.sqlite` | Tweets, users and context, built from the archive and the ledger. | Derived; deleting it loses nothing |
 | `requests/<UTC day>.jsonl` | The request record: one line for each logged-in request any bird command sent, written before the request goes out. A line holds the time (`at`) and the `operation` and nothing else; a direct message or an account page is there by operation alone. A file is removed once its day is more than two days back. | Working state |
 | `sync-state.json` | Sync's working state: its requests of the last 24 hours, embed requests per hour, the walks still being read, fetches waiting for another try, the last run's outcome. | Working state |
+| `timelines-state.json` | The requests `sync timelines` sent in the last 24 hours. | Working state |
 | `halt.json` | Present while the halt is in force (Limits). | Working state |
-| `sync.lock` | Names the sync run that may write. | Working state |
+| `sync.lock`, `timelines.lock` | Name the `sync` run and the `sync timelines` run that may write. | Working state |
 
 `BIRD_ARCHIVE_DIR` sends one command's responses to another folder, laid out as `archive/` is, for a program that keeps its own. Everything else stays in the store: such a command still obeys and sets the halt, and still counts in the request record. Responses kept elsewhere never reach the index, and `sync` writes nothing while the variable is set (Credentials and config).
 
@@ -215,13 +231,19 @@ Settings come from CLI flags, then environment variables (`BIRD_TIMEOUT_MS`, `BI
   timeoutMs: 20000,
   quoteDepth: 1,
   storeDir: "~/.local/share/bird",
-  sync: { dailyRequests: 300, accountDailyRequests: 5500, bookmarksWalkDays: 7, likesWalkDays: 30 },
+  sync: {
+    dailyRequests: 300,
+    accountDailyRequests: 5500,
+    bookmarksWalkDays: 7,
+    likesWalkDays: 30,
+    timelines: true,
+  },
 }
 ```
 
-A config file that exists but can't be read or parsed is an error, and so is a `storeDir`, `sync.dailyRequests` or `sync.accountDailyRequests` of the wrong type or with an unusable value: every command that uses the store or the session exits `1` before it sends anything. `storeDir` is where the store lives (The store, above); every bird invocation from any shell or job writes its responses there, unless `BIRD_ARCHIVE_DIR` names another folder for them. `sync` sets its two request limits and the days between walks of a whole list.
+A config file that exists but can't be read or parsed is an error, and so is a `storeDir`, `sync.dailyRequests`, `sync.accountDailyRequests` or `sync.timelines` of the wrong type or with an unusable value: every command that uses the store or the session exits `1` before it sends anything. `storeDir` is where the store lives (The store, above); every bird invocation from any shell or job writes its responses there, unless `BIRD_ARCHIVE_DIR` names another folder for them. `sync` sets its two request limits, the days between walks of a whole list, and with `timelines` whether this machine runs `bird sync timelines` and every how many minutes (`true` is 30; left out or `false`, it runs none, and the command exits `1`).
 
-The `BIRD_ARCHIVE_DIR` environment variable moves the response archive and nothing else (The store, above). It takes an absolute path, or one from `~/`, to a directory that exists or is still to be made; any other value, an empty one included, is an error like an unusable `storeDir`. With it set, every form of `sync` that writes the store (`sync`, `sync <tweet>`, `--rebuild`, `--resume`) exits `1` before it does anything.
+The `BIRD_ARCHIVE_DIR` environment variable moves the response archive and nothing else (The store, above). It takes an absolute path, or one from `~/`, to a directory that exists or is still to be made; any other value, an empty one included, is an error like an unusable `storeDir`. With it set, every form of `sync` that writes the store (`sync`, `sync <tweet>`, `sync timelines`, `--rebuild`, `--resume`) exits `1` before it does anything.
 
 ## Query IDs and feature flags
 
@@ -230,10 +252,10 @@ X addresses each GraphQL operation by a rotating query ID baked into its web bun
 ## Limits
 
 - **The halt.** A response whose errors carry code 326, Twitter's temporary-lock message, or an authentication error (codes 32, 89, 239, 353) halts the account, whatever its HTTP status and whichever command received it. One exception: `whoami` and the commands that look up the account's own id try several account URLs, and an authentication error counts there only from the one `sync` checks, `account/verify_credentials.json`, because the others can refuse a valid session. A 403 or 401 without one of these doesn't. While `halt.json` exists or can't be read, every command that uses the account's session exits `5` before its first request; `help`, `check`, `sync --status`, `sync --dry-run`, `sync --rebuild` and `query-ids` without `--fresh` still run. Only `bird sync --resume` clears the halt: it sends the account check, the one thing the halt allows, and clears the halt only if the check passes and names the store's account. A person runs it; an agent never does.
-- **Sync's request cap.** `bird sync` sends at most 300 logged-in requests in any 24 hours (`sync.dailyRequests`), account checks, retries and query-ID refreshes included. Each request is recorded in `sync-state.json` and in the request record before it is sent, so one that times out still counts, and one that can't be recorded isn't sent. No redirect is followed, since that would be a request nothing counted.
+- **Sync's request cap.** `bird sync` sends at most 300 logged-in requests in any 24 hours (`sync.dailyRequests`), account checks, retries and query-ID refreshes included. Each request is recorded in `sync-state.json` and in the request record before it is sent, so one that times out still counts, and one that can't be recorded isn't sent. No redirect is followed, since that would be a request nothing counted. `bird sync timelines` has a cap of its own, 300 in any 24 hours, recorded the same way in `timelines-state.json`; a run every 30 minutes needs 192, and one more often than every 20 would spend it.
 - **The request record.** Every logged-in request by any bird command, a retry and a query-ID scrape with the cookies included, is appended to `requests/` before it is sent, answered or not. A command that can't write there sends nothing and fails, saying so. Requests to the embed endpoint carry no credentials and aren't recorded. A redirect an ordinary command follows isn't counted apart.
-- **The account's limit.** Before each request `sync` counts the last 24 hours of the request record, its own requests once, and at 5,500 or more (`sync.accountDailyRequests`) it sends nothing, `--resume`'s account check included. A line that can't be read counts as a request, and when a file of the record can't be read, `sync` sends nothing. In a store whose record began less than 24 hours ago, the archive's responses stand in for the hours before it. The limit holds `sync` back only: other commands keep sending.
-- **Sync's pacing.** One request at a time, each at least a minute after the last, whatever it asks and whichever run sent it, so no hour holds more than 60. When under a quarter of an endpoint's 15-minute quota is left, the run waits for the window to reset, and a new run keeps a pause an earlier one was asked for. Five errors in a row back an endpoint off for 15 minutes, and three back-offs stop it for the run.
+- **The account's limit.** Before each request `sync` and `sync timelines` count the last 24 hours of the request record, each request once, and at 5,500 or more (`sync.accountDailyRequests`) they send nothing, `--resume`'s account check included. A line that can't be read counts as a request, and when a file of the record can't be read, they send nothing. In a store whose record began less than 24 hours ago, the archive's responses stand in for the hours before it. The limit holds these two back only: other commands keep sending.
+- **Sync's pacing.** One request at a time, each at least a minute after the last, whatever it asks and whichever run sent it, so no hour holds more than 60. When under a quarter of an endpoint's 15-minute quota is left, the run waits for the window to reset, and a new run keeps a pause an earlier one was asked for. Five errors in a row back an endpoint off for 15 minutes, and three back-offs stop it for the run. `sync timelines` keeps three to six seconds between its requests instead, and fails a read rather than wait out a pause.
 - **The embed endpoint.** It takes no credentials, so neither the halt nor the cap applies; sync keeps its own limits: one request every two seconds, 20,000 in 24 hours, and none after the first refusal or three requests in a row with no answer. Each run first asks for a tweet known to exist. Only that tweet in the answer opens the endpoint for the run, and a "not found" counts as final only then.
 
 X advertises a request limit per endpoint per 15-minute window (for example `UserTweets` 50, `SearchTimeline` 187, `TweetDetail` 300, `HomeTimeline` 500), and each archived response records the live values. A command can cost several requests: `user-tweets` looks up the handle on every call, and every page is a request. A search query is capped at 512 characters.
@@ -252,4 +274,4 @@ flowchart LR
   Cmds --> Capture["capture-page: capture files + manifest"]
 ```
 
-The entry point parses arguments and builds the command program; each command resolves credentials and calls `TwitterClient`, which is composed from one module per API area (timelines, search, users, lists, posting, DMs, and so on). Every API request goes through one fetch method that applies the timeout and hands the request to a gate. The default gate refuses it while the halt is in force, records it before sending it, sets the halt when the response shows a lock or a rejected session, and archives the response. `sync` runs behind a stricter gate that also allows only reads, counts each request against its cap and the account's limit before sending it, paces it, and stops the run when a response can't be archived. Shared parsers decode each timeline entry with the zod schemas in `src/lib/graphql-schemas.ts` and turn them into tweet and user objects, and the output module renders them as text or JSON. `capture-page` bypasses parsing and persists raw pages for the knowledge-base Twitter integration, which runs the binary as a subprocess.
+The entry point parses arguments and builds the command program; each command resolves credentials and calls `TwitterClient`, which is composed from one module per API area (timelines, search, users, lists, posting, DMs, and so on). Every API request goes through one fetch method that applies the timeout and hands the request to a gate. The default gate refuses it while the halt is in force, records it before sending it, sets the halt when the response shows a lock or a rejected session, and archives the response. `sync` and `sync timelines` each run behind a stricter gate that also allows only the reads its job makes, counts each request against the job's cap and the account's limit before sending it, paces it, and stops the run when a response can't be archived. Shared parsers decode each timeline entry with the zod schemas in `src/lib/graphql-schemas.ts` and turn them into tweet and user objects, and the output module renders them as text or JSON. `capture-page` bypasses parsing and persists raw pages for the knowledge-base Twitter integration, which runs the binary as a subprocess.

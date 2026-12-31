@@ -23,11 +23,9 @@ import {
   awaitsRemovalWhy,
   Ledger,
   rankOf,
-  readAccount,
   recordClosedWalk,
   recordFollowRead,
   walkId,
-  writeAccount,
 } from "./ledger.js";
 import { isValidPage, listOperation, readListPage, type RecordedPage } from "./list-page.js";
 import {
@@ -49,7 +47,8 @@ import {
   type SyncState,
   type SyncStateStore,
 } from "./state.js";
-import { type Stop, StopReason, type SyncGate } from "./sync-gate.js";
+import { outcomeOfStop, StopReason, type SyncGate } from "./sync-gate.js";
+import { type AccountReader, verifyAccount } from "./verify-account.js";
 import {
   bookmarkSavedAt,
   type HeadDepth,
@@ -72,9 +71,7 @@ import {
  * answer is read from the responses the gate archived, so the calls return nothing a run uses
  * beyond the account's identity.
  */
-export interface SyncReader {
-  /** One request, to the pinned account check. */
-  checkAccount(): Promise<{ success: boolean; user?: { id: string; username: string } }>;
+export interface SyncReader extends AccountReader {
   captureLikesPage(options: {
     requestId: string;
     userId: string;
@@ -103,6 +100,8 @@ export type SyncSettings = {
   /** Days between two walks of all of Bookmarks, and of all of Likes. */
   bookmarksWalkDays: number;
   likesWalkDays: number;
+  /** Minutes between two runs of `bird sync timelines`; undefined on a machine that runs none. */
+  timelinesMinutes: number | undefined;
 };
 
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
@@ -110,7 +109,11 @@ export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   accountDailyRequests: 5500,
   bookmarksWalkDays: 7,
   likesWalkDays: 30,
+  timelinesMinutes: undefined,
 };
+
+/** Logged-in requests `bird sync timelines` may send in any 24 hours, apart from `bird sync`'s. */
+export const TIMELINES_DAILY_REQUESTS = 300;
 
 /** The most requests a day the walk of all of Likes takes; it resumes from its cursor the next day. */
 const LIKES_WALK_DAILY_REQUESTS = 600;
@@ -193,18 +196,6 @@ export type RunReport = {
 
 /** Unwinds a run the gate has stopped. */
 class RunStopped extends Error {}
-
-function outcomeOfStop(stop: Stop): SyncOutcome {
-  switch (stop.reason) {
-    case StopReason.Budget:
-      return SyncOutcome.Budget;
-    case StopReason.Halted:
-      return SyncOutcome.Halted;
-    case StopReason.Signal:
-    case StopReason.Failed:
-      return SyncOutcome.Error;
-  }
-}
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -476,25 +467,8 @@ export class SyncRun {
    */
   private async checkAccount(): Promise<void> {
     const { gate, reader, paths } = this.deps;
-    const { result } = await gate.during({ label: "account check" }, async () => {
-      try {
-        return await reader.checkAccount();
-      } catch {
-        return undefined;
-      }
-    });
+    this.userId = await verifyAccount({ gate, reader, paths });
     this.checkStop();
-    if (!result?.success || !result.user) {
-      throw new Error("the account check gave no clear answer");
-    }
-    const account = readAccount(paths);
-    if (account && account.userId !== result.user.id) {
-      throw new Error("the signed-in account is not the account this store belongs to");
-    }
-    if (account?.username !== result.user.username) {
-      writeAccount(paths, { userId: result.user.id, username: result.user.username });
-    }
-    this.userId = result.user.id;
   }
 
   /** A walk id no other walk of the list has: its start time, moved on a second while taken. */

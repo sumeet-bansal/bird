@@ -10,18 +10,24 @@ export type StorePaths = {
   archive: string;
   /** Likes and bookmarks as entries with their history, and the walk records. */
   collections: string;
-  /** Which account the store belongs to, written by the first sync run. */
+  /** The reads of the home pages, one file per page. */
+  timelines: string;
+  /** Which account the store belongs to, written by the first run of either sync job. */
   account: string;
   /** Derived from the archive and the ledger; deleting it loses nothing. */
   index: string;
   /** Sync's working state: its requests of the last 24 hours, attempt counts, the last outcome. */
   state: string;
+  /** The working state of `bird sync timelines`: its own requests of the last 24 hours. */
+  timelinesState: string;
   /** Every logged-in request of the last days, by any bird command, one file per UTC day. */
   requests: string;
   /** Present while every logged-in request is refused. Any bird process may write it. */
   halt: string;
-  /** Held by the one sync run that may write. */
+  /** Held by the one `bird sync` run that may write the ledger, the index and sync's state. */
   lock: string;
+  /** Held by the one `bird sync timelines` run that may write the timelines and its state. */
+  timelinesLock: string;
 };
 
 export function storePaths(root: string): StorePaths {
@@ -29,12 +35,15 @@ export function storePaths(root: string): StorePaths {
     root,
     archive: path.join(root, "archive"),
     collections: path.join(root, "collections"),
+    timelines: path.join(root, "timelines"),
     account: path.join(root, "account.json"),
     index: path.join(root, "index.sqlite"),
     state: path.join(root, "sync-state.json"),
+    timelinesState: path.join(root, "timelines-state.json"),
     requests: path.join(root, "requests"),
     halt: path.join(root, "halt.json"),
     lock: path.join(root, "sync.lock"),
+    timelinesLock: path.join(root, "timelines.lock"),
   };
 }
 

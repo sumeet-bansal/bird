@@ -1,15 +1,27 @@
 import { countBy, uniqBy } from "es-toolkit";
 import { type Halt, readHalt } from "../halt.js";
+import { HomePage } from "../home-page.js";
 import type { TweetFacts } from "../store/index-facts.js";
 import { readFollowReads, readLedgerWalks } from "../store/ledger-read.js";
 import { LedgerList, SaveStatus, WalkKind } from "../store/ledger-schema.js";
 import type { StorePaths } from "../store/location.js";
+import {
+  type FinishedRead,
+  lastFailedRead,
+  lastFinishedRead,
+  readTimelineReads,
+} from "../store/timelines.js";
 import { accountRequests } from "./account-requests.js";
 import { ContextRoute, isParked, planSave, requestKey } from "./context.js";
 import { EMBED_DAILY_ALLOWANCE } from "./embed.js";
 import { awaitsRemovalWhy, Ledger } from "./ledger.js";
 import { reachedListEnd, SAVE_LISTS, walkEndOf } from "./lists.js";
-import { followReadIsDue, fullWalkIsDue, type SyncSettings } from "./run.js";
+import {
+  followReadIsDue,
+  fullWalkIsDue,
+  type SyncSettings,
+  TIMELINES_DAILY_REQUESTS,
+} from "./run.js";
 import {
   countByOperation,
   embedRequestsInWindow,
@@ -42,6 +54,12 @@ type ListStatus = {
   headReadAt: string | null;
 };
 
+/** What is on record of a home page: null where there has been none. */
+type PageStatus = {
+  lastRead: { at: string; responses: number; missed?: FinishedRead["missed"] } | null;
+  lastFailure: { at: string; cause: string } | null;
+};
+
 export type SyncStatus = {
   store: string;
   halt: Halt | null;
@@ -49,12 +67,19 @@ export type SyncStatus = {
   collections: Record<LedgerList, ListStatus>;
   /** When both follow lists were last read whole. */
   followsReadAt: string | null;
+  timelines: {
+    /** Minutes between two runs of `bird sync timelines`; null on a machine that runs none. */
+    everyMinutes: number | null;
+    pages: Record<HomePage, PageStatus>;
+  };
   requests: {
     /** Sync's logged-in requests in the last 24 hours, against its cap. */
     sync: { cap: number; sent: number; left: number; byOperation: Record<string, number> };
+    /** The same for `bird sync timelines`, which has a cap of its own. */
+    timelines: { cap: number; sent: number; left: number };
     /** Every bird command's logged-in requests in the last 24 hours, against the account's limit. */
     account: { cap: number; sent: number; left: number };
-    /** The part of the account's that commands other than sync made, by operation. */
+    /** The part of the account's that anything but `bird sync` made, `sync timelines` included. */
     otherCommands: Record<string, number>;
     embed: { allowance: number; sent: number };
   };
@@ -62,11 +87,28 @@ export type SyncStatus = {
   pendingRetries: number;
 };
 
+function pageStatus(paths: StorePaths, page: HomePage): PageStatus {
+  const reads = readTimelineReads(paths, page);
+  const finished = lastFinishedRead(reads);
+  const failed = lastFailedRead(reads);
+  return {
+    lastRead: finished
+      ? {
+          at: finished.at,
+          responses: finished.responses.length,
+          ...(finished.missed ? { missed: finished.missed } : {}),
+        }
+      : null,
+    lastFailure: failed ? { at: failed.at, cause: failed.cause } : null,
+  };
+}
+
 export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date): SyncStatus {
   const state = readState(paths.state);
   const ledger = new Ledger(paths);
   const recent = requestsInWindow(state.requests, now);
   const account = accountRequests(paths, state.requests, now);
+  const timelines = requestsInWindow(readState(paths.timelinesState).requests, now).length;
   const statusOf = (list: LedgerList): ListStatus => {
     const entries = ledger.entries(list);
     const counts = countBy(entries, (entry) => entry.status);
@@ -111,12 +153,24 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
       [LedgerList.Bookmarks]: statusOf(LedgerList.Bookmarks),
     },
     followsReadAt: readFollowReads(paths.root).at(-1)?.closedAt ?? null,
+    timelines: {
+      everyMinutes: settings.timelinesMinutes ?? null,
+      pages: {
+        [HomePage.ForYou]: pageStatus(paths, HomePage.ForYou),
+        [HomePage.Following]: pageStatus(paths, HomePage.Following),
+      },
+    },
     requests: {
       sync: {
         cap: settings.dailyRequests,
         sent: recent.length,
         left: Math.max(0, settings.dailyRequests - recent.length),
         byOperation: countByOperation(recent),
+      },
+      timelines: {
+        cap: TIMELINES_DAILY_REQUESTS,
+        sent: timelines,
+        left: Math.max(0, TIMELINES_DAILY_REQUESTS - timelines),
       },
       account: {
         cap: settings.accountDailyRequests,

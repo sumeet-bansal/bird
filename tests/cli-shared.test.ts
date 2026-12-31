@@ -142,6 +142,7 @@ describe("cli shared config files", () => {
   it.each([
     ["storeDir", ["5", "null", "true", '["/invented"]', '""', '"  "']],
     ["sync.dailyRequests", ['"100"', "null", "true", "0", "-1", "1.5", "Infinity", "NaN"]],
+    ["sync.timelines", ['"30"', "null", "0", "-5", "Infinity", "{}"]],
     ["sync.accountDailyRequests", ['"5500"', "null", "0", "-1", "1.5", "Infinity"]],
   ])("refuses a %s it can't use, whatever else the config holds", (field, values) => {
     for (const value of values) {
