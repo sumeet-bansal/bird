@@ -48,8 +48,8 @@ function removeOldDays(dir: string, now: Date): void {
 
 /**
  * The requests recorded on `date`'s UTC day. A line that can't be read still counts, under the
- * operation `unreadable`: once for each request it may hold, since a write cut short leaves its
- * line joined to the next one. Throws when the file is there but can't be read.
+ * operation `unreadable`: once for each request it may hold, since a write cut short while another
+ * process is about to append can leave its line joined to that one. Throws when the file is there but can't be read.
  */
 export function readRequestDay(dir: string, date: Date): RecordedRequest[] {
   const text = ((): string => {

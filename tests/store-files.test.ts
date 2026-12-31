@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { loadConfig } from "../src/cli/config.js";
-import { writeFileDurable } from "../src/lib/store/files.js";
+import { appendJsonLine, writeFileDurable } from "../src/lib/store/files.js";
 import { resolveStoreDir } from "../src/lib/store/location.js";
 import { WriterLock } from "../src/lib/sync/lock.js";
 
@@ -24,6 +32,15 @@ describe("the store's files", () => {
     writeFileDurable(file, "third");
     expect(readFileSync(file, "utf8")).toBe("third");
     expect(readdirSync(dir)).toEqual(["held"]);
+  });
+
+  it("starts a record on a new line after a write that was cut short", () => {
+    const file = path.join(dir, "records.jsonl");
+    appendJsonLine(file, { n: 1 });
+    appendFileSync(file, '{"n":');
+    appendJsonLine(file, { n: 2 });
+    appendJsonLine(file, { n: 3 });
+    expect(readFileSync(file, "utf8")).toBe('{"n":1}\n{"n":\n{"n":2}\n{"n":3}\n');
   });
 
   it("gives the lock of a dead run to one process, and leaves a live one alone", () => {

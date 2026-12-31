@@ -1,9 +1,11 @@
 import {
   closeSync,
+  fstatSync,
   fsyncSync,
   linkSync,
   mkdirSync,
   openSync,
+  readSync,
   renameSync,
   unlinkSync,
   writeFileSync,
@@ -58,16 +60,27 @@ export function writeJsonDurable(file: string, value: unknown): void {
   writeFileDurable(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+const NEWLINE = "\n".charCodeAt(0);
+
+/** Whether a file's last line has no newline: a write to it was cut short. */
+function endsMidLine(fd: number): boolean {
+  const { size } = fstatSync(fd);
+  const last = Buffer.alloc(1);
+  return size > 0 && readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== NEWLINE;
+}
+
 /**
  * Appends one record to a JSON Lines file. The line goes out in a single `O_APPEND` write, which
- * the system places whole at the file's end, so many processes can append at once. Throws when it
- * can't be written whole.
+ * lands at the file's end and never inside another process's line, so many can append at once. A
+ * write can still be cut short, by a full disk or a crash: this throws when it sees its own was,
+ * and starts on a new line when the last one was, so a fragment costs no record but its own. Two
+ * writers can both do so and leave an empty line, which readers skip.
  */
 export function appendJsonLine(file: string, value: unknown): void {
   mkdirSync(path.dirname(file), { recursive: true });
-  const line = Buffer.from(`${JSON.stringify(value)}\n`);
-  const fd = openSync(file, "a");
+  const fd = openSync(file, "a+");
   try {
+    const line = Buffer.from(`${endsMidLine(fd) ? "\n" : ""}${JSON.stringify(value)}\n`);
     const written = writeSync(fd, line);
     if (written !== line.length) {
       throw new Error(`only ${written} of ${line.length} bytes were written`);

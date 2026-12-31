@@ -182,9 +182,8 @@ describe("the account's requests of the last 24 hours", () => {
   it("count a line that can't be read, and both requests of one a cut-short write joined", () => {
     recordRequest(paths.requests, "Likes", hoursAgo(2));
     const today = path.join(paths.requests, "2026-03-02.jsonl");
-    appendFileSync(today, '{"at":"2026-03-02T1');
-    recordRequest(paths.requests, "Likes", hoursAgo(1));
-    appendFileSync(today, "\0\0\0\n");
+    const whole = JSON.stringify({ at: hoursAgo(1).toISOString(), operation: "Likes" });
+    appendFileSync(today, `{"at":"2026-03-02T1${whole}\n\0\0\0\n`);
     expect(accountRequests(paths, [], NOW)).toEqual({
       total: 4,
       others: { Likes: 1, unreadable: 3 },
