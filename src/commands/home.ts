@@ -83,7 +83,7 @@ export function registerHomeCommand(
     .option("--following", 'Get "Following" feed (chronological) instead of "For You"')
     .option(
       "--synced",
-      "Print the last read `bird sync timelines` made, whole, asking Twitter for nothing; on a machine whose config doesn't set `sync.timelines`, fetch as usual",
+      "Print the last read `bird sync timelines` made, whole, asking Twitter for nothing; on a machine whose config doesn't turn `sync.timelines` on, fetch as usual",
     )
     .option(
       "--since <time>",

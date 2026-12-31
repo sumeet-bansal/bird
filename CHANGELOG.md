@@ -5,7 +5,7 @@
 ### Added
 - `bird sync`: collects the account's likes and bookmarks, with their context, into the local store under a rolling cap of 300 logged-in requests per 24 hours, at most 60 in any hour. It sends nothing while all bird commands together sent 5,500 or more in the last 24 hours. Forms: `<tweet-id-or-url>`, `--status`, `--dry-run`, `--rebuild`, `--resume`. One JSON outcome per run, each with its own exit code.
 - `bird sync timelines`: records what the For You and Following pages show, up to three pages of each, in `timelines/`, with its own lock and its own cap of 750 requests per 24 hours. `sync.timelines` in the config turns it on: `true` reads both pages every 30 minutes, and `{ forYou, following }` gives each its own minutes.
-- `bird home --synced`: prints the last read `bird sync timelines` made and asks X for nothing, with `readAt` and `position` on each tweet; `--since <time>` prints every read after a time. Exits `7` when the last read is stale. On a machine whose config doesn't set `sync.timelines`, or sets it to `false`, it fetches as `bird home` does.
+- `bird home --synced`: prints the last read `bird sync timelines` made and asks X for nothing, with `readAt` and `position` on each tweet; `--since <time>` prints every read after a time. Exits `7` when the last read is stale. On a machine whose config doesn't turn `sync.timelines` on, it fetches as `bird home` does.
 - The collections ledger in `collections/`, and the rule for when a save counts as removed.
 - The index, `index.sqlite`: tweets, users, context, follows and full-text search, built from the archive and the ledger.
 - The halt: a locked account or a rejected session stops every logged-in command, with exit code `5`, until a person runs `bird sync --resume`.

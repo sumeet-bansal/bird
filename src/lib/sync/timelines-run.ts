@@ -40,7 +40,7 @@ const MINUTE_MS = 60 * 1000;
 const DUE_AFTER = 0.75;
 /**
  * The longest a read may take from its first response to its last. Its requests are seconds apart,
- * so a longer one spans a sleep, and its first page no longer joins what follows.
+ * so a longer one usually spans a sleep, and its first page no longer joins what follows.
  */
 const READ_SPAN_MINUTES = 5;
 /** The pages of For You a read takes, and the most of Following one takes to meet the last read. */
