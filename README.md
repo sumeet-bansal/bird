@@ -134,7 +134,7 @@ Every form but `--status` prints one JSON line to stdout whose `outcome` sets th
 
 `bird sync timelines` records what the account's For You and Following pages showed, once for every program that needs it. It runs on a machine whose config sets `sync.timelines`: `true` to read each page every 30 minutes, or `{ forYou: 15, following: 30 }` to give a page its own interval in minutes, a page left out keeping 30. The setting starts nothing: a scheduled job runs the command at the shorter interval, and each run reads only the pages that are due.
 
-- **A read** of For You is three pages deep, about 60 tweets, and one of Following is one page deep. The requests are the ones `bird home` sends, a few seconds apart.
+- **A read** of For You goes three pages deep, fewer if the page ends sooner, which gives about 80 tweets. One of Following takes one page, about 100 tweets with the conversations' earlier ones, and up to three when it has to catch up (below). The requests are the ones `bird home` sends, a few seconds apart.
 - **A read is finished** only when every response it asked for is a whole page and is archived. One record is then appended to `timelines/<page>.jsonl`, naming the responses in order. A read that fails is recorded with its cause, in Twitter's words where it gave any, and never counts as a read. One whose responses arrive more than five minutes apart fails too: the machine slept in between, and its first page no longer joins the rest. The two pages succeed or fail apart.
 - **Following can miss tweets.** Its page runs from the newest entry to the oldest, a conversation counting as its last tweet. When a read's oldest entry is newer than the newest of the last finished read, tweets between them went unseen, so the read goes on, three pages at most. What it still didn't reach is recorded as `missed`: the ids between which the hole lies.
 - **A page is due** once three quarters of its interval have passed since its last read, finished or failed; the last quarter is slack for a run that starts early or late. A failed read that got no answer from Twitter, as on a machine that is offline or has just woken, doesn't count, so the page stays due. A run sends nothing for a page that isn't due and reports it as `early`, with the time it is due as `dueAt`.
@@ -148,7 +148,7 @@ Its JSON line gives `pages`, what became of each page, and `sent`, the requests 
 | This machine | `bird home --synced` |
 | --- | --- |
 | The account is halted | Exits `5` |
-| `sync.timelines` isn't set | Fetches as `bird home` does, `-n` included; `--since` then has no effect |
+| `sync.timelines` isn't set, or is `false` | Fetches as `bird home` does, `-n` included; `--since` then has no effect |
 | The page's last finished read is less than one and a half of its intervals old (45 minutes at the default) | Prints it, or the reads after `--since` |
 | The last finished read is older, or there is none | Waits up to 45 seconds for a new one, since a laptop that just woke has a run on its way, then exits `7` |
 
