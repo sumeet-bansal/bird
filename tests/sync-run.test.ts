@@ -616,7 +616,7 @@ describe("bird sync", () => {
       },
       requests: {
         sync: { cap: 300, sent, left: 300 - sent, byOperation: { Bookmarks: 6, Likes: 3 } },
-        account: { cap: 7500, sent, left: 7500 - sent },
+        account: { cap: 5500, sent, left: 5500 - sent },
         otherCommands: {},
         embed: { sent: 0 },
       },
