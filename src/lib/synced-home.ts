@@ -24,6 +24,8 @@ import type { TweetData } from "./twitter-client-types.js";
 const MINUTE_MS = 60 * 1000;
 /** A read this many of its page's intervals old is stale: a new one is half an interval overdue. */
 const STALE_AFTER_INTERVALS = 1.5;
+/** No read is stale sooner than this, so one late start at a short interval isn't a failure. */
+const NEVER_STALE_BEFORE_MINUTES = 15;
 /** How long to wait for a new read: a laptop that just woke has a run on its way. */
 const WAIT_MS = 45 * 1000;
 const POLL_MS = 1000;
@@ -112,7 +114,8 @@ export async function syncedTweets(
   env: SyncedHomeEnvironment,
 ): Promise<SyncedAnswer> {
   const { paths, page, since } = request;
-  const staleMs = request.everyMinutes * MINUTE_MS * STALE_AFTER_INTERVALS;
+  const staleMs =
+    Math.max(request.everyMinutes * STALE_AFTER_INTERVALS, NEVER_STALE_BEFORE_MINUTES) * MINUTE_MS;
   const deadline = env.now().getTime() + WAIT_MS;
   for (;;) {
     const now = env.now();

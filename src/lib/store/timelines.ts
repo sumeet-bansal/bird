@@ -8,8 +8,8 @@ import type { StorePaths } from "./location.js";
 /**
  * The timelines: one record per read of a home page, in `timelines/<page>.jsonl`, oldest first.
  * They are an original: which responses make up one read is recorded nowhere else. Only `bird
- * sync timelines` writes them, under its lock. The files are kept whole; a read every thirty
- * minutes adds a few megabytes a year.
+ * sync timelines` writes them, under its lock. The files are kept whole; a read every five minutes
+ * adds a few tens of megabytes a year.
  */
 
 export enum ReadResult {
@@ -19,8 +19,12 @@ export enum ReadResult {
 
 const TweetIdSchema = z.string().regex(/^\d+$/);
 
+/** When the run that made the read started, which is what the page's next read is timed from. */
+const StartedAtSchema = z.iso.datetime();
+
 const FinishedReadSchema = z.object({
   result: z.literal(ReadResult.Finished),
+  startedAt: StartedAtSchema,
   /** When the read finished, its last response archived. */
   at: z.iso.datetime(),
   /** The names of its archived responses, from the top of the page down. */
@@ -35,6 +39,7 @@ export type FinishedRead = z.output<typeof FinishedReadSchema>;
 
 const FailedReadSchema = z.object({
   result: z.literal(ReadResult.Failed),
+  startedAt: StartedAtSchema,
   at: z.iso.datetime(),
   /** Why, in Twitter's own words where it gave any. */
   cause: z.string(),

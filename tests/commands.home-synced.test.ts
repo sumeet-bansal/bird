@@ -43,13 +43,19 @@ describe("bird home --synced", () => {
         body: homeBody(entries, index + 1 < pages.length ? `page-${index + 1}` : null),
       }),
     );
-    appendTimelineRead(paths, page, { result: ReadResult.Finished, at, responses });
+    appendTimelineRead(paths, page, { result: ReadResult.Finished, startedAt: at, at, responses });
     return at;
   };
 
   const failedRead = (page: HomePage, minutesAgo: number, cause: string): void => {
     const at = new Date(clock.now().getTime() - minutesAgo * MINUTE).toISOString();
-    appendTimelineRead(paths, page, { result: ReadResult.Failed, at, cause, answered: true });
+    appendTimelineRead(paths, page, {
+      result: ReadResult.Failed,
+      startedAt: at,
+      at,
+      cause,
+      answered: true,
+    });
   };
 
   /** Runs `bird home`, through the whole program or the command alone with the tests' clock. */
@@ -173,7 +179,7 @@ describe("bird home --synced", () => {
     );
   });
 
-  it("calls a read stale at one and a half of its page's own interval", async () => {
+  it("calls a read stale at one and a half of its page's own interval, and never before 15 minutes", async () => {
     readOf(HomePage.ForYou, 44, [[tid(1)]]);
     expect((await home(["--synced"])).exitCode).toBe(0);
     clock.advance(MINUTE);
@@ -183,6 +189,12 @@ describe("bird home --synced", () => {
     readOf(HomePage.Following, 45, [[tid(1)]]);
     expect((await home(["--synced"])).exitCode).toBe(0);
     expect((await home(["--synced", "--following"])).exitCode).toBe(7);
+
+    configure("{ forYou: 5, following: 30 }");
+    readOf(HomePage.ForYou, 14, [[tid(1)]]);
+    expect((await home(["--synced"])).exitCode).toBe(0);
+    clock.advance(MINUTE);
+    expect((await home(["--synced"])).exitCode).toBe(7);
   });
 
   it.each([

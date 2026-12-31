@@ -303,6 +303,25 @@ describe("bird sync timelines", () => {
     ]);
   });
 
+  it("skips no read and adds none when a start every five minutes is off by a minute", async () => {
+    settings = { ...settings, timelines: { [HomePage.ForYou]: 5, [HomePage.Following]: 30 } };
+    // Seven offsets against Following's six starts, so each meets every place in its interval.
+    const offsets = [1, -1, 0, -1, 1, 1, -1];
+    const origin = clock.now().getTime() + 5 * MINUTE;
+    const read: Record<HomePage, number[]> = { [HomePage.ForYou]: [], [HomePage.Following]: [] };
+    for (const start of range(43)) {
+      const startsAt = origin + (start * 5 + (offsets[start % offsets.length] ?? 0)) * MINUTE;
+      clock.advance(startsAt - clock.now().getTime());
+      const { pages } = (await run()).report;
+      for (const page of Object.values(HomePage)) {
+        if (pages?.[page]?.result === ReadResult.Finished) {
+          read[page].push(start);
+        }
+      }
+    }
+    expect(read).toEqual({ [HomePage.ForYou]: range(43), [HomePage.Following]: range(0, 43, 6) });
+  });
+
   it("tries again at once after no answer, then sends nothing before a page is due and says when", async () => {
     offline = true;
     expect((await run()).exitCode).toBe(1);
@@ -315,7 +334,7 @@ describe("bird sync timelines", () => {
     const [, read] = readTimelineReads(paths, HomePage.Following);
     expect(report.pages?.following).toEqual({
       result: "early",
-      dueAt: new Date(Date.parse(read?.at ?? "") + 22.5 * MINUTE).toISOString(),
+      dueAt: new Date(Date.parse(read?.startedAt ?? "") + 22.5 * MINUTE).toISOString(),
     });
     expect(twitter.requests).toHaveLength(before);
   });

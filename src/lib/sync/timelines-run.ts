@@ -32,12 +32,18 @@ export interface TimelinesReader extends AccountReader {
 }
 
 const MINUTE_MS = 60 * 1000;
+/** The most a start is allowed for being off its time. */
+const MOST_SLACK_MINUTES = 7.5;
+
 /**
- * The share of its interval after which a page is due. The rest is slack for a run that starts
- * early after one that ended late; the job starts more often than some pages are due, so it must
- * stay small.
+ * How much sooner than its interval a page is due, for a run that starts early after one that
+ * started late. The job starts at the shorter of the two intervals, so half of that finds the
+ * start nearest the time a page is due: any less could skip it, any more could take the one before.
  */
-const DUE_AFTER = 0.75;
+function slackMinutes(every: ReadIntervals): number {
+  return Math.min(MOST_SLACK_MINUTES, Math.min(...Object.values(every)) / 2);
+}
+
 /**
  * The longest a read may take from its first response to its last. Its requests are seconds apart,
  * so a longer one usually spans a sleep, and its first page no longer joins what follows.
@@ -71,8 +77,11 @@ export type TimelinesDeps = {
 
 export class TimelinesRun {
   private readonly pages: TimelinesReport["pages"] = {};
+  private readonly startedAt: Date;
 
-  constructor(private readonly deps: TimelinesDeps) {}
+  constructor(private readonly deps: TimelinesDeps) {
+    this.startedAt = deps.now();
+  }
 
   async execute(): Promise<TimelinesReport> {
     const { paths, gate } = this.deps;
@@ -121,13 +130,13 @@ export class TimelinesRun {
    * no more often than one that works. One without an answer costs nothing to try again.
    */
   private isEarly(page: HomePage): boolean {
-    const { paths, now, every } = this.deps;
+    const { paths, every } = this.deps;
     const last = lastAnsweredRead(readTimelineReads(paths, page));
     if (!last) {
       return false;
     }
-    const dueAt = Date.parse(last.at) + every[page] * MINUTE_MS * DUE_AFTER;
-    if (now().getTime() >= dueAt) {
+    const dueAt = Date.parse(last.startedAt) + (every[page] - slackMinutes(every)) * MINUTE_MS;
+    if (this.startedAt.getTime() >= dueAt) {
       return false;
     }
     this.pages[page] = { result: "early", dueAt: new Date(dueAt).toISOString() };
@@ -155,7 +164,13 @@ export class TimelinesRun {
   }
 
   private failed(cause: string, answered: boolean): TimelineRead {
-    return { result: ReadResult.Failed, at: this.deps.now().toISOString(), cause, answered };
+    return {
+      result: ReadResult.Failed,
+      startedAt: this.startedAt.toISOString(),
+      at: this.deps.now().toISOString(),
+      cause,
+      answered,
+    };
   }
 
   private record(page: HomePage, read: TimelineRead): void {
@@ -235,6 +250,7 @@ export class TimelinesRun {
       if (ended || responses.length === PAGES_DEEP || !wantsMore(page, missed)) {
         return {
           result: ReadResult.Finished,
+          startedAt: this.startedAt.toISOString(),
           at: now().toISOString(),
           responses,
           ...(missed ? { missed } : {}),
