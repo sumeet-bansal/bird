@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
-import { readdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createProgram, KNOWN_COMMANDS } from "../src/cli/program.js";
 import { createCliContext } from "../src/cli/shared.js";
@@ -7,6 +7,7 @@ import { parseSyncForm, SyncForm } from "../src/commands/sync.js";
 import { useStoreDir } from "../src/lib/store/location.js";
 import { exitCodeOf, SyncOutcome } from "../src/lib/sync/outcome.js";
 import { tempStore, tid } from "./sync-fixtures.js";
+import { asFetch, validCookies } from "./twitter-client-fixtures.js";
 
 describe("bird sync's forms", () => {
   it.each([
@@ -103,6 +104,50 @@ describe("bird sync with BIRD_ARCHIVE_DIR set", () => {
   it("still prints the store's status", async () => {
     const { printed } = await run(["--status"]);
     expect(JSON.parse(printed)).toMatchObject({ store: path.join(root, "store") });
+  });
+});
+
+describe("bird sync timelines without an answer", () => {
+  it.each([
+    [[], 30_000],
+    [["--timeout", "7000"], 7000],
+  ])("given %p, waits %p ms for one and lets the lock go", async (options, expected) => {
+    const root = tempStore();
+    const realFetch = globalThis.fetch;
+    mkdirSync(path.join(root, ".config", "bird"), { recursive: true });
+    writeFileSync(
+      path.join(root, ".config", "bird", "config.json5"),
+      "{ sync: { timelines: true } }",
+    );
+    useStoreDir(path.join(root, "store"));
+    globalThis.fetch = asFetch(async () => {
+      throw new Error("no answer");
+    });
+    const timers = spyOn(globalThis, "setTimeout");
+    const log = spyOn(console, "log").mockImplementation(() => undefined);
+    spyOn(console, "error").mockImplementation(() => undefined);
+    spyOn(process, "exit").mockImplementation((code) => {
+      throw new Error(`exit ${code}`);
+    });
+    try {
+      const ctx = createCliContext([], { HOME: root }, async () => ({
+        cookies: validCookies,
+        warnings: [],
+      }));
+      const argv = ["node", "bird", ...options, "sync", "timelines"];
+      await expect(createProgram(ctx).parseAsync(argv)).rejects.toThrow("exit 1");
+      expect(timers.mock.calls.map(([, ms]) => ms)).toContain(expected);
+      expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({
+        outcome: "error",
+        sent: 1,
+      });
+      expect(readdirSync(path.join(root, "store"))).not.toContain("timelines.lock");
+    } finally {
+      mock.restore();
+      globalThis.fetch = realFetch;
+      useStoreDir(null);
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

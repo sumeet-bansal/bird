@@ -81,18 +81,33 @@ describe("TwitterClient core coverage", () => {
     expect(refreshSpy).toHaveBeenCalled();
   });
 
-  it("fetchWithTimeout uses an abort signal when timeout is set", async () => {
-    const mockFetch = vi.fn(async (_url: string, init?: RequestInit) => {
-      expect(init?.signal).toBeInstanceOf(AbortSignal);
-      return makeResponse();
+  it("a timeout ends a body that stalls, and leaves one that arrived alone", async () => {
+    let signal: AbortSignal | null | undefined;
+    let ends = true;
+    global.fetch = asFetch(async (_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("part"));
+          signal?.addEventListener("abort", () => controller.error(new Error("timed out")));
+          if (ends) {
+            controller.close();
+          }
+        },
+      });
+      return new Response(body);
     });
-    global.fetch = asFetch(mockFetch);
+    const client = privateClient(new TwitterClient({ cookies: validCookies, timeoutMs: 5 }));
 
-    const client = new TwitterClient({ cookies: validCookies, timeoutMs: 5 });
-    const clientPrivate = privateClient(client);
-    await clientPrivate.fetchWithTimeout("https://example.com", { method: "GET" });
+    const whole = await client.fetchWithTimeout("https://example.com", { method: "GET" });
+    await Bun.sleep(20);
+    expect(signal?.aborted).toBe(false);
+    expect(await whole.text()).toBe("part");
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    ends = false;
+    await expect(client.fetchWithTimeout("https://example.com", { method: "GET" })).rejects.toThrow(
+      "timed out",
+    );
   });
 
   it("returns a not found error when tweet data is missing", async () => {

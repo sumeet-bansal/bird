@@ -48,6 +48,12 @@ export enum SyncForm {
 /** The word that asks for the home pages, where a tweet would stand. */
 const TIMELINES_WORD = "timelines";
 
+/**
+ * How long `sync timelines` waits for one answer where no timeout is set. A run holds the job's
+ * lock, so one that waited on a dead connection would keep every later run from starting.
+ */
+const TIMELINES_TIMEOUT_MS = 30 * 1000;
+
 type SyncFlags = { status?: boolean; dryRun?: boolean; rebuild?: boolean; resume?: boolean };
 
 const TWEET_ID = /^\d{1,20}$/;
@@ -392,7 +398,9 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
             // Query IDs refresh only on a 404, through the gate, never ahead of the first request.
             return new TwitterClient({
               cookies,
-              timeoutMs: ctx.resolveTimeoutFromOptions(opts),
+              timeoutMs:
+                ctx.resolveTimeoutFromOptions(opts) ??
+                (parsed.form === SyncForm.Timelines ? TIMELINES_TIMEOUT_MS : undefined),
               autoRefreshQueryIds: false,
               gate,
             });

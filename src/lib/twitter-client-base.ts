@@ -267,6 +267,7 @@ export abstract class TwitterClientBase {
     );
   }
 
+  /** Sends one request. With a timeout set, the response's body has arrived whole within it. */
   private async fetchOnce(url: string, init: RequestInit): Promise<Response> {
     const send = this.fetchImpl ?? fetch;
     if (!this.timeoutMs || this.timeoutMs <= 0) {
@@ -276,7 +277,11 @@ export abstract class TwitterClientBase {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      return await send(url, { ...init, signal: controller.signal });
+      const response = await send(url, { ...init, signal: controller.signal });
+      // The timer must be cleared before a caller has the response: an abort breaks even a body
+      // that has arrived, where nothing has read it yet.
+      await response.clone().arrayBuffer();
+      return response;
     } finally {
       clearTimeout(timeoutId);
     }
