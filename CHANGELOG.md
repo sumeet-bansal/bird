@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Changed
+- A settings page that says the account is locked, without a redirect to `/account/access`, sets no halt.
+
+## 0.11.0 — 2026-12-30
+
 ### Added
 - `bird sync`: collects the account's likes and bookmarks, with their context, into the local store under a rolling cap of 300 logged-in requests per 24 hours, at most 60 in any hour. It sends nothing while all bird commands together sent 5,500 or more in the last 24 hours. Forms: `<tweet-id-or-url>`, `--status`, `--dry-run`, `--rebuild`, `--resume`. One JSON outcome per run, each with its own exit code.
 - `bird sync timelines`: records what the For You and Following pages show, up to three pages of each, in `timelines/`, with its own lock and its own cap of 1,200 requests per 24 hours. `sync.timelines` in the config turns it on: `true` reads both pages every 30 minutes, and `{ forYou, following }` gives each its own minutes.
@@ -16,6 +21,7 @@
 - `whoami`, and every command that looks up the account's own id, asks the settings page first, which takes one request where the API URLs answer with a 404.
 - `news` gives the last failed tab and its error when no Explore tab could be read, in place of "No news items found", and when only some could it prints their items, names the others on stderr and exits `1`.
 - Every timeline command prints tweets whose author limits who can reply. They were left out.
+- `read` prints a tweet whose author limits who can reply. It failed, saying the tweet could not be parsed.
 - `--timeout` covers the whole response, not only its headers.
 - A config file that exists but can't be read or parsed, or whose `storeDir`, `sync.dailyRequests`, `sync.accountDailyRequests` or `sync.timelines` can't be used, is an error for every command that uses the store or the session.
 - The response archive lives in the store that `storeDir` in the config file names. `BIRD_ARCHIVE_DIR` moves the archive alone, takes an absolute path or one from `~/`, and has no `off`; any other value is an error. `bird sync` refuses to write the store while it is set.

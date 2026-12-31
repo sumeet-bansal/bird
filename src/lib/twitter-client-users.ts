@@ -191,13 +191,12 @@ export function withUsers<TBase extends AbstractConstructor<TwitterClientBase>>(
       if (!response.ok) {
         return { success: false, error: `HTTP ${response.status} (settings page)` };
       }
-      const html = await response.text();
       // A followed redirect can end on a page that names the account and isn't its settings.
-      const against = accountPageEvidence(page, response, html);
+      const against = accountPageEvidence(page, response);
       if (against) {
         return { success: false, error: `settings page: ${against.detail}` };
       }
-      const user = accountOnPage(html);
+      const user = accountOnPage(await response.text());
       return user
         ? { success: true, user }
         : { success: false, error: "Could not parse settings page for user info" };

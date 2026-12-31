@@ -47,7 +47,6 @@ export function accountOnPage(
 const X_HOST = /^(?:[a-z]+\.)?(?:x|twitter)\.com$/;
 const LOCK_PATH = /^\/account\/access(?:\/|$)/;
 const LOGIN_PATH = /^\/(?:i\/flow\/)?login(?:\/|$)/;
-const LOCK_WORDS = /account (?:has been|is) (?:temporarily )?locked/i;
 
 /** What the page evidence is read from. A redirect is either followed, or a 3xx with its target. */
 export type PageResponse = Pick<Response, "status" | "url" | "headers">;
@@ -66,13 +65,12 @@ function landedOn(url: string, response: PageResponse): string | undefined {
 
 /**
  * What the answer to a settings page says plainly against the session: X sends a locked account to
- * `/account/access` and a session it rejects to a login page. The page's own words count only
- * where it names no account, so a healthy page that carries them somewhere isn't a lock.
+ * `/account/access` and a session it rejects to a login page. The page's own words count for
+ * nothing.
  */
 export function accountPageEvidence(
   url: string,
   response: PageResponse,
-  body: string,
 ): { reason: HaltReason; detail: string } | undefined {
   if (!CURRENT_USER_PAGES.includes(url)) {
     return undefined;
@@ -84,6 +82,5 @@ export function accountPageEvidence(
   if (LOGIN_PATH.test(path)) {
     return { reason: HaltReason.Auth, detail: "redirected to the login page" };
   }
-  const words = accountOnPage(body) ? undefined : LOCK_WORDS.exec(body)?.[0];
-  return words === undefined ? undefined : { reason: HaltReason.Locked, detail: words };
+  return undefined;
 }

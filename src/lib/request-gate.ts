@@ -36,7 +36,7 @@ export function haltOnEvidence(
   body: string,
   at: Date,
 ): boolean {
-  const evidence = haltEvidence(body) ?? accountPageEvidence(url, response, body);
+  const evidence = haltEvidence(body) ?? accountPageEvidence(url, response);
   if (!evidence || (evidence.reason === HaltReason.Auth && isAccountCheckFallback(url))) {
     return false;
   }

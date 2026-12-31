@@ -222,11 +222,6 @@ describe("the halt, for every logged-in command", () => {
   // `sync` follows no redirect and reads where one points; the other commands end up there.
   it.each<[string, Answer, HaltReason | undefined]>([
     ["the account's page", { ...IDENTITY }, undefined],
-    [
-      "the account's page with words about a lock in it",
-      { body: `${accountPage()}<p>If your account has been locked</p>` },
-      undefined,
-    ],
     ["a redirect to the lock page", { status: 302, to: "/account/access" }, HaltReason.Locked],
     [
       "the lock page, though it names the account",
@@ -236,7 +231,7 @@ describe("the halt, for every logged-in command", () => {
     [
       "a page that only says the account is locked",
       { body: "<p>Your account has been locked.</p>" },
-      HaltReason.Locked,
+      undefined,
     ],
     [
       "a redirect to a login page",

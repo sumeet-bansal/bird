@@ -340,6 +340,31 @@ describe("bird sync", () => {
     expect((await sync()).exitCode).toBe(0);
   });
 
+  it.each<[string, string | undefined, HaltReason, string]>([
+    ["the page for locked accounts", "/account/access", HaltReason.Locked, "halted since"],
+    ["a login page", "/i/flow/login", HaltReason.Locked, "halted since"],
+    ["a 404", undefined, HaltReason.Locked, "no clear answer (HTTP 404)"],
+  ])("keeps the halt when --resume meets %s", async (_name, location, reason, said) => {
+    setHalt(root, {
+      since: "2026-03-01T11:00:00.000Z",
+      reason: HaltReason.Locked,
+      status: 200,
+      operation: "Likes",
+      detail: "",
+    });
+    twitter = new FakeTwitter().route(() =>
+      location === undefined
+        ? { status: 404, body: "" }
+        : { status: 302, body: "", headers: { location } },
+    );
+    const resumed = await sync(SyncForm.Resume);
+    expect(resumed.exitCode).toBe(5);
+    expect(resumed.report.detail).toStartWith("the halt stays: ");
+    expect(resumed.report.detail).toContain(said);
+    expect(readHalt(root)?.reason).toBe(reason);
+    expect(twitter.requests.map((request) => request.url.href)).toEqual([ACCOUNT_CHECK_URL]);
+  });
+
   it("requests nothing on --resume when no halt is in force", async () => {
     const result = await sync(SyncForm.Resume);
     expect(result.report).toMatchObject({ outcome: "complete", detail: "no halt is in force" });
