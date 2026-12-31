@@ -115,7 +115,7 @@ export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
 };
 
 /** Logged-in requests `bird sync timelines` may send in any 24 hours, apart from `bird sync`'s. */
-export const TIMELINES_DAILY_REQUESTS = 750;
+export const TIMELINES_DAILY_REQUESTS = 1200;
 
 /** The most requests a day the walk of all of Likes takes; it resumes from its cursor the next day. */
 const LIKES_WALK_DAILY_REQUESTS = 600;

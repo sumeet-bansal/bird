@@ -388,7 +388,7 @@ describe("bird sync timelines", () => {
     expect((await run()).exitCode).toBe(0);
   });
 
-  it("stops at its own 750 requests in 24 hours, which bird sync's don't count toward", async () => {
+  it("stops at its own 1,200 requests in 24 hours, which bird sync's don't count toward", async () => {
     const request = (n: number) => ({
       id: String(n),
       at: clock.now().toISOString(),
@@ -404,16 +404,16 @@ describe("bird sync timelines", () => {
         attempts: {},
       });
     writeFileSync(paths.state, stateWith(300));
-    writeFileSync(paths.timelinesState, stateWith(746));
+    writeFileSync(paths.timelinesState, stateWith(1196));
     clock.advance(MINUTE);
     // The account check and For You's three pages are the last four.
     const { exitCode, report } = await run();
     expect(exitCode).toBe(3);
     expect(report.pages).toMatchObject({
       "for-you": { result: "finished" },
-      following: { result: "failed", cause: "750 requests sent in the last 24 hours" },
+      following: { result: "failed", cause: "1200 requests sent in the last 24 hours" },
     });
-    expect((await status()).requests.timelines).toEqual({ cap: 750, sent: 750, left: 0 });
+    expect((await status()).requests.timelines).toEqual({ cap: 1200, sent: 1200, left: 0 });
   });
 
   it("sends nothing once the whole account is at its limit", async () => {
