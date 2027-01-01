@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (0.13.0)
+
+### Added
+- `bird sync grok`: stores the account's chats with Grok inside X, one file each in `grok/`, and the posts they are about. It reads grok.com with a temporary key from X that bird never stores, once a day at most, under a cap of its own of 100 requests. `sync.grok` in the config turns it on; `--status` shows its chats, runs and requests.
+
 ## 0.12.0 — 2027-01-01
 
 ### Added

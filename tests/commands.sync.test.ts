@@ -14,6 +14,7 @@ describe("bird sync's forms", () => {
     ["no arguments", undefined, {}, { ok: true, form: SyncForm.Run }],
     ["a tweet id", tid(1), {}, { ok: true, form: SyncForm.Tweet, tweetId: tid(1) }],
     ["timelines", "timelines", {}, { ok: true, form: SyncForm.Timelines }],
+    ["grok", "grok", {}, { ok: true, form: SyncForm.Grok }],
     ["--status", undefined, { status: true }, { ok: true, form: SyncForm.Status }],
     ["--dry-run", undefined, { dryRun: true }, { ok: true, form: SyncForm.DryRun }],
     ["--rebuild", undefined, { rebuild: true }, { ok: true, form: SyncForm.Rebuild }],
@@ -90,7 +91,7 @@ describe("bird sync with BIRD_ARCHIVE_DIR set", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it.each([[[]], [[tid(1)]], [["--rebuild"]], [["--resume"]], [["timelines"]]])(
+  it.each([[[]], [[tid(1)]], [["--rebuild"]], [["--resume"]], [["timelines"]], [["grok"]]])(
     "refuses to write the store: %p",
     async (argv) => {
       const { printed, credentials } = await run(argv);

@@ -1,6 +1,7 @@
 import { countBy, partition, uniqBy } from "es-toolkit";
 import { type Halt, nextHaltCheck, readHalt } from "../halt.js";
 import { HomePage } from "../home-page.js";
+import { storedChatIds } from "../store/grok-chats.js";
 import type { TweetFacts } from "../store/index-facts.js";
 import { readFollowReads, readLedgerWalks } from "../store/ledger-read.js";
 import { LedgerList, SaveStatus, WalkKind } from "../store/ledger-schema.js";
@@ -14,6 +15,7 @@ import {
 import { accountRequests } from "./account-requests.js";
 import { ContextNeed, ContextRoute, isParked, planSave, requestKey } from "./context.js";
 import { EMBED_DAILY_ALLOWANCE } from "./embed.js";
+import { GROK_DAILY_REQUESTS, nextGrokRun } from "./grok-run.js";
 import { awaitsRemovalWhy, Ledger } from "./ledger.js";
 import { reachedListEnd, SAVE_LISTS, walkEndOf } from "./lists.js";
 import {
@@ -25,6 +27,7 @@ import {
 import {
   countByOperation,
   embedRequestsInWindow,
+  grokRequestsInWindow,
   type LastRun,
   readState,
   requestsInWindow,
@@ -71,11 +74,21 @@ export type SyncStatus = {
   /** When both follow lists were last read whole. */
   followsReadAt: string | null;
   timelines: Record<HomePage, PageStatus>;
+  /** The chats with Grok: whether this machine reads them, how many are stored, and its runs. */
+  grok: {
+    enabled: boolean;
+    chats: number;
+    lastRun: LastRun | null;
+    /** When the next read is due; null when it is due now. */
+    nextDueAt: string | null;
+  };
   requests: {
     /** Sync's logged-in requests in the last 24 hours, against its cap. */
     sync: { cap: number; sent: number; left: number; byOperation: Record<string, number> };
     /** The same for `bird sync timelines`, which has a cap of its own. */
     timelines: { cap: number; sent: number; left: number };
+    /** What `bird sync grok` sent to grok.com. Its requests to X are among `otherCommands`. */
+    grok: { cap: number; sent: number; left: number };
     /** Every bird command's logged-in requests in the last 24 hours, against the account's limit. */
     account: { cap: number; sent: number; left: number };
     /** The part of the account's that anything but `bird sync` made, `sync timelines` included. */
@@ -111,6 +124,8 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
   const recent = requestsInWindow(state.requests, now);
   const account = accountRequests(paths, state.requests, now);
   const timelines = requestsInWindow(readState(paths.timelinesState).requests, now).length;
+  const grok = readState(paths.grokState);
+  const grokSent = grokRequestsInWindow(grok, now).length;
   const statusOf = (list: LedgerList): ListStatus => {
     const entries = ledger.entries(list);
     const counts = countBy(entries, (entry) => entry.status);
@@ -159,6 +174,12 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
       [HomePage.ForYou]: pageStatus(paths, HomePage.ForYou, settings),
       [HomePage.Following]: pageStatus(paths, HomePage.Following, settings),
     },
+    grok: {
+      enabled: settings.grok,
+      chats: storedChatIds(paths).length,
+      lastRun: grok.lastRun ?? null,
+      nextDueAt: nextGrokRun(grok, now)?.toISOString() ?? null,
+    },
     requests: {
       sync: {
         cap: settings.dailyRequests,
@@ -170,6 +191,11 @@ export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date)
         cap: TIMELINES_DAILY_REQUESTS,
         sent: timelines,
         left: Math.max(0, TIMELINES_DAILY_REQUESTS - timelines),
+      },
+      grok: {
+        cap: GROK_DAILY_REQUESTS,
+        sent: grokSent,
+        left: Math.max(0, GROK_DAILY_REQUESTS - grokSent),
       },
       account: {
         cap: settings.accountDailyRequests,

@@ -104,6 +104,8 @@ export type SyncSettings = {
   likesWalkDays: number;
   /** How often `bird sync timelines` reads each page; undefined on a machine that doesn't run it. */
   timelines: ReadIntervals | undefined;
+  /** Whether this machine runs `bird sync grok`. */
+  grok: boolean;
 };
 
 export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
@@ -112,6 +114,7 @@ export const DEFAULT_SYNC_SETTINGS: SyncSettings = {
   bookmarksWalkDays: 7,
   likesWalkDays: 30,
   timelines: undefined,
+  grok: false,
 };
 
 /** Logged-in requests `bird sync timelines` may send in any 24 hours, apart from `bird sync`'s. */

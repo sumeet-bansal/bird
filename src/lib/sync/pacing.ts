@@ -30,6 +30,8 @@ export const SYNC_SPACING: Spacing = {
 };
 /** `bird sync timelines` sends a handful of requests a run, a few seconds apart. */
 export const TIMELINES_SPACING: Spacing = { minMs: 3 * SECOND, jitterMs: 3 * SECOND };
+/** `bird sync grok`, to X and to grok.com alike. grok.com states no limits, so bird keeps its own. */
+export const GROK_SPACING: Spacing = { minMs: 3 * SECOND, jitterMs: 3 * SECOND };
 
 /** The earliest time a request may follow the one sent at `lastSentAt`. `jitter` is in [0, 1). */
 export function nextSendAt(

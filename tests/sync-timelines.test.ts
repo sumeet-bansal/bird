@@ -20,6 +20,7 @@ import {
   FakeEmbed,
   FakeIndex,
   FakeTwitter,
+  noGrok,
   homeBody,
   type HomeEntry,
   requestCursor,
@@ -69,6 +70,7 @@ describe("bird sync timelines", () => {
         random: () => 0,
         stopRequested: () => false,
         embedClient: new FakeEmbed(),
+        grok: noGrok,
         index: () => new FakeIndex(),
         withIndexCopy,
         reader: async (gate) =>

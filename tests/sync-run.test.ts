@@ -32,6 +32,7 @@ import {
   FakeEmbed,
   FakeIndex,
   FakeTwitter,
+  noGrok,
   NO_FACTS,
   pageBody,
   pagesOf,
@@ -77,6 +78,7 @@ describe("bird sync", () => {
     random: () => 0,
     stopRequested: () => stopping,
     embedClient: embed,
+    grok: noGrok,
     index: () => index,
     withIndexCopy: (_storeDir, work) => work((id) => index.facts(id)),
     reader: async (gate) =>

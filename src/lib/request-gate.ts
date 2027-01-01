@@ -8,7 +8,13 @@ import {
   refuseIfHalted,
   setHalt,
 } from "./halt.js";
-import { archiveEntryOf, isArchived, operationOf, writeArchiveEntry } from "./response-archive.js";
+import {
+  archiveEntryOf,
+  GROK_KEY_OPERATION,
+  isArchived,
+  operationOf,
+  writeArchiveEntry,
+} from "./response-archive.js";
 import { archiveDirFor, storeDir, storePaths } from "./store/location.js";
 import { recordRequest } from "./store/request-record.js";
 
@@ -50,12 +56,14 @@ export function haltOnEvidence(
   if (!evidence || (evidence.reason === HaltReason.Auth && !believesRejection)) {
     return undefined;
   }
+  const operation = operationOf(url);
   const found: Halt = {
     since: at.toISOString(),
     reason: evidence.reason,
     status: response.status,
-    operation: operationOf(url),
-    detail: evidence.detail,
+    operation,
+    // The halt is a file and is printed; no word of an answer that may hold a key goes there.
+    detail: operation === GROK_KEY_OPERATION ? "" : evidence.detail,
   };
   setHalt(root, found);
   return readHalt(root) ?? found;

@@ -11,6 +11,7 @@ import {
 import {
   archiveEntryOf,
   findArchiveEntry,
+  GROK_KEY_OPERATION,
   isArchived,
   newArchiveId,
   operationOf,
@@ -26,6 +27,7 @@ import {
   afterError,
   afterResponse,
   isStopped,
+  GROK_SPACING,
   newPace,
   nextSendAt,
   type Pace,
@@ -36,8 +38,8 @@ import {
 import { capLeft, type SyncStateStore } from "./state.js";
 
 /**
- * The gate every logged-in request of a collecting job passes through, `bird sync` and `bird sync
- * timelines` each with their own. It is the one place that holds a run to its limits: only the
+ * The gate every logged-in request of a collecting job passes through, `bird sync`, `bird sync
+ * timelines` and `bird sync grok` each with their own. It is the one place that holds a run to its limits: only the
  * reads its job makes are sent, none while the halt is in force, none beyond the job's own
  * rolling cap or once the whole account reached its limit, each recorded before it is sent and
  * spaced from the last, and each response read for a lock, then archived, before the run acts on
@@ -88,11 +90,12 @@ const FOLLOWERS_PATH = /^\/(?:i\/api\/)?1\.1\/followers\/list\.json$/;
 const TWITTER_HOSTS = new Set(["x.com", "twitter.com", "api.twitter.com"]);
 const GRAPHQL_PATH = /^\/i\/api\/graphql\/[^/]+\/([A-Za-z]+)$/;
 
-/** The reads a job may be allowed: the account check, a list or a conversation, a home page. */
+/** The reads a job may be allowed. */
 export enum ReadKind {
   AccountCheck = "account check",
   List = "list or conversation read",
   Home = "home timeline read",
+  GrokKey = "Grok key read",
 }
 
 /**
@@ -115,6 +118,9 @@ export function readKindOf(url: string, init: RequestInit): ReadKind | undefined
   if (operation !== undefined) {
     if (HOME_OPERATIONS.has(operation)) {
       return method === "GET" ? ReadKind.Home : undefined;
+    }
+    if (operation === GROK_KEY_OPERATION) {
+      return method === "GET" ? ReadKind.GrokKey : undefined;
     }
     if (!LIST_OPERATIONS.has(operation)) {
       return undefined;
@@ -154,6 +160,12 @@ export const SYNC_RULES: GateRules = {
 export const TIMELINES_RULES: GateRules = {
   reads: [ReadKind.AccountCheck, ReadKind.Home],
   spacing: TIMELINES_SPACING,
+  waitsOutPauses: false,
+};
+
+export const GROK_RULES: GateRules = {
+  reads: [ReadKind.AccountCheck, ReadKind.GrokKey],
+  spacing: GROK_SPACING,
   waitsOutPauses: false,
 };
 

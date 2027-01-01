@@ -34,6 +34,8 @@ const SyncConfigSchema = z.object({
       }),
     ])
     .optional(),
+  /** Whether this machine runs `bird sync grok`. */
+  grok: z.boolean().optional(),
 });
 
 const DEFAULT_TIMELINES_MINUTES = 30;
@@ -59,6 +61,7 @@ const REQUIRED_USABLE = {
   dailyRequests: "a positive whole number",
   accountDailyRequests: "a positive whole number",
   timelines: "true, false, or { forYou, following } in minutes",
+  grok: "true or false",
 } as const;
 
 const BirdConfigSchema = z.object({
@@ -71,7 +74,7 @@ const BirdConfigSchema = z.object({
   quoteDepth: ConfigNumberSchema.optional(),
   /** The store: the response archive, the collections ledger, the index, sync's state. */
   storeDir: z.string().trim().min(1).optional(),
-  /** `bird sync`'s request limits, the days between its walks, and the timelines job. */
+  /** `bird sync`'s request limits, the days between its walks, and the other jobs it has. */
   sync: SyncConfigSchema.optional(),
 });
 
@@ -94,10 +97,10 @@ function wellTyped(
 }
 
 /**
- * The config the merged files hold. Throws when `storeDir`, one of `sync`'s two request limits or
- * `sync.timelines` has a value that can't be used: a default would miss the store's halt, raise
- * the limit, or send the requests the timelines job is there to save. Any
- * other field of the wrong type costs only itself and is ignored, inside `sync` too. Since files merge
+ * The config the merged files hold. Throws when `storeDir`, one of `sync`'s two request limits,
+ * `sync.timelines` or `sync.grok` has a value that can't be used: a default would miss the store's
+ * halt, raise the limit, send the requests the timelines job is there to save, or leave the chats
+ * unread. Any other field of the wrong type costs only itself and is ignored, inside `sync` too. Since files merge
  * first, a local field masks the global one, whatever its type.
  */
 function decodeConfig(merged: Record<string, unknown>): BirdConfig {
@@ -105,7 +108,7 @@ function decodeConfig(merged: Record<string, unknown>): BirdConfig {
   if (!BirdConfigSchema.shape.storeDir.safeParse(merged["storeDir"]).success) {
     throw new Error("Invalid config: storeDir must be a path.");
   }
-  for (const field of ["dailyRequests", "accountDailyRequests", "timelines"] as const) {
+  for (const field of ["dailyRequests", "accountDailyRequests", "timelines", "grok"] as const) {
     if (!SyncConfigSchema.shape[field].safeParse(sync.data?.[field]).success) {
       throw new Error(`Invalid config: sync.${field} must be ${REQUIRED_USABLE[field]}.`);
     }

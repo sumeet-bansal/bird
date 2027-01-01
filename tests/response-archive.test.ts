@@ -63,10 +63,13 @@ describe("response archive", () => {
     expect(raw).not.toContain(validCookies.ct0);
   });
 
-  it("skips DMs and account settings", async () => {
+  it("skips DMs, account settings and Grok keys", async () => {
     expect(isArchived("https://x.com/i/api/1.1/dm/inbox_initial_state.json")).toBe(false);
     expect(isArchived("https://x.com/i/api/account/settings.json")).toBe(false);
     expect(isArchived("https://x.com/settings/account")).toBe(false);
+    expect(
+      isArchived("https://x.com/i/api/graphql/any-id/grokAccountJwtQuery?variables=%7B%7D"),
+    ).toBe(false);
 
     const client = new TwitterClient({ cookies: validCookies });
     await client.getCurrentUser();

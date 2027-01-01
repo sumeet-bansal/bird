@@ -16,6 +16,7 @@ import {
   FakeEmbed,
   FakeIndex,
   FakeTwitter,
+  noGrok,
   homeBody,
   pagesOf,
   tempStore,
@@ -100,6 +101,7 @@ describe("a lock, when bird is used", () => {
         random: () => 0,
         stopRequested: () => false,
         embedClient: new FakeEmbed(),
+        grok: noGrok,
         index: () => new FakeIndex(),
         withIndexCopy,
         reader: async (gate) =>

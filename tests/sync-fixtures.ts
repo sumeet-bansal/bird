@@ -380,6 +380,11 @@ export class FakeIndex implements StoreIndex {
   }
 }
 
+/** grok.com for a job that has no business there. */
+export const noGrok = (): never => {
+  throw new Error("this job reads nothing from grok.com");
+};
+
 /** An embed endpoint double answering from a table; unknown tweets are "not found". */
 export class FakeEmbed implements EmbedClient {
   readonly asked: string[] = [];

@@ -7,6 +7,7 @@ import {
   withEngagement,
 } from "./twitter-client-engagement.js";
 import { type TwitterClientFollowMethods, withFollow } from "./twitter-client-follow.js";
+import { type TwitterClientGrokMethods, withGrok } from "./twitter-client-grok.js";
 import { type TwitterClientHomeMethods, withHome } from "./twitter-client-home.js";
 import { type TwitterClientListMethods, withLists } from "./twitter-client-lists.js";
 import { type TwitterClientMediaMethods, withMedia } from "./twitter-client-media.js";
@@ -33,6 +34,7 @@ type TwitterClientInstance = TwitterClientBase &
   TwitterClientDirectMessageMethods &
   TwitterClientEngagementMethods &
   TwitterClientFollowMethods &
+  TwitterClientGrokMethods &
   TwitterClientHomeMethods &
   TwitterClientListMethods &
   TwitterClientMediaMethods &
@@ -58,7 +60,9 @@ const MixedTwitterClient = withNews(
                 withSearch(
                   withTweetDetails(
                     withPosting(
-                      withEngagement(withFollow(withBookmarks(withMedia(TwitterClientBase)))),
+                      withEngagement(
+                        withFollow(withBookmarks(withMedia(withGrok(TwitterClientBase)))),
+                      ),
                     ),
                   ),
                 ),

@@ -146,6 +146,7 @@ describe("cli shared config files", () => {
       "sync.timelines",
       ['"on"', "null", "30", "{ forYou: 0 }", "{ following: '15' }", "{ foryou: 15 }"],
     ],
+    ["sync.grok", ['"true"', "null", "1", "{}"]],
     ["sync.accountDailyRequests", ['"5500"', "null", "0", "-1", "1.5", "Infinity"]],
   ])("refuses a %s it can't use, whatever else the config holds", (field, values) => {
     for (const value of values) {

@@ -3,6 +3,7 @@ import type { Command } from "commander";
 import { timelineIntervals } from "../cli/config.js";
 import type { CliContext } from "../cli/shared.js";
 import { extractTweetId } from "../lib/extract-tweet-id.js";
+import { GrokCom, type GrokReader } from "../lib/grok-com.js";
 import { describeHalt, type Halt } from "../lib/halt.js";
 import { haltAfterCheck } from "../lib/lock-check.js";
 import { StatusKind } from "../lib/output.js";
@@ -13,6 +14,12 @@ import { storeDir, type StorePaths, storePaths } from "../lib/store/location.js"
 import { accountRequests } from "../lib/sync/account-requests.js";
 import { type EmbedClient, HttpEmbedClient } from "../lib/sync/embed.js";
 import { EmbedRoute } from "../lib/sync/embed-route.js";
+import {
+  GROK_TWITTER_DAILY_REQUESTS,
+  type GrokReport,
+  GrokRun,
+  nextGrokRun,
+} from "../lib/sync/grok-run.js";
 import { LockedIndex, type StoreIndex, withIndexCopy } from "../lib/sync/index-port.js";
 import { WriterLock } from "../lib/sync/lock.js";
 import { exitCodeOf, SyncOutcome } from "../lib/sync/outcome.js";
@@ -26,13 +33,14 @@ import {
   TIMELINES_DAILY_REQUESTS,
 } from "../lib/sync/run.js";
 import { SyncStateStore } from "../lib/sync/state.js";
-import { SYNC_RULES, SyncGate, TIMELINES_RULES } from "../lib/sync/sync-gate.js";
+import { GROK_RULES, SYNC_RULES, SyncGate, TIMELINES_RULES } from "../lib/sync/sync-gate.js";
 import {
   type TimelinesReader,
   type TimelinesReport,
   TimelinesRun,
 } from "../lib/sync/timelines-run.js";
 import { TwitterClient } from "../lib/twitter-client.js";
+import type { TwitterClientGrokMethods } from "../lib/twitter-client-grok.js";
 
 /** The forms of `bird sync`. */
 export enum SyncForm {
@@ -46,16 +54,22 @@ export enum SyncForm {
   Resume = "resume",
   /** One read of each home page. */
   Timelines = "timelines",
+  /** The account's chats with Grok. */
+  Grok = "grok",
 }
 
-/** The word that asks for the home pages, where a tweet would stand. */
-const TIMELINES_WORD = "timelines";
+/** The words that ask for a job of its own, where a tweet would stand. */
+const JOB_WORDS = new Map<string, SyncForm>([
+  ["timelines", SyncForm.Timelines],
+  ["grok", SyncForm.Grok],
+]);
 
 /**
- * How long `sync timelines` waits for one answer where no timeout is set. A run holds the job's
- * lock, so one that waited on a dead connection would keep every later run from starting.
+ * How long `sync timelines` and `sync grok` wait for one answer where no timeout is set. A run
+ * holds the job's lock, so one that waited on a dead connection would keep every later run from
+ * starting.
  */
-const TIMELINES_TIMEOUT_MS = 30 * 1000;
+const JOB_TIMEOUT_MS = 30 * 1000;
 
 type SyncFlags = { status?: boolean; dryRun?: boolean; rebuild?: boolean; resume?: boolean };
 
@@ -77,7 +91,7 @@ export function parseSyncForm(
     return {
       ok: false,
       error:
-        "Give one of --status, --dry-run, --rebuild, --resume, timelines or a tweet, not several.",
+        "Give one of --status, --dry-run, --rebuild, --resume, timelines, grok or a tweet, not several.",
     };
   }
   if (form !== undefined) {
@@ -86,13 +100,14 @@ export function parseSyncForm(
   if (argument === undefined) {
     return { ok: true, form: SyncForm.Run };
   }
-  if (argument === TIMELINES_WORD) {
-    return { ok: true, form: SyncForm.Timelines };
+  const job = JOB_WORDS.get(argument);
+  if (job !== undefined) {
+    return { ok: true, form: job };
   }
   const tweetId = extractTweetId(argument);
   return TWEET_ID.test(tweetId)
     ? { ok: true, form: SyncForm.Tweet, tweetId }
-    : { ok: false, error: "Expected a tweet URL or id, or `timelines`." };
+    : { ok: false, error: "Expected a tweet URL or id, `timelines` or `grok`." };
 }
 
 /** What the command reaches the outside world through; tests substitute each. */
@@ -107,7 +122,11 @@ export type SyncEnvironment = {
   /** The same index read through a private copy, for a form that doesn't. */
   withIndexCopy: typeof withIndexCopy;
   /** The reader for the signed-in account, sending through `gate`; undefined without credentials. */
-  reader: (gate: RequestGate) => Promise<(SyncReader & TimelinesReader) | undefined>;
+  reader: (
+    gate: RequestGate,
+  ) => Promise<(SyncReader & TimelinesReader & TwitterClientGrokMethods) | undefined>;
+  /** grok.com, read with the temporary key X gave. */
+  grok: (key: string) => GrokReader;
 };
 
 /** The one JSON line a form other than `--status` prints. */
@@ -116,7 +135,8 @@ export type SyncReport = { outcome: SyncOutcome; detail?: string } & Partial<
 > &
   Partial<Pick<IndexBuildResult, "responsesRead" | "bareUsers" | "tweets" | "users" | "saves">> &
   Partial<DryRunPlan> &
-  Partial<Pick<TimelinesReport, "pages" | "sent">>;
+  Partial<Pick<TimelinesReport, "pages" | "sent">> &
+  Partial<Pick<GrokReport, "grok">>;
 
 /** What an invocation prints, and its exit code: the store's status, or a report with an outcome. */
 export type SyncResult =
@@ -265,6 +285,75 @@ async function syncTimelines(
   }
 }
 
+/**
+ * `bird sync grok`. It has its own lock, state and caps, one for X and one for grok.com, and runs
+ * beside the other jobs.
+ */
+async function syncGrok(
+  paths: StorePaths,
+  settings: SyncSettings,
+  env: SyncEnvironment,
+): Promise<SyncReport> {
+  if (!settings.grok) {
+    const detail = "this machine isn't set to sync Grok chats: set `sync.grok` in the config";
+    return { outcome: SyncOutcome.Error, detail };
+  }
+  const lock = WriterLock.acquire(paths.grokLock);
+  if (!lock) {
+    return { outcome: SyncOutcome.Busy, detail: "the last run of `sync grok` is still going" };
+  }
+  try {
+    const state = new SyncStateStore(paths.grokState, () => lock.isHeld());
+    // Asked first: with a halt in force, the check below can send a request.
+    const dueAt = nextGrokRun(state.current, env.now());
+    if (dueAt) {
+      const detail = `the last run was less than a day ago; the next is due at ${dueAt.toISOString()}`;
+      return { outcome: SyncOutcome.Complete, detail };
+    }
+    const halt = await haltOnJob(paths, settings, env);
+    if (halt) {
+      return { outcome: SyncOutcome.Halted, detail: describeHalt(halt) };
+    }
+    const gate = new SyncGate({
+      root: paths.root,
+      rules: GROK_RULES,
+      state,
+      lock,
+      cap: GROK_TWITTER_DAILY_REQUESTS,
+      accountCap: settings.accountDailyRequests,
+      now: env.now,
+      sleep: env.sleep,
+      random: env.random,
+      stopRequested: env.stopRequested,
+      accountCheckWhileHalted: false,
+    });
+    const run = new GrokRun({
+      paths,
+      gate,
+      state,
+      reader: () => env.reader(gate),
+      grok: env.grok,
+      embed: new EmbedRoute({
+        client: env.embedClient,
+        state,
+        archive: paths.archive,
+        now: env.now,
+        sleep: env.sleep,
+        random: env.random,
+      }),
+      withIndexCopy: env.withIndexCopy,
+      now: env.now,
+      sleep: env.sleep,
+      random: env.random,
+      stopRequested: env.stopRequested,
+      holdsStore: () => lock.isHeld(),
+    });
+    return await run.execute();
+  } finally {
+    lock.release();
+  }
+}
+
 /** Runs one form of `bird sync` against the store at `root` and returns what to print. */
 export async function runSync(
   input: { form: SyncForm; tweetId?: string; root: string; settings: SyncSettings },
@@ -289,6 +378,8 @@ export async function runSync(
         return outcome(await writeStore(input.form, input.tweetId, paths, input.settings, env));
       case SyncForm.Timelines:
         return outcome(await syncTimelines(paths, input.settings, env));
+      case SyncForm.Grok:
+        return outcome(await syncGrok(paths, input.settings, env));
     }
   } catch (error) {
     return outcome({
@@ -309,7 +400,24 @@ function writesStore(form: SyncForm): boolean {
     case SyncForm.Rebuild:
     case SyncForm.Resume:
     case SyncForm.Timelines:
+    case SyncForm.Grok:
       return true;
+  }
+}
+
+/** How long a form waits for one answer where no timeout is set; undefined for no limit. */
+function defaultTimeout(form: SyncForm): number | undefined {
+  switch (form) {
+    case SyncForm.Timelines:
+    case SyncForm.Grok:
+      return JOB_TIMEOUT_MS;
+    case SyncForm.Run:
+    case SyncForm.Tweet:
+    case SyncForm.Status:
+    case SyncForm.DryRun:
+    case SyncForm.Rebuild:
+    case SyncForm.Resume:
+      return undefined;
   }
 }
 
@@ -351,8 +459,8 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
       "Collect the account's likes and bookmarks, with their context, into the local store",
     )
     .argument(
-      "[tweet-id-or-url|timelines]",
-      "Fetch only this tweet's context, without making it a save; or `timelines`, to read the For You and Following pages once into the store",
+      "[tweet-id-or-url|timelines|grok]",
+      "Fetch only this tweet's context, without making it a save; or `timelines`, to read the For You and Following pages once into the store; or `grok`, to store the account's chats with Grok",
     )
     .option("--status", "Print what is stored and pending, and the last 24 hours of requests")
     .option("--dry-run", "Print what a run would request, requesting nothing")
@@ -424,13 +532,12 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
             // Query IDs refresh only on a 404, through the gate, never ahead of the first request.
             return new TwitterClient({
               cookies,
-              timeoutMs:
-                ctx.resolveTimeoutFromOptions(opts) ??
-                (parsed.form === SyncForm.Timelines ? TIMELINES_TIMEOUT_MS : undefined),
+              timeoutMs: ctx.resolveTimeoutFromOptions(opts) ?? defaultTimeout(parsed.form),
               autoRefreshQueryIds: false,
               gate,
             });
           },
+          grok: (key) => new GrokCom(key),
         },
       );
 

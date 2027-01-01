@@ -5,8 +5,14 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { z } from "zod";
 import { isNotFound, writeFileDurable } from "./store/files.js";
 
-/** DMs are other people's private messages; account pages hold the owner's settings. */
-const NOT_ARCHIVED = /\/dm\/|\/account\/|\/settings\b/;
+/** X's query for a temporary key to the account's chats on grok.com. */
+export const GROK_KEY_OPERATION = "grokAccountJwtQuery";
+
+/**
+ * DMs are other people's private messages; account pages hold the owner's settings; the answer to
+ * the key query is a credential.
+ */
+const NOT_ARCHIVED = new RegExp(String.raw`/dm/|/account/|/settings\b|/${GROK_KEY_OPERATION}\b`);
 const RATE_LIMIT_HEADERS = [
   "x-rate-limit-limit",
   "x-rate-limit-remaining",
@@ -25,7 +31,7 @@ const ArchivedResponseSchema = z.object({
 });
 export type ArchivedResponse = z.output<typeof ArchivedResponseSchema>;
 
-/** Whether a response to `url` is kept: everything except DMs and account settings. */
+/** Whether a response to `url` is kept: everything except DMs, account settings and Grok keys. */
 export function isArchived(url: string): boolean {
   return !NOT_ARCHIVED.test(url);
 }

@@ -12,14 +12,20 @@ export type StorePaths = {
   collections: string;
   /** The reads of the home pages, one file per page. */
   timelines: string;
-  /** Which account the store belongs to, written by the first run of either sync job. */
+  /** The account's chats with Grok, one file each. */
+  grokChats: string;
+  /** Which account the store belongs to, written by the first run of any sync job. */
   account: string;
+  /** Which Grok account the chats belong to, written by the first run of `bird sync grok`. */
+  grokAccount: string;
   /** Derived from the archive and the ledger; deleting it loses nothing. */
   index: string;
   /** Sync's working state: its requests of the last 24 hours, attempt counts, the last outcome. */
   state: string;
   /** The working state of `bird sync timelines`: its own requests of the last 24 hours. */
   timelinesState: string;
+  /** The working state of `bird sync grok`: its requests to X, to grok.com and for embeds. */
+  grokState: string;
   /** Every logged-in request of the last days, by any bird command, one file per UTC day. */
   requests: string;
   /** Present while every logged-in request is refused. Any bird process may write it. */
@@ -30,6 +36,8 @@ export type StorePaths = {
   lock: string;
   /** Held by the one `bird sync timelines` run that may write the timelines and its state. */
   timelinesLock: string;
+  /** Held by the one `bird sync grok` run that may write the chats and its state. */
+  grokLock: string;
 };
 
 export function storePaths(root: string): StorePaths {
@@ -38,15 +46,19 @@ export function storePaths(root: string): StorePaths {
     archive: path.join(root, "archive"),
     collections: path.join(root, "collections"),
     timelines: path.join(root, "timelines"),
+    grokChats: path.join(root, "grok"),
     account: path.join(root, "account.json"),
+    grokAccount: path.join(root, "grok-account.json"),
     index: path.join(root, "index.sqlite"),
     state: path.join(root, "sync-state.json"),
     timelinesState: path.join(root, "timelines-state.json"),
+    grokState: path.join(root, "grok-state.json"),
     requests: path.join(root, "requests"),
     halt: path.join(root, "halt.json"),
     haltCheckLock: path.join(root, "halt-check.lock"),
     lock: path.join(root, "sync.lock"),
     timelinesLock: path.join(root, "timelines.lock"),
+    grokLock: path.join(root, "grok.lock"),
   };
 }
 

@@ -28,6 +28,7 @@ import {
   FakeClock,
   FakeEmbed,
   FakeTwitter,
+  noGrok,
   likesCursor,
   pageBody,
   pagesOf,
@@ -164,6 +165,7 @@ describe("bird sync, end to end", () => {
         random: () => 0,
         stopRequested: () => false,
         embedClient: embed,
+        grok: noGrok,
         index: (dir, holdsStore) => new LockedIndex(dir, clock.now, holdsStore),
         withIndexCopy,
         reader: async (gate) =>

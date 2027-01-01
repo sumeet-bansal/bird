@@ -7,9 +7,10 @@ import { FollowListName } from "./lists.js";
 import { SyncOutcome } from "./outcome.js";
 
 /**
- * Sync's working state, `sync-state.json`: what the store itself can't show. The logged-in
+ * A sync job's working state, `sync-state.json` for `bird sync` and a file of its own for each other
+ * job: what the store itself can't show. The logged-in
  * requests sync sent in the last 24 hours, each recorded before it is sent; the embed endpoint's
- * hourly counts; the walks still being read; attempt counts for fetches that didn't deliver; the
+ * hourly counts; the times of requests to grok.com; the walks still being read; attempt counts for fetches that didn't deliver; the
  * last run's outcome.
  */
 
@@ -56,6 +57,8 @@ const SyncStateSchema = z.object({
   requests: z.array(RequestRecordSchema),
   /** Embed requests per clock hour, keyed by the hour's ISO prefix (`2026-12-27T19`). */
   embedHours: z.record(z.string(), z.number().int().nonnegative()),
+  /** When requests went to grok.com, oldest first. They are the key's, not the Twitter session's. */
+  grokRequests: z.array(z.iso.datetime()).optional(),
   openWalks: z.array(OpenWalkSchema),
   /** Fetches that were sent and didn't deliver, keyed by what they were for. */
   attempts: z.record(z.string(), AttemptSchema),
@@ -84,6 +87,12 @@ export function requestsInWindow(requests: readonly RequestRecord[], now: Date):
 /** How many more logged-in requests the rolling cap allows at `now`. */
 export function capLeft(requests: readonly RequestRecord[], now: Date, cap: number): number {
   return Math.max(0, cap - requestsInWindow(requests, now).length);
+}
+
+/** When requests went to grok.com in the 24 hours up to `now`, oldest first. */
+export function grokRequestsInWindow(state: SyncState, now: Date): string[] {
+  const from = now.getTime() - DAY_MS;
+  return (state.grokRequests ?? []).filter((at) => Date.parse(at) > from);
 }
 
 export function countByOperation(requests: readonly RequestRecord[]): Record<string, number> {
@@ -160,6 +169,12 @@ export class SyncStateStore {
     );
     const hour = hourKey(now);
     this.write({ ...this.state, embedHours: { ...kept, [hour]: (kept[hour] ?? 0) + 1 } });
+  }
+
+  /** Records a request about to be sent to grok.com, dropping records older than the window. */
+  recordGrokRequest(now: Date): void {
+    const grokRequests = [...grokRequestsInWindow(this.state, now), now.toISOString()];
+    this.write({ ...this.state, grokRequests });
   }
 
   /** Records an open walk as it now stands, replacing its earlier record. */
