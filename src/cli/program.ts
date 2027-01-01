@@ -32,6 +32,7 @@ export const KNOWN_COMMANDS = new Set([
   "reply",
   "query-ids",
   "read",
+  "read-many",
   "replies",
   "thread",
   "search",

@@ -9,18 +9,24 @@ import {
   filterFullChain,
 } from "../lib/thread-filters.js";
 import { TwitterClient } from "../lib/twitter-client.js";
-import { ReadFailureKind, type TweetReadFailure } from "../lib/tweet-read-failure.js";
+import {
+  isVerdictOnTweet,
+  ReadFailureKind,
+  type TweetReadFailure,
+} from "../lib/tweet-read-failure.js";
 import type { TweetData, TweetWithMeta } from "../lib/twitter-client-types.js";
+
+/** A failure as JSON output gives it, absent fields as null. */
+function failureFields({ kind, reason, status, message }: TweetReadFailure) {
+  return { kind, reason: reason ?? null, status: status ?? null, message };
+}
 
 /** `read --json`'s failure document: one object on stdout, so callers can branch on `kind`. */
 export function readFailureJson(failure: TweetReadFailure): string {
-  const { kind, reason, status, message } = failure;
-  return JSON.stringify(
-    { error: { kind, reason: reason ?? null, status: status ?? null, message } },
-    null,
-    2,
-  );
+  return JSON.stringify({ error: failureFields(failure) }, null, 2);
 }
+
+const TWEET_ID = /^\d+$/;
 
 export function registerReadCommands(program: Command, ctx: CliContext): void {
   program
@@ -71,6 +77,53 @@ export function registerReadCommands(program: Command, ctx: CliContext): void {
           console.log(readFailureJson(result.failure));
         }
         console.error(`${ctx.p(StatusKind.Err)}Failed to read tweet: ${result.error}`);
+        process.exit(1);
+      }
+    });
+
+  program
+    .command("read-many")
+    .description("Read many tweets by ID or URL, one request for each 100")
+    .argument("<tweet-id-or-url...>", "Tweet IDs or URLs to read")
+    .option("--json", "Output as JSON")
+    .option("--json-full", "Output as JSON with full raw API response in _raw field")
+    .action(async (tweetIdsOrUrls: string[], cmdOpts: { json?: boolean; jsonFull?: boolean }) => {
+      const opts = program.opts();
+      const timeoutMs = ctx.resolveTimeoutFromOptions(opts);
+      const quoteDepth = ctx.resolveQuoteDepthFromOptions(opts);
+
+      const tweetIds = tweetIdsOrUrls.map((input) => ctx.extractTweetId(input));
+      const invalid = tweetIds.filter((id) => !TWEET_ID.test(id));
+      if (invalid.length > 0) {
+        console.error(`${ctx.p(StatusKind.Err)}Not a tweet ID or URL: ${invalid.join(", ")}`);
+        process.exit(1);
+      }
+
+      const { cookies, warnings } = await ctx.resolveCredentialsFromOptions(opts);
+
+      for (const warning of warnings) {
+        console.error(`${ctx.p(StatusKind.Warn)}${warning}`);
+      }
+
+      if (!cookies.authToken || !cookies.ct0) {
+        console.error(`${ctx.p(StatusKind.Err)}Missing required credentials`);
+        process.exit(1);
+      }
+
+      const client = new TwitterClient({ cookies, timeoutMs, quoteDepth });
+      const includeRaw = cmdOpts.jsonFull ?? false;
+      const { tweets, failures } = await client.getTweets(tweetIds, { includeRaw });
+
+      if (cmdOpts.json || cmdOpts.jsonFull) {
+        const failed = failures.map(({ id, ...failure }) => ({ id, ...failureFields(failure) }));
+        console.log(JSON.stringify({ tweets, failures: failed }, null, 2));
+      } else {
+        ctx.printTweets(tweets);
+      }
+      for (const { id, message } of failures) {
+        console.error(`${ctx.p(StatusKind.Err)}Failed to read ${id}: ${message}`);
+      }
+      if (!failures.every(({ kind }) => isVerdictOnTweet(kind))) {
         process.exit(1);
       }
     });

@@ -20,6 +20,7 @@ const FALLBACK_QUERY_IDS = {
   CreateBookmark: "aoDbu3RHznuiSkQ9aNM67Q",
   DeleteBookmark: "Wlmlj2-xzyS1GN3a6cj-mQ",
   TweetDetail: "97JF30KziU00483E_8elBA",
+  TweetResultsByRestIds: "yW_CmYWEKwaOpAEHpNSReg",
   SearchTimeline: "M1jEez78PEfVfbQLvlWMvQ",
   UserArticlesTweets: "8zBy9h4L90aDL02RsBcCFg",
   UserTweets: "Wms1GvIiHXAPBaCr9KblaA",

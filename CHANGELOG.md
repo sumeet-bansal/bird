@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (0.14.0)
+
+### Added
+- `bird read-many`: reads many tweets by ID or URL, one request for each 100. Its JSON lists the tweets in the order asked and names each ID that gave none, with why.
+
 ## 0.13.0 — 2027-01-01
 
 ### Added

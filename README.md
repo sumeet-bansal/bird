@@ -12,6 +12,7 @@ bird check                                     # which credentials were found, a
 
 bird read https://x.com/user/status/1234567890123456789
 bird 1234567890123456789 --json                # shorthand for read
+bird read-many 1234567890123456789 1234567890123456790 --json  # one request for each 100
 bird thread 1234567890123456789 --author-chain --json
 bird replies 1234567890123456789 --max-pages 3 --json
 
@@ -51,6 +52,7 @@ bird query-ids --fresh                         # re-scrape GraphQL query IDs; ex
 | Command | What it does |
 | --- | --- |
 | `read`, `replies`, `thread` | One tweet, its replies, or its conversation. `thread` filters with `--author-chain` (the author's connected self-replies), `--author-only`, `--rooted-thread` (root through the focal tweet and its descendants), and `--thread-meta` (adds `isThread`, `threadPosition`, `hasSelfReplies`, `threadRootId`). |
+| `read-many` | Many tweets by ID or URL, one request for each 100 (Output, below). |
 | `search`, `mentions` | `SearchTimeline` results, 20 tweets a page. |
 | `user-tweets`, `profile`, `about` | A profile timeline, the full profile, and the account's origin and location details. |
 | `home` | The For You or Following feed. `--synced` prints what `bird sync timelines` recorded in place of fetching (The home timelines, below). |
@@ -84,7 +86,8 @@ Paging: `--all` follows cursors to the end, `--cursor` resumes from a previous p
   | `auth` | Missing, expired or rejected credentials: 401, an auth error code, or a 403 without a code | Fix credentials |
 
   A 429, 401 or 404 decides by its status alone. For a 403, a 5xx, or a 200 whose errors left no usable tweet, a GraphQL error code decides: 88 is `rate_limited` and the auth codes (32, 89, 239, 326, 353) are `auth`, and on a 200 those two outrank a tombstone or unavailable result. Other GraphQL errors beside a tombstone leave its verdict standing.
-- `read` returns the full text of Notes and Articles.
+- `read-many --json` and `--json-full` print `{ "tweets": [...], "failures": [...] }`. `tweets` holds the same objects `read` prints, `failures` one `{ "id", "kind", "reason", "status", "message" }` for each ID that gave no tweet, with the kinds above; both keep the order the IDs were given in, and a repeated ID is read once. Each failure also goes to stderr. A missing tweet is an answer, so the exit code is `0` when every failure is `not_found` or `unavailable`, and `1` when any other is among them. A request that fails ends the command, and the IDs it asked for and those not asked yet are all listed with its failure. An argument that is no tweet ID or URL exits `1`, with no tweet read.
+- `read` returns the full text of Notes and Articles. `read-many` does too where X's answer holds it, but never sends the second request `read` makes for an Article that came with its title alone.
 - Paid ads are dropped from parsed timelines.
 - A timeline entry that doesn't match the shared GraphQL schemas is skipped, with one stderr warning naming the failing field paths (never their values); the rest of the page still parses. The same holds for a `news` entry or module item and a `dms` or `dm` message, user, or conversation, whose warning never names its id.
 - A successful response whose body doesn't match its schema as a whole fails its request with an error naming the operation and the failing field paths (never their values); some reads then try another query ID or endpoint, a command left without a usable response exits `1`, and a lookup that only adds to a result, such as the article text `read` fetches separately, is skipped instead.

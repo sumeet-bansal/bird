@@ -40,6 +40,20 @@ export enum ReadFailureReason {
   Network = "Network",
 }
 
+/** Whether a failure is X's answer about the tweet itself, which asking again won't change. */
+export function isVerdictOnTweet(kind: ReadFailureKind): boolean {
+  switch (kind) {
+    case ReadFailureKind.NotFound:
+    case ReadFailureKind.Unavailable:
+      return true;
+    case ReadFailureKind.RateLimited:
+    case ReadFailureKind.Transient:
+    case ReadFailureKind.Parse:
+    case ReadFailureKind.Auth:
+      return false;
+  }
+}
+
 export type TweetReadFailure = {
   kind: ReadFailureKind;
   reason?: string;

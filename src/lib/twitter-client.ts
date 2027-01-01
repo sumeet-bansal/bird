@@ -13,6 +13,7 @@ import { type TwitterClientListMethods, withLists } from "./twitter-client-lists
 import { type TwitterClientMediaMethods, withMedia } from "./twitter-client-media.js";
 import { type TwitterClientNewsMethods, withNews } from "./twitter-client-news.js";
 import { type TwitterClientPostingMethods, withPosting } from "./twitter-client-posting.js";
+import { type TwitterClientReadManyMethods, withReadMany } from "./twitter-client-read-many.js";
 import { type TwitterClientSearchMethods, withSearch } from "./twitter-client-search.js";
 import { type TwitterClientTimelineMethods, withTimelines } from "./twitter-client-timelines.js";
 import {
@@ -40,6 +41,7 @@ type TwitterClientInstance = TwitterClientBase &
   TwitterClientMediaMethods &
   TwitterClientNewsMethods &
   TwitterClientPostingMethods &
+  TwitterClientReadManyMethods &
   TwitterClientSearchMethods &
   TwitterClientTimelineMethods &
   TwitterClientTweetDetailMethods &
@@ -61,7 +63,9 @@ const MixedTwitterClient = withNews(
                   withTweetDetails(
                     withPosting(
                       withEngagement(
-                        withFollow(withBookmarks(withMedia(withGrok(TwitterClientBase)))),
+                        withFollow(
+                          withBookmarks(withMedia(withReadMany(withGrok(TwitterClientBase)))),
+                        ),
                       ),
                     ),
                   ),

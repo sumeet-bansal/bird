@@ -106,6 +106,12 @@ export interface GetTweetResult {
   failure?: TweetReadFailure;
 }
 
+/** What `getTweets` read: each id asked for is in one list or the other. */
+export interface ReadManyResult {
+  tweets: TweetData[];
+  failures: Array<{ id: string } & TweetReadFailure>;
+}
+
 export type SearchResult =
   | {
       success: true;

@@ -48,6 +48,7 @@ import {
   ListMembershipsResponseSchema,
   ListOwnershipsResponseSchema,
 } from "../src/lib/twitter-client-lists.js";
+import { TweetResultsResponseSchema } from "../src/lib/twitter-client-read-many.js";
 import { SearchTimelineResponseSchema } from "../src/lib/twitter-client-search.js";
 import { TweetDetailResponseSchema } from "../src/lib/twitter-client-tweet-detail.js";
 import {
@@ -75,6 +76,7 @@ const ENVELOPE_SCHEMAS: Partial<Record<string, z.ZodType>> = {
   ListOwnerships: ListOwnershipsResponseSchema,
   SearchTimeline: SearchTimelineResponseSchema,
   TweetDetail: TweetDetailResponseSchema,
+  TweetResultsByRestIds: TweetResultsResponseSchema,
 
   // Mutations: posting, media, engagement, bookmarks, follow. REST endpoints archive under their
   // last path segment: `create-json` is friendships/create.json and also media/metadata/create.json,
@@ -142,16 +144,16 @@ function collectNodes(value: unknown, nodes: Node[]): void {
     return;
   }
   for (const [key, nested] of Object.entries(value)) {
-    // `tweetResult` holds the tweet of a by-id lookup (TweetResultByRestId).
-    if (
-      (key === "tweet_results" || key === "tweetResult" || key === "user_results") &&
-      isRecord(nested) &&
-      "result" in nested
-    ) {
-      nodes.push({
-        kind: key === "user_results" ? NodeKind.User : NodeKind.Tweet,
-        value: nested["result"],
-      });
+    // `tweetResult` holds the tweet of a by-id lookup, or the list of them a batch lookup answers.
+    if (key === "tweet_results" || key === "tweetResult" || key === "user_results") {
+      for (const holder of Array.isArray(nested) ? nested : [nested]) {
+        if (isRecord(holder) && "result" in holder) {
+          nodes.push({
+            kind: key === "user_results" ? NodeKind.User : NodeKind.Tweet,
+            value: holder["result"],
+          });
+        }
+      }
     }
     if (key === "instructions" && Array.isArray(nested)) {
       for (const instruction of nested) {
