@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, setSystemTime, spyOn } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Command } from "commander";
@@ -112,6 +112,7 @@ describe("bird home --synced", () => {
 
   afterEach(() => {
     mock.restore();
+    setSystemTime();
     globalThis.fetch = realFetch;
     useStoreDir(null);
     rmSync(root, { recursive: true, force: true });
@@ -259,6 +260,7 @@ describe("bird home --synced", () => {
     expect(unreadable.err).toEqual([expect.stringMatching(/temporarily locked\.(?!.*Meanwhile)/)]);
 
     configure("false");
+    setSystemTime(clock.now());
     const fetching = await home(["--synced"], { whole: true });
     expect(fetching.exitCode).toBe(5);
     expect(fetching.err).toEqual([expect.stringContaining("temporarily locked.")]);

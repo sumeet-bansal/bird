@@ -451,7 +451,7 @@ describe("bird sync, end to end", () => {
     expect(recorded).toEqual(twitter.requests.map((request) => operationOf(request.url.href)));
   });
 
-  it("halts at a lock in the middle of a run and sends nothing until a person resumes", async () => {
+  it("halts at a lock in the middle of a run, sends nothing meanwhile, and runs on once resumed", async () => {
     let locked = true;
     twitter = new FakeTwitter().route((url) =>
       locked && url.pathname.endsWith("/TweetDetail") && twitter.count("TweetDetail") === 2
@@ -472,7 +472,7 @@ describe("bird sync, end to end", () => {
     expect(savesHeld(root).flat()).toHaveLength(7);
     expect(rowsOf(root, "SELECT * FROM collection_items")).toHaveLength(7);
 
-    clock.advance(DAY_MS);
+    clock.advance(60_000);
     expect((await sync()).exitCode).toBe(5);
     expect(twitter.requests).toHaveLength(sent);
     expect(embed.asked).toHaveLength(asked);

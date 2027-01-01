@@ -10,7 +10,6 @@ import { recordRequest } from "../src/lib/store/request-record.js";
 import { readState, SyncStateStore } from "../src/lib/sync/state.js";
 import {
   GateRefusal,
-  type GateRules,
   ReadKind,
   readKindOf,
   StopReason,
@@ -38,11 +37,11 @@ describe("the sync gate", () => {
   let stopping: boolean;
 
   const gateWith = (
-    options: { cap?: number; accountCap?: number; resume?: boolean; rules?: GateRules } = {},
+    options: { cap?: number; accountCap?: number; resume?: boolean } = {},
   ): SyncGate =>
     new SyncGate({
       root,
-      rules: options.rules ?? SYNC_RULES,
+      rules: SYNC_RULES,
       state: new SyncStateStore(paths.state, () => true),
       lock: { isHeld: () => lockHeld },
       cap: options.cap ?? 300,
@@ -339,23 +338,6 @@ describe("the sync gate", () => {
     await gate.request(ACCOUNT_CHECK_URL, {}, answer('{"screen_name":"invented_owner"}'));
     await expect(gate.request(BOOKMARKS, {}, answer())).rejects.toThrow(GateRefusal);
     expect(sent).toEqual([BOOKMARKS, ACCOUNT_CHECK_URL]);
-  });
-
-  it("lets one home page past a halt, and no other kind of read", async () => {
-    await gateWith().request(BOOKMARKS, {}, answer(LOCKED, 403));
-    const HOME = `${GRAPHQL}/HomeTimeline`;
-    const past = (url: string, times: number): Promise<unknown> => {
-      const gate = gateWith({ rules: TIMELINES_RULES });
-      const pass = { onSend: () => undefined, onNeverLeft: () => undefined };
-      return gate.pastHalt(pass, async () => {
-        for (const _ of Array.from({ length: times })) {
-          await gate.request(url, {}, answer());
-        }
-      });
-    };
-    await expect(past(ACCOUNT_CHECK_URL, 1)).rejects.toThrow(GateRefusal);
-    await expect(past(HOME, 2)).rejects.toThrow(GateRefusal);
-    expect(sent).toEqual([BOOKMARKS, HOME]);
   });
 
   it("doesn't send a request when another process sets the halt while it waits its turn", async () => {

@@ -7,9 +7,10 @@ import { ACCOUNT_LOCKED_CODE, AUTH_ERROR_CODES, numericCodes } from "./error-cod
 /**
  * The halt: while `halt.json` exists in the store, no bird command sends a logged-in request. Any
  * bird process sets it when a response shows the account locked or the session rejected, since
- * every later request would fail too and pressing on risks the account. A person clears it with
- * `bird sync --resume`. After a lock, `bird sync timelines` also asks for one page of For You now
- * and then, and clears it when Twitter serves the page without an error.
+ * every later request would fail too and pressing on risks the account. After a lock, a command
+ * that is about to use the session first checks whether the lock is over (`lock-check.ts`), and
+ * clears the halt when it is. A rejected session waits for a person, who clears any halt with
+ * `bird sync --resume`.
  */
 
 export enum HaltReason {
@@ -29,34 +30,25 @@ const HaltSchema = z.object({
   operation: z.string(),
   /** Twitter's own error message. */
   detail: z.string(),
-  /** The checks `bird sync timelines` has made since the lock, none of which cleared it. */
-  checks: z.object({ made: z.number().int().positive(), lastAt: z.iso.datetime() }).optional(),
+  /** When a lock was last checked, without clearing. */
+  checkedAt: z.iso.datetime().optional(),
 });
 export type Halt = z.output<typeof HaltSchema>;
 
-/** Hours until each check: the first from the lock, the others from the check before. */
-const CHECK_AFTER_HOURS = [0.5, 1, 2] as const;
-const LATER_CHECKS_AFTER_HOURS = 4;
+/** The least time from a lock to its first check, and from each check to the next. */
+const LOCK_CHECK_COOLDOWN_MS = 5 * 60 * 1000;
 
-/** When `bird sync timelines` next checks a lock. Undefined for a halt only a person clears. */
+/** From when a command checks the lock again. Undefined for a halt only a person clears. */
 export function nextHaltCheck(halt: Halt): Date | undefined {
   switch (halt.reason) {
     case HaltReason.Locked: {
-      const last = Date.parse(halt.checks?.lastAt ?? halt.since);
-      const hours = CHECK_AFTER_HOURS[halt.checks?.made ?? 0] ?? LATER_CHECKS_AFTER_HOURS;
-      return Number.isNaN(last) ? undefined : new Date(last + hours * 60 * 60 * 1000);
+      const last = Date.parse(halt.checkedAt ?? halt.since);
+      return Number.isNaN(last) ? undefined : new Date(last + LOCK_CHECK_COOLDOWN_MS);
     }
     case HaltReason.Auth:
     case HaltReason.Unreadable:
       return undefined;
   }
-}
-
-let checksLocks = false;
-
-/** Says whether this machine runs `bird sync timelines`, and so what ends a lock on it. */
-export function useHaltChecks(on: boolean): void {
-  checksLocks = on;
 }
 
 /** The fields that can say an account is locked; an odd one doesn't hide what the others say. */
@@ -138,20 +130,32 @@ export function setHalt(root: string, halt: Halt): void {
   }
 }
 
-/**
- * Writes `next` in place of the lock `lock`, or clears it for undefined. Does nothing once another
- * process has cleared that lock or set another halt.
- */
-export function replaceLock(root: string, lock: Halt, next: Halt | undefined): void {
+/** Whether the halt in force is still `lock` as it was read: not cleared, replaced or checked since. */
+function stillStands(root: string, lock: Halt): boolean {
   const standing = readHalt(root);
-  if (standing?.reason !== HaltReason.Locked || standing.since !== lock.since) {
-    return;
+  return (
+    standing?.reason === HaltReason.Locked &&
+    standing.since === lock.since &&
+    standing.checkedAt === lock.checkedAt
+  );
+}
+
+/** Sets when `lock` was last checked, undefined for never. False, and no change, if it moved on. */
+export function markLockChecked(root: string, lock: Halt, checkedAt: string | undefined): boolean {
+  const stands = stillStands(root, lock);
+  if (stands) {
+    writeJsonDurable(storePaths(root).halt, { ...lock, checkedAt });
   }
-  if (next) {
-    writeJsonDurable(storePaths(root).halt, next);
-  } else {
+  return stands;
+}
+
+/** Clears `lock`. False, and no change, if it moved on. */
+export function clearLock(root: string, lock: Halt): boolean {
+  const stands = stillStands(root, lock);
+  if (stands) {
     clearHalt(root);
   }
+  return stands;
 }
 
 /** Clears the halt. Throws when the file can't be removed, since the halt then still stands. */
@@ -165,11 +169,11 @@ export function clearHalt(root: string): void {
   }
 }
 
-/** What ends a halt on this machine. */
+/** What ends a halt. */
 export function describeHaltEnd(halt: Halt): string {
-  const next = checksLocks ? nextHaltCheck(halt) : undefined;
+  const next = nextHaltCheck(halt);
   return next
-    ? `\`bird sync timelines\` checks the account from ${next.toISOString()} on. To clear it sooner, a person checks the session in the browser, then runs \`bird sync --resume\`.`
+    ? `The first command to use the account from ${next.toISOString()} on checks whether the lock is over. To clear it sooner, a person checks the session in the browser, then runs \`bird sync --resume\`.`
     : "Only a person can clear it, by checking the session in the browser and running `bird sync --resume`.";
 }
 

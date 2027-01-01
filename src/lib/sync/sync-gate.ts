@@ -1,7 +1,13 @@
 import { ACCOUNT_CHECK_URL } from "../account-check.js";
 import { describeHalt, readHalt } from "../halt.js";
 import { homeOperation, HomePage } from "../home-page.js";
-import { haltOnEvidence, QUERY_ID_SCRAPE, type RequestGate, type Send } from "../request-gate.js";
+import {
+  announceHalt,
+  haltOnEvidence,
+  QUERY_ID_SCRAPE,
+  type RequestGate,
+  type Send,
+} from "../request-gate.js";
 import {
   archiveEntryOf,
   findArchiveEntry,
@@ -170,34 +176,6 @@ export type SyncGateDeps = {
 
 const WAIT_SLICE_MS = 5000;
 
-/** One home-page request let through a halt, and what the gate tells whoever made it. */
-export type HaltPass = {
-  /** The request goes out now. */
-  onSend: (at: Date) => void;
-  /** It never left this machine, so Twitter can't have seen it. */
-  onNeverLeft: () => void;
-};
-
-/** What a request fails with when no connection was made. Any other failure may follow a send. */
-const NOT_CONNECTED = new Set([
-  "EADDRNOTAVAIL",
-  "EAI_AGAIN",
-  "ECONNREFUSED",
-  "EHOSTUNREACH",
-  "ENETDOWN",
-  "ENETUNREACH",
-  "ENOTFOUND",
-]);
-
-function neverLeft(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    NOT_CONNECTED.has(error.code)
-  );
-}
-
 export class SyncGate implements RequestGate {
   /** Set once the run may send nothing further; every later request is refused. */
   stop: Stop | undefined;
@@ -209,7 +187,6 @@ export class SyncGate implements RequestGate {
   /** Responses this run received. */
   answered = 0;
   private readonly paces = new Map<string, Pace>();
-  private haltPass: HaltPass | undefined;
 
   constructor(private readonly deps: SyncGateDeps) {}
 
@@ -227,16 +204,6 @@ export class SyncGate implements RequestGate {
     this.collected = [];
     const result = await work();
     return { result, responses: this.collected };
-  }
-
-  /** Runs `work`, whose first home-page request the halt doesn't hold back. Any other it does. */
-  async pastHalt<T>(pass: HaltPass, work: () => Promise<T>): Promise<T> {
-    this.haltPass = pass;
-    try {
-      return await work();
-    } finally {
-      this.haltPass = undefined;
-    }
   }
 
   /** Whether an endpoint backed off so often that this run asks nothing more of it. */
@@ -270,10 +237,7 @@ export class SyncGate implements RequestGate {
     }
     this.requireLock();
     const halt = readHalt(this.deps.root);
-    const passes =
-      (this.deps.accountCheckWhileHalted && kind === ReadKind.AccountCheck) ||
-      (this.haltPass !== undefined && kind === ReadKind.Home);
-    if (halt && !passes) {
+    if (halt && !(this.deps.accountCheckWhileHalted && kind === ReadKind.AccountCheck)) {
       this.latch(StopReason.Halted, describeHalt(halt));
     }
     if (capLeft(this.deps.state.current.requests, this.deps.now(), this.deps.cap) <= 0) {
@@ -351,7 +315,6 @@ export class SyncGate implements RequestGate {
   private record(id: string, operation: string): void {
     const at = this.deps.now();
     try {
-      this.haltPass?.onSend(at);
       this.deps.state.recordRequest({
         id,
         at: at.toISOString(),
@@ -402,19 +365,14 @@ export class SyncGate implements RequestGate {
     // A wait can last a rate-limit window: the halt, the lock and the limits are checked again.
     this.admit(kind, operation, isGet);
     const id = newArchiveId();
-    const pass = this.haltPass;
     this.record(id, operation);
-    this.haltPass = undefined;
 
     const answer = await (async (): Promise<{ response: Response; body: string } | undefined> => {
       try {
         // A redirect would be a second request, uncounted, to a URL nothing checked.
         const response = await send(url, { ...init, redirect: "manual" });
         return { response, body: await response.clone().text() };
-      } catch (error) {
-        if (neverLeft(error)) {
-          pass?.onNeverLeft();
-        }
+      } catch {
         return undefined;
       }
     })();
@@ -428,12 +386,10 @@ export class SyncGate implements RequestGate {
 
     // The halt comes first: a response that can't be archived must still stop every command.
     try {
-      if (haltOnEvidence(this.deps.root, url, response, body, at)) {
-        const halt = readHalt(this.deps.root);
-        this.stop ??= {
-          reason: StopReason.Halted,
-          detail: halt ? describeHalt(halt) : "this run set the halt",
-        };
+      const halt = haltOnEvidence(this.deps.root, url, response, body, at);
+      if (halt) {
+        announceHalt(halt);
+        this.stop ??= { reason: StopReason.Halted, detail: describeHalt(halt) };
       }
     } catch (error) {
       this.latch(StopReason.Failed, `the halt could not be written: ${String(error)}`);

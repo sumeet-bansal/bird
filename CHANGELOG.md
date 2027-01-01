@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Added
-- The end of a lock: on a machine that syncs timelines, `bird sync timelines` finds out by itself when the lock is over and clears the halt. It asks for one page of For You after 30 minutes, then at growing intervals up to four hours, and goes on once the page comes without an error. `halt.nextCheckAt` in `bird sync --status` gives the next time.
+- The end of a lock: bird finds out by itself when a lock is over. A command that uses the account's session first asks for one page of For You, at most once in five minutes, and goes on with its own work once the page comes without an error. `halt.nextCheckAt` in `bird sync --status` gives the time of the next check.
 
 ### Changed
 - An authentication error beside a lock error, or after a lock, leaves the halt to a person.

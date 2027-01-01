@@ -2,7 +2,6 @@ import type { Command } from "commander";
 import { z } from "zod";
 import { timelineIntervals } from "../cli/config.js";
 import type { CliContext } from "../cli/shared.js";
-import { describeHalt, readHalt } from "../lib/halt.js";
 import { HomePage, homePageTitle } from "../lib/home-page.js";
 import { StatusKind } from "../lib/output.js";
 import { sleep } from "../lib/sleep.js";
@@ -47,8 +46,7 @@ export function registerHomeCommand(
     const root = storeDir();
     const everyMinutes = timelineIntervals(ctx.config)?.[page];
     if (!root || everyMinutes === undefined) {
-      const halt = root ? readHalt(root) : undefined;
-      return halt ? fail(`bird: ${describeHalt(halt)}`, exitCodeOf(SyncOutcome.Halted)) : false;
+      return false;
     }
     const paths = storePaths(root);
     const includeRaw = flags.jsonFull ?? false;

@@ -16,12 +16,15 @@ import { registerSyncCommand } from "../commands/sync.js";
 import { registerTweetActionCommands } from "../commands/tweet-actions.js";
 import { registerUserTweetsCommand } from "../commands/user-tweets.js";
 import { registerUserCommands } from "../commands/users.js";
-import { describeHalt, readHalt } from "../lib/halt.js";
+import { describeHalt } from "../lib/halt.js";
+import { haltAfterCheck } from "../lib/lock-check.js";
 import { StatusKind } from "../lib/output.js";
+import { sleep } from "../lib/sleep.js";
 import { storeDir } from "../lib/store/location.js";
 import { exitCodeOf, SyncOutcome } from "../lib/sync/outcome.js";
+import { TwitterClient } from "../lib/twitter-client.js";
 import { getCliVersion } from "../lib/version.js";
-import { collectCookieSource } from "./config.js";
+import { collectCookieSource, timelineIntervals } from "./config.js";
 import type { CliContext } from "./shared.js";
 
 export const KNOWN_COMMANDS = new Set([
@@ -74,10 +77,15 @@ function ignoresHalt(command: Command): boolean {
 
 /**
  * Whether a command refuses on the halt itself, saying more than the shared line does: `home
- * --synced` adds how old its last read is.
+ * --synced` on a machine that syncs timelines adds how old its last read is. It sends nothing
+ * there, so it makes no check after a lock either.
  */
-function answersHaltItself(command: Command): boolean {
-  return command.name() === "home" && command.opts<{ synced?: boolean }>().synced === true;
+function answersHaltItself(command: Command, config: CliContext["config"]): boolean {
+  return (
+    command.name() === "home" &&
+    command.opts<{ synced?: boolean }>().synced === true &&
+    timelineIntervals(config) !== undefined
+  );
 }
 
 export function createProgram(ctx: CliContext): Command {
@@ -192,17 +200,30 @@ export function createProgram(ctx: CliContext): Command {
     .option("--no-emoji", "Disable emoji output")
     .option("--no-color", "Disable ANSI colors (or set NO_COLOR)");
 
-  program.hook("preAction", (_thisCommand, actionCommand) => {
+  program.hook("preAction", async (_thisCommand, actionCommand) => {
     ctx.applyOutputFromCommand(actionCommand);
     // Without its config a command can't know which store holds the halt and the request count.
     if (ctx.configError !== undefined && !ignoresHalt(actionCommand)) {
       console.error(`${ctx.p(StatusKind.Err)}bird: ${ctx.configError}`);
       process.exit(1);
     }
-    // Every logged-in command stops here while the halt is in force, before its first request.
+    // Every logged-in command stops here while the halt is in force, before its first request of
+    // its own. A lock that is due a check gets it first.
     const root = storeDir();
-    const answered = ignoresHalt(actionCommand) || answersHaltItself(actionCommand);
-    const halt = root && !answered ? readHalt(root) : undefined;
+    const answered = ignoresHalt(actionCommand) || answersHaltItself(actionCommand, ctx.config);
+    const halt =
+      root && !answered
+        ? await haltAfterCheck(root, {
+            now: () => new Date(),
+            sleep,
+            reader: async (gate) => {
+              const { cookies } = await ctx.resolveCredentialsFromOptions(program.opts());
+              return cookies.authToken && cookies.ct0
+                ? new TwitterClient({ cookies, autoRefreshQueryIds: false, gate })
+                : undefined;
+            },
+          })
+        : undefined;
     if (halt) {
       console.error(`${ctx.p(StatusKind.Err)}bird: ${describeHalt(halt)}`);
       process.exit(exitCodeOf(SyncOutcome.Halted));

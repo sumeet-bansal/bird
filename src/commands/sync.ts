@@ -3,11 +3,14 @@ import type { Command } from "commander";
 import { timelineIntervals } from "../cli/config.js";
 import type { CliContext } from "../cli/shared.js";
 import { extractTweetId } from "../lib/extract-tweet-id.js";
-import { describeHalt, readHalt } from "../lib/halt.js";
+import { describeHalt, type Halt } from "../lib/halt.js";
+import { haltAfterCheck } from "../lib/lock-check.js";
 import { StatusKind } from "../lib/output.js";
+import type { RequestGate } from "../lib/request-gate.js";
 import { sleep } from "../lib/sleep.js";
 import type { IndexBuildResult } from "../lib/store/index-build.js";
 import { storeDir, type StorePaths, storePaths } from "../lib/store/location.js";
+import { accountRequests } from "../lib/sync/account-requests.js";
 import { type EmbedClient, HttpEmbedClient } from "../lib/sync/embed.js";
 import { EmbedRoute } from "../lib/sync/embed-route.js";
 import { LockedIndex, type StoreIndex, withIndexCopy } from "../lib/sync/index-port.js";
@@ -104,7 +107,7 @@ export type SyncEnvironment = {
   /** The same index read through a private copy, for a form that doesn't. */
   withIndexCopy: typeof withIndexCopy;
   /** The reader for the signed-in account, sending through `gate`; undefined without credentials. */
-  reader: (gate: SyncGate) => Promise<(SyncReader & TimelinesReader) | undefined>;
+  reader: (gate: RequestGate) => Promise<(SyncReader & TimelinesReader) | undefined>;
 };
 
 /** The one JSON line a form other than `--status` prints. */
@@ -122,6 +125,25 @@ export type SyncResult =
 
 function outcome(report: SyncReport): SyncResult {
   return { exitCode: exitCodeOf(report.outcome), report };
+}
+
+/**
+ * The halt that keeps a job from starting, once a lock due a check has had it. At the account's
+ * limit, or told to stop, a job sends nothing, this check included.
+ */
+function haltOnJob(
+  paths: StorePaths,
+  settings: SyncSettings,
+  env: SyncEnvironment,
+): Promise<Halt | undefined> {
+  return haltAfterCheck(paths.root, {
+    reader: env.reader,
+    now: env.now,
+    sleep: env.sleep,
+    heldBack: () =>
+      env.stopRequested() ||
+      accountRequests(paths, [], env.now()).total >= settings.accountDailyRequests,
+  });
 }
 
 /** The forms that write the store: one at a time, under the writer lock. */
@@ -144,8 +166,8 @@ async function writeStore(
       return { outcome: SyncOutcome.Complete, detail: "the index is rebuilt", ...counts };
     }
     const state = new SyncStateStore(paths.state, () => lock.isHeld());
-    const halt = readHalt(paths.root);
-    if (halt && form !== SyncForm.Resume) {
+    const halt = form === SyncForm.Resume ? undefined : await haltOnJob(paths, settings, env);
+    if (halt) {
       const halted = { outcome: SyncOutcome.Halted, detail: describeHalt(halt) };
       state.setLastRun({ ...halted, at: env.now().toISOString() });
       return halted;
@@ -213,6 +235,10 @@ async function syncTimelines(
     return { outcome: SyncOutcome.Busy, detail: "the last timelines run is still going" };
   }
   try {
+    const halt = await haltOnJob(paths, settings, env);
+    if (halt) {
+      return { outcome: SyncOutcome.Halted, detail: describeHalt(halt), pages: {}, sent: 0 };
+    }
     const gate = new SyncGate({
       root: paths.root,
       rules: TIMELINES_RULES,
@@ -341,7 +367,7 @@ export function registerSyncCommand(program: Command, ctx: CliContext): void {
         `\n${ctx.colors.section("Outcome")}\n${ctx.colors.muted(
           "  A run prints one JSON line whose `outcome` sets the exit code:\n  complete 0, error 1, budget 3, busy 4, halted 5, dry_run 6.",
         )}\n\n${ctx.colors.section("Halt")}\n${ctx.colors.muted(
-          "  A locked account or a rejected session halts every logged-in bird command.\n  `sync timelines` finds out by itself when a lock is over, where the config turns it on.\n  Anything else only a person clears, with --resume. An agent must never run --resume.",
+          "  A locked account or a rejected session halts every logged-in bird command.\n  After a lock, a command checks by itself whether the lock is over, once in five minutes at\n  most, and goes on when it is. A rejected session only a person clears, with --resume. An\n  agent must never run --resume.",
         )}`,
     )
     .action(async (argument: string | undefined, flags: SyncFlags) => {

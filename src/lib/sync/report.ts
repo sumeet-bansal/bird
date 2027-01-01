@@ -64,7 +64,7 @@ type PageStatus = {
 
 export type SyncStatus = {
   store: string;
-  /** The halt in force, with when `bird sync timelines` next checks it, where it does. */
+  /** The halt in force, and when a command may next check it: null if only a person clears it. */
   halt: (Halt & { nextCheckAt: string | null }) | null;
   lastRun: LastRun | null;
   collections: Record<LedgerList, ListStatus>;
@@ -106,7 +106,7 @@ function pageStatus(paths: StorePaths, page: HomePage, settings: SyncSettings): 
 export function readStatus(paths: StorePaths, settings: SyncSettings, now: Date): SyncStatus {
   const state = readState(paths.state);
   const halt = readHalt(paths.root);
-  const nextCheck = halt && settings.timelines ? nextHaltCheck(halt) : undefined;
+  const nextCheck = halt && nextHaltCheck(halt);
   const ledger = new Ledger(paths);
   const recent = requestsInWindow(state.requests, now);
   const account = accountRequests(paths, state.requests, now);

@@ -27,7 +27,7 @@ function parseJson(body: string): unknown {
 }
 
 /** What an answer that isn't a page says went wrong: its status, and Twitter's words for it. */
-export function readTimelinePage(record: ArchivedResponse): TimelinePage {
+export function readTimelinePage(record: Pick<ArchivedResponse, "status" | "body">): TimelinePage {
   const body = HomeTimelineResponseSchema.safeParse(parseJson(record.body)).data;
   const messages = compact((body?.errors ?? []).map((error) => error.message))
     .join(", ")

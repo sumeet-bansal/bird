@@ -277,7 +277,10 @@ export abstract class TwitterClientBase {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const response = await send(url, { ...init, signal: controller.signal });
+      const signal = init.signal
+        ? AbortSignal.any([init.signal, controller.signal])
+        : controller.signal;
+      const response = await send(url, { ...init, signal });
       // The timer must be cleared before a caller has the response: an abort breaks even a body
       // that has arrived, where nothing has read it yet.
       await response.clone().arrayBuffer();

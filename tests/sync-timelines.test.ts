@@ -371,7 +371,7 @@ describe("bird sync timelines", () => {
 
   it("requests and records nothing while the halt is in force", async () => {
     setHalt(root, {
-      since: "2026-03-01T11:45:00.000Z",
+      since: "2026-03-01T11:58:00.000Z",
       reason: HaltReason.Locked,
       status: 200,
       operation: "Likes",

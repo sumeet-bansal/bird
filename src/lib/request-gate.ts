@@ -33,9 +33,10 @@ export interface RequestGate {
 }
 
 /**
- * Sets the halt when a response carries halt evidence. Returns whether it did. A rejected
- * session is believed from any URL but the account lookup's fallbacks: when the session is truly
- * rejected, the pinned account check in the same lookup says so too.
+ * Sets the halt when a response carries halt evidence, and returns the one then in force: an
+ * earlier one may stand. A rejected session is believed from any URL but the account lookup's
+ * fallbacks: when the session is truly rejected, the pinned account check in the same lookup says
+ * so too.
  */
 export function haltOnEvidence(
   root: string,
@@ -43,11 +44,11 @@ export function haltOnEvidence(
   response: PageResponse,
   body: string,
   at: Date,
-): boolean {
+): Halt | undefined {
   const believesRejection = !isAccountCheckFallback(url);
   const evidence = haltEvidence(body, believesRejection) ?? accountPageEvidence(url, response);
   if (!evidence || (evidence.reason === HaltReason.Auth && !believesRejection)) {
-    return false;
+    return undefined;
   }
   const found: Halt = {
     since: at.toISOString(),
@@ -57,10 +58,7 @@ export function haltOnEvidence(
     detail: evidence.detail,
   };
   setHalt(root, found);
-  // One already in force may stand, and it is the one to describe.
-  const halt = readHalt(root) ?? found;
-  console.error(`bird: halted every logged-in request (${halt.reason}). ${describeHaltEnd(halt)}`);
-  return true;
+  return readHalt(root) ?? found;
 }
 
 /**
@@ -68,15 +66,39 @@ export function haltOnEvidence(
  * sync holds the whole account to a limit, which a request missing from the record would pass
  * unseen.
  */
-function recordOrRefuse(root: string, operation: string): void {
+export function recordOrRefuse(root: string, operation: string, at: Date): void {
   try {
-    recordRequest(storePaths(root).requests, operation, new Date());
+    recordRequest(storePaths(root).requests, operation, at);
   } catch (error) {
     throw new Error(
       `bird: request not sent, because it can't be recorded in the store: ${error instanceof Error ? error.message : String(error)}`,
       { cause: error },
     );
   }
+}
+
+/** Archives a response where this process keeps them. A failed save warns and fails nothing. */
+export function archiveOrWarn(
+  root: string,
+  url: string,
+  init: RequestInit,
+  response: Response,
+  body: string,
+  at: Date,
+): void {
+  if (!isArchived(url)) {
+    return;
+  }
+  try {
+    writeArchiveEntry(archiveDirFor(root), archiveEntryOf(url, init, response, body, at));
+  } catch (error) {
+    console.error(`bird: response not archived: ${String(error)}`);
+  }
+}
+
+/** Says on stderr that a response just halted the account. */
+export function announceHalt(halt: Halt): void {
+  console.error(`bird: halted every logged-in request (${halt.reason}). ${describeHaltEnd(halt)}`);
 }
 
 /**
@@ -92,7 +114,7 @@ export const accountGate: RequestGate = {
       return send(url, init);
     }
     refuseIfHalted(root);
-    recordOrRefuse(root, operationOf(url));
+    recordOrRefuse(root, operationOf(url), new Date());
     const response = await send(url, init);
     const at = new Date();
     const body = await response
@@ -102,14 +124,11 @@ export const accountGate: RequestGate = {
     if (body === undefined) {
       return response;
     }
-    haltOnEvidence(root, url, response, body, at);
-    if (isArchived(url)) {
-      try {
-        writeArchiveEntry(archiveDirFor(root), archiveEntryOf(url, init, response, body, at));
-      } catch (error) {
-        console.error(`bird: response not archived: ${String(error)}`);
-      }
+    const halt = haltOnEvidence(root, url, response, body, at);
+    if (halt) {
+      announceHalt(halt);
     }
+    archiveOrWarn(root, url, init, response, body, at);
     return response;
   },
 
@@ -117,7 +136,7 @@ export const accountGate: RequestGate = {
     const root = storeDir();
     if (root) {
       refuseIfHalted(root);
-      recordOrRefuse(root, QUERY_ID_SCRAPE);
+      recordOrRefuse(root, QUERY_ID_SCRAPE, new Date());
     }
   },
 };

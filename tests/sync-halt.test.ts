@@ -341,7 +341,7 @@ describe("the halt, for every logged-in command", () => {
     "refuses `bird %s` with the halted exit code before it resolves credentials",
     async (_name, argv) => {
       setHalt(root, {
-        since: "2026-03-01T12:00:00.000Z",
+        since: new Date().toISOString(),
         reason: HaltReason.Locked,
         status: 403,
         operation: "Likes",

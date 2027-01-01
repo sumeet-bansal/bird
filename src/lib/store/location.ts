@@ -24,6 +24,8 @@ export type StorePaths = {
   requests: string;
   /** Present while every logged-in request is refused. Any bird process may write it. */
   halt: string;
+  /** Held by the one process that is checking whether a lock is over. */
+  haltCheckLock: string;
   /** Held by the one `bird sync` run that may write the ledger, the index and sync's state. */
   lock: string;
   /** Held by the one `bird sync timelines` run that may write the timelines and its state. */
@@ -42,6 +44,7 @@ export function storePaths(root: string): StorePaths {
     timelinesState: path.join(root, "timelines-state.json"),
     requests: path.join(root, "requests"),
     halt: path.join(root, "halt.json"),
+    haltCheckLock: path.join(root, "halt-check.lock"),
     lock: path.join(root, "sync.lock"),
     timelinesLock: path.join(root, "timelines.lock"),
   };

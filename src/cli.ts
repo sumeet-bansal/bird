@@ -29,7 +29,7 @@ if (showHelp) {
 }
 
 if (argv) {
-  program.parse(argv);
+  await program.parseAsync(argv);
 } else {
-  program.parse(["node", "bird", ...normalizedArgs]);
+  await program.parseAsync(["node", "bird", ...normalizedArgs]);
 }
