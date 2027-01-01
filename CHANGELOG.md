@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 — 2027-01-01
 
 ### Added
 - The end of a lock: bird finds out by itself when a lock is over. A command that uses the account's session first asks for one page of For You, at most once in five minutes, and goes on with its own work once the page comes without an error. `halt.nextCheckAt` in `bird sync --status` gives the time of the next check.
